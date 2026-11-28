@@ -62,7 +62,7 @@ The pub/sub path exists because the legacy back-end used to call
 cutover those calls cannot reach Processing. The back-end publishes a hint:
 
 ```json
-{ "reason": "buildings-change", "changedSections": ["buildings"], "source": "back-end" }
+{ "reason": "buildings-change", "source": "back-end" }
 ```
 
 The payload is a hint, never state: Processing re-reads MongoDB and rebuilds.

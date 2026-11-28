@@ -272,6 +272,9 @@ class TestBuildSnapshot:
 class TestRefreshAndPublish:
     @pytest.mark.asyncio
     async def test_broadcasts_dashboard_updated_after_snapshot_is_published(self):
+        # Publishing is off by default, so this test has to opt in explicitly:
+        # it used to pass only because an earlier test leaked the flag on.
+        feature_flags.set_enabled(FeatureFlag.DASHBOARD_SNAPSHOT_PUBLISH, True)
         order = []
         events = MagicMock()
         events.broadcast_public = AsyncMock(

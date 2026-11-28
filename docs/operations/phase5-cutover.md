@@ -20,24 +20,28 @@ Phase 9); only the publish flag moves.
 (`FeatureFlags._load_from_env` on the back-end, `registerAs` on Processing), so
 each step below is a service restart, not a runtime toggle.
 
-**Which service each flag is set on.** `docker-compose.yml` loads the same
-`.env` into every service, so a flag set in `.env` reaches all of them. Set the
-producer/trigger flags only where they belong:
+**Which service each flag is set on.** `docker-compose.yml` gives `back-end`,
+both BFFs and `processing` the same `env_file: .env`, so a flag set there
+reaches all of them and cannot be scoped per service. Set the flags in `.env`
+and restart the services each step lists; the "reads" column is what the
+*restarted* service does with the value, not a place to put it.
 
-| Flag | Set on | Notes |
+| Flag | Read by | Notes |
 |---|---|---|
 | `FEATURE_DASHBOARD_SNAPSHOT_PUBLISH` | `back-end`, both BFFs | Legacy producer (`true` before cutover, `false` after). Must be `false` on `processing`. |
 | `FEATURE_PROCESSING_CUTOVER` | `back-end` | Legacy hint publisher. |
 | `FEATURE_PROCESSING_PUBLISH_ENABLED` | `processing`, `back-end`, both BFFs | Production producer. Both BFFs and `back-end` read it to keep snapshot reads and public events active once `FEATURE_DASHBOARD_SNAPSHOT_PUBLISH` is `false`. |
 | `FEATURE_APP_BACKEND_DASHBOARD_SNAPSHOT_READS` | both BFFs | Stays `true` across the cutover: reads follow either producer. |
 
-Because the BFF read gate and `back-end` public-event gate now accept either
+Because the BFF read gate and `back-end` public-event gate accept either
 producer, both BFFs keep serving from Redis and `back-end` keeps emitting
 per-entity events once `FEATURE_PROCESSING_PUBLISH_ENABLED=true` is visible to
 them.
 
 Exactly one producer may hold the lease `lock:processing:dashboard:v1` at any
-time. Never enable both publishers.
+time. Never enable both publishers: `FEATURE_DASHBOARD_SNAPSHOT_PUBLISH=true`
+and `FEATURE_PROCESSING_PUBLISH_ENABLED=true` in the same `.env` is a
+configuration error, not a canary.
 
 ## Cutover
 
@@ -47,26 +51,30 @@ Processing is still in shadow mode the hints only start shadow builds, so the
 trigger path can be verified before the producer moves.
 
 1. **Enable the back-end trigger**
-   `FEATURE_PROCESSING_CUTOVER=true` on `back-end`, then restart `back-end`.
+   Set `FEATURE_PROCESSING_CUTOVER=true` in `.env`, then restart `back-end`.
    - Mutations now publish hints; Processing (still in shadow mode) rebuilds the
      `shadow:` snapshot. The production snapshot is still owned by the legacy
      producer.
 2. **Disable the legacy publisher**
-   `FEATURE_DASHBOARD_SNAPSHOT_PUBLISH=false` on `back-end`, then restart
+   Set `FEATURE_DASHBOARD_SNAPSHOT_PUBLISH=false` in `.env`, then restart
    `back-end`.
 3. **Verify the legacy producer stopped** (<= 2 min after the restart)
    - `dashboard_snapshot_version` from `job="svitlo-power-back-end"` stops
      incrementing.
    - `lock:processing:dashboard:v1` is released (`GET` returns nil). This
      depends on a graceful stop; after a crash, wait out the 30 s lease TTL.
+   - `back-end`'s `/health` still reports `dashboard_snapshot` healthy: it now
+     reports "Snapshot publishing is owned by Processing" rather than
+     "No snapshot published yet" once the legacy flag is off.
 4. **Enable the Processing publisher**
-   `FEATURE_PROCESSING_PUBLISH_ENABLED=true` on `processing`, `back-end`, and
-   both BFFs, then restart `processing` (and `back-end` so its public
-   dashboard events keep flowing).
+   Set `FEATURE_PROCESSING_PUBLISH_ENABLED=true` in `.env`, then restart
+   `processing` **and** `back-end` (so its public dashboard events keep
+   flowing) **and** both BFFs (so their read gate stays open).
 5. **Repoint the BFF cache-miss refresh at Processing**
    Set `APP_BACKEND_SNAPSHOT_REFRESH_URL` to
-   `http://svitlo-power-processing:8100/internal/v1/snapshots/refresh` on both
-   BFFs and restart them (this also picks up `FEATURE_PROCESSING_PUBLISH_ENABLED=true`).
+   `http://svitlo-power-processing:8100/internal/v1/snapshots/refresh` in
+   `.env` and restart both BFFs (this also picks up
+   `FEATURE_PROCESSING_PUBLISH_ENABLED=true`).
    Processing guards `/internal` with `InternalTokenGuard`, so
    `INTERNAL_API_TOKEN` must match Processing's `INTERNAL_API_TOKEN`. Until this
    is done the back-end forwards cache misses to Processing as hints (the
@@ -82,7 +90,11 @@ trigger path can be verified before the producer moves.
      increasing (or `/health/dashboard-snapshot` stays fresh). Reads must not
      fall back to the per-request Mongo path.
    - `processing_refresh_notifications_total` increases while exercising admin
-     CRUD, station sync and the outage schedule refresh.
+     CRUD, station sync and the outage schedule refresh, and
+     `processing_refresh_notification_errors_total` stays flat.
+   - `processing_refresh_acknowledged_version` is non-zero and its timestamp
+     advances. This is the signal that the subscription is alive: a subscription
+     that receives nothing looks identical to "no data changed".
 7. **Freshness gate** - `dashboard_snapshot_age_seconds < 60` continuously while
    the triggers above are exercised. The pub/sub path must be the one producing
    the refreshes, not the 300 s reconciliation cron.
@@ -106,10 +118,10 @@ trigger path can be verified before the producer moves.
 
 ## Rollback (< 2 min)
 
-Every step is a restart. Steps 3 and 4 are both back-end flags, so they go in a
-single `back-end` restart.
+Every step is a restart. Steps 1 and 3 set flags that live in the same `.env`,
+so each is one restart of the services that read them.
 
-1. `FEATURE_PROCESSING_PUBLISH_ENABLED=false` on `processing`, then restart
+1. Set `FEATURE_PROCESSING_PUBLISH_ENABLED=false` in `.env`, then restart
    `processing`; the processor releases the lease and stops writing.
 2. Verify the lease is free and `dashboard_snapshot_version` stopped moving.
 3. **In one `back-end` restart:** set `FEATURE_PROCESSING_CUTOVER=false` (stop
@@ -119,8 +131,8 @@ single `back-end` restart.
    `POST /internal/v1/snapshots/refresh` for an immediate build).
 4. If step 5 of the cutover repointed `APP_BACKEND_SNAPSHOT_REFRESH_URL` at
    Processing, set it back to
-   `http://svitlo-power-back-end:5005/internal/v1/snapshots/refresh` on both BFFs
-   in the same restart.
+   `http://svitlo-power-back-end:5005/internal/v1/snapshots/refresh` in `.env`
+   and restart both BFFs in the same restart.
 5. Verify snapshot age returns to `< 60s` and both BFFs receive notifications.
 
 **Expected gap.** Between step 1 and step 3 nobody writes the production keys,
@@ -141,11 +153,18 @@ timings in the [cutover checklist](migration-thresholds.md).
 | `processing_refresh_notifications_total` | Hints received, by `reason` |
 | `processing_refresh_notification_errors_total` | Hints whose rebuild failed, by `reason` |
 | `processing_refresh_acknowledged_version` | Version that answered the last hint (stamped only when a version was published) |
+| `processing_refresh_acknowledged_timestamp_seconds` | Unix time of the last acknowledged hint |
 | `dashboard_snapshot_age_seconds` | Freshness; the `< 60s` exit gate |
 
 A subscription that receives nothing looks identical to "no data changed", so
 `processing_refresh_notifications_total` and the acknowledgement gauges are the
 signals that distinguish the two.
+
+**Dashboards.** The snapshot panels in `application-metrics` and
+`service-overview` are filtered on `job="svitlo-power-back-end"` and go flat
+after the cutover; use the `processing-shadow` dashboard (or the
+`processing-snapshot-freshness` alert) for the producer's series. Repointing
+those panels is out of scope for Phase 5.
 
 ## Retirement in Phase 6
 

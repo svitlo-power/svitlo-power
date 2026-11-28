@@ -161,11 +161,7 @@ class DashboardSnapshotService:
         """
         return feature_flags.is_enabled(FeatureFlag.PROCESSING_CUTOVER)
 
-    async def notify_data_changed(
-        self,
-        reason: str,
-        changed_sections: list[str] | None = None,
-    ) -> None:
+    async def notify_data_changed(self, reason: str) -> None:
         """Publishes a fire-and-forget "data changed" hint to Processing.
 
         The domain write must never fail because Processing is unreachable, so
@@ -177,12 +173,7 @@ class DashboardSnapshotService:
         try:
             await self._redis.publish(
                 SNAPSHOT_REFRESH_CHANNEL,
-                json.dumps(
-                    build_refresh_notification(
-                        reason=reason,
-                        changed_sections=changed_sections,
-                    )
-                ),
+                json.dumps(build_refresh_notification(reason=reason)),
             )
         except Exception as e:
             logger.warning("Unable to publish snapshot refresh trigger: %s", e)
@@ -473,19 +464,21 @@ class DashboardSnapshotService:
             DASHBOARD_SNAPSHOT_WRITE_ERRORS.labels(error_type="exception").inc()
             return False
 
-    async def refresh_and_publish(self) -> Optional[DashboardSnapshot]:
-        """Build and publish a fresh snapshot.
+    async def refresh_and_publish(self) -> None:
+        """Build and publish a fresh snapshot, if this instance is the producer.
 
         After the cutover the legacy producer no longer owns the snapshot, so
         this is a no-op: the caller publishes a hint to Processing instead. The
         early return keeps the hot mutation paths from building a snapshot that
         is immediately thrown away (doubling the Mongo load) and from blocking
-        the hint if the unused build raises. Returns ``None`` when publishing is
-        off (including before the first build), so callers must not dereference
-        the result.
+        the hint if the unused build raises.
+
+        Returns nothing, deliberately: the snapshot is published to Redis, not
+        handed back, so a caller that dereferenced a result would be reading a
+        value that is ``None`` exactly when publishing is off.
         """
         if not self.is_publish_enabled:
-            return self._last_snapshot
+            return
         # Allocate version via INCR on the version allocator key
         version = await self._redis.incr(VERSION_NEXT_KEY)
         snapshot = await self.build_snapshot(version=version)
@@ -493,11 +486,9 @@ class DashboardSnapshotService:
         published = await self.publish_snapshot(snapshot)
         if published:
             self._last_snapshot = snapshot
-            if self.is_publish_enabled:
-                await self._events.broadcast_public(
-                    "dashboard_updated", {"changed": changed}
-                )
-        return snapshot
+            await self._events.broadcast_public(
+                "dashboard_updated", {"changed": changed}
+            )
 
     @staticmethod
     def _changed_sections(
@@ -583,11 +574,14 @@ class DashboardSnapshotService:
             # Debounce: wait briefly to coalesce concurrent requests
             await asyncio.sleep(0.5)
 
-            snapshot = await self.refresh_and_publish()
+            await self.refresh_and_publish()
+            # `refresh_and_publish` returns nothing, so the coordinates come from
+            # the snapshot it just committed rather than from a return value.
+            snapshot = self._last_snapshot
             return {
                 "accepted": True,
-                "epoch": snapshot.epoch,
-                "version": snapshot.version,
+                "epoch": snapshot.epoch if snapshot else None,
+                "version": snapshot.version if snapshot else None,
                 "coalesced": False,
             }
         finally:

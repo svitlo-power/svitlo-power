@@ -32,19 +32,13 @@ class TestBuildRefreshNotification:
             "source": "back-end",
         }
 
-    def test_changed_sections_are_included_when_supplied(self):
-        assert build_refresh_notification(
-            "buildings-change", changed_sections=["buildings"]
-        ) == {
+    def test_payload_carries_only_reason_and_source(self):
+        # The payload is a hint, never state: Processing re-reads MongoDB, so a
+        # section list would be a second source of truth with no consumer.
+        assert build_refresh_notification("buildings-change") == {
             "reason": "buildings-change",
             "source": "back-end",
-            "changedSections": ["buildings"],
         }
-
-    def test_empty_changed_sections_are_omitted(self):
-        assert "changedSections" not in build_refresh_notification(
-            "config-change", changed_sections=[]
-        )
 
     def test_source_can_be_overridden(self):
         assert build_refresh_notification(

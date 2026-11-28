@@ -43,8 +43,11 @@ test("the production write script fences on the lease and CASes on the version",
   assert.ok(!LUA_WRITE_SCRIPT.includes("shadow:"));
 });
 
-test("the shadow write script fences on the lease and CASes on the version", () => {
-  // The script must never reference a production key literal.
+test("the shadow write script is the production script, not a copy", () => {
+  // The script only touches the keys it is handed, so a second copy would be a
+  // drift risk in exactly the place the cutover needs to be safe. Isolation
+  // comes from the `shadow:` key set, asserted above.
+  assert.equal(LUA_SHADOW_WRITE_SCRIPT, LUA_WRITE_SCRIPT);
   assert.ok(LUA_SHADOW_WRITE_SCRIPT.includes("redis.call('GET', KEYS[3])"));
   assert.ok(LUA_SHADOW_WRITE_SCRIPT.includes("'lease-lost'"));
   assert.ok(LUA_SHADOW_WRITE_SCRIPT.includes("'epoch-stale'"));

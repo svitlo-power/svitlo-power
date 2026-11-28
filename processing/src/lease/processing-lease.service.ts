@@ -23,6 +23,10 @@ export interface LeaseOptions {
  *
  * `@nestjs/schedule` runs in-process, so every replica would otherwise perform
  * singleton work concurrently. Only the lease holder may build and publish.
+ *
+ * The lease key is the shadow one before the cutover and the production one
+ * after, so log lines say "snapshot lease" rather than "shadow lease": an
+ * operator mid-cutover is looking at the production fence.
  */
 @Injectable()
 export class ProcessingLease implements OnModuleDestroy {
@@ -37,6 +41,11 @@ export class ProcessingLease implements OnModuleDestroy {
     private readonly options: LeaseOptions,
     private readonly metrics: MetricsService,
   ) {}
+
+  /** Prefix for log lines, naming the namespace this lease fences. */
+  private get label(): string {
+    return this.options.key.startsWith("shadow:") ? "Shadow" : "Snapshot";
+  }
 
   get isHolder(): boolean {
     return this.token !== null;
@@ -67,11 +76,11 @@ export class ProcessingLease implements OnModuleDestroy {
       },
     );
     if (result !== "OK") {
-      this.logger.warn("Shadow lease is held by another instance");
+      this.logger.warn(`${this.label} lease is held by another instance`);
       return false;
     }
     this.token = this.options.instanceId;
-    this.logger.log(`Shadow lease acquired: ${this.token}`);
+    this.logger.log(`${this.label} lease acquired: ${this.token}`);
     this.metrics.setShadowLeaseHeld(true);
     this.options.onAcquired?.();
     for (const listener of this.acquiredListeners) listener();
@@ -106,7 +115,7 @@ export class ProcessingLease implements OnModuleDestroy {
       // whether it still holds the lease, and the Lua fence would reject the
       // next write anyway. Reporting `lease_held` here would be a lie.
       this.logger.warn(
-        `Shadow lease renewal failed, dropping the lease: ${(error as Error).message}`,
+        `${this.label} lease renewal failed, dropping the lease: ${(error as Error).message}`,
       );
       this.lose();
       return false;
@@ -128,10 +137,10 @@ export class ProcessingLease implements OnModuleDestroy {
         keys: [this.options.key],
         arguments: [token],
       });
-      this.logger.log("Shadow lease released");
+      this.logger.log(`${this.label} lease released`);
     } catch (error) {
       this.logger.warn(
-        `Shadow lease release failed: ${(error as Error).message}`,
+        `${this.label} lease release failed: ${(error as Error).message}`,
       );
     }
   }
@@ -143,7 +152,7 @@ export class ProcessingLease implements OnModuleDestroy {
 
   private lose(): void {
     if (this.token === null) return;
-    this.logger.warn("Shadow lease lost");
+    this.logger.warn(`${this.label} lease lost`);
     this.token = null;
     this.metrics.setShadowLeaseHeld(false);
     this.options.onLost?.();

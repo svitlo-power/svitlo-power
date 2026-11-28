@@ -35,27 +35,12 @@ test("a well-formed hint is parsed", () => {
     parseSnapshotRefreshNotification(
       JSON.stringify({
         reason: "buildings-change",
-        changedSections: ["buildings"],
         source: "back-end",
       }),
     ),
     {
       reason: "buildings-change",
-      changedSections: ["buildings"],
       source: "back-end",
-    },
-  );
-});
-
-test("changedSections is optional", () => {
-  assert.deepEqual(
-    parseSnapshotRefreshNotification(
-      JSON.stringify({ reason: "station-change", source: "back-end" }),
-    ),
-    {
-      reason: "station-change",
-      source: "back-end",
-      changedSections: undefined,
     },
   );
 });
@@ -76,23 +61,6 @@ test("a payload without a reason or source is dropped", () => {
   }
 });
 
-test("non-string changedSections entries are discarded", () => {
-  assert.deepEqual(
-    parseSnapshotRefreshNotification(
-      JSON.stringify({
-        reason: "config-change",
-        changedSections: ["config", 7, null],
-        source: "back-end",
-      }),
-    ),
-    {
-      reason: "config-change",
-      changedSections: ["config"],
-      source: "back-end",
-    },
-  );
-});
-
 test("an unknown reason is folded into other to bound metric cardinality", () => {
   // `reason` becomes a metric label, so an arbitrary string from anything that
   // can PUBLISH to the channel would create an unbounded series.
@@ -103,7 +71,15 @@ test("an unknown reason is folded into other to bound metric cardinality", () =>
     {
       reason: "other",
       source: "back-end",
-      changedSections: undefined,
     },
   );
+});
+
+test("an over-long source is truncated instead of passed through", () => {
+  // `source` reaches the refresh-request log on every message, so an
+  // attacker-controlled string must be bounded even though it is not a label.
+  const parsed = parseSnapshotRefreshNotification(
+    JSON.stringify({ reason: "station-change", source: "x".repeat(500) }),
+  );
+  assert.equal(parsed?.source.length, 128);
 });

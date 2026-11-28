@@ -35,7 +35,6 @@ RefreshReason = Literal[
 def build_refresh_notification(
     reason: RefreshReason,
     source: str = "back-end",
-    changed_sections: list[str] | None = None,
 ) -> dict:
     """Builds the pub/sub payload for one mutation.
 
@@ -44,10 +43,10 @@ def build_refresh_notification(
     folded into ``other`` far from the call site). The ``RefreshReason`` type
     makes a typo a type error at the call site; the runtime check is a backstop
     for callers that bypass the checker.
+
+    ``source`` is a log field only. It is never a metric label, so it is free
+    text; Processing normalises it before it reaches a series.
     """
     if reason not in REFRESH_REASONS:
         raise ValueError(f"Unknown refresh reason: {reason!r}")
-    notification: dict = {"reason": reason, "source": source}
-    if changed_sections:
-        notification["changedSections"] = changed_sections
-    return notification
+    return {"reason": reason, "source": source}

@@ -61,18 +61,6 @@ class TestNotifyDataChanged:
         }
 
     @pytest.mark.asyncio
-    async def test_changed_sections_are_carried_as_a_hint(self):
-        feature_flags.set_enabled(FeatureFlag.PROCESSING_CUTOVER, True)
-        service, redis = _service()
-
-        await service.notify_data_changed(
-            "config-change", changed_sections=["config"]
-        )
-
-        payload = json.loads(redis.publish.await_args.args[1])
-        assert payload["changedSections"] == ["config"]
-
-    @pytest.mark.asyncio
     async def test_inert_until_the_cutover_flag_is_on(self):
         feature_flags.set_enabled(FeatureFlag.PROCESSING_CUTOVER, False)
         service, redis = _service()

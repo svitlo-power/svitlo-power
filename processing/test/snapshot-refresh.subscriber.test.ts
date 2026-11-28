@@ -129,7 +129,6 @@ test("a notification becomes a coalesced refresh request", async () => {
   state.subscriber.deliver(
     JSON.stringify({
       reason: "buildings-change",
-      changedSections: ["buildings"],
       source: "back-end",
     }),
   );

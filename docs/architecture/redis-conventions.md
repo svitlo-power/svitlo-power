@@ -73,7 +73,7 @@ cannot reach.
 Payload — a **hint, never state**:
 
 ```json
-{ "reason": "buildings-change", "changedSections": ["buildings"], "source": "back-end" }
+{ "reason": "buildings-change", "source": "back-end" }
 ```
 
 Processing re-reads MongoDB and rebuilds; the payload is only used as a metric

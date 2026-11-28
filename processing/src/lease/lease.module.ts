@@ -46,7 +46,11 @@ export function leaseKeyFor(publishEnabled: boolean): string {
               metrics.leaseAcquisition();
             },
             onLost: () => {
-              logger.warn(`Shadow lease lost by ${instanceId}`);
+              // The lease key follows the publish flag, so the namespace is
+              // production after the cutover; naming it "shadow" there would
+              // send an operator looking at the wrong keys.
+              const scope = config.publishEnabled ? "Snapshot" : "Shadow";
+              logger.warn(`${scope} lease lost by ${instanceId}`);
               metrics.leaseLoss();
             },
           },

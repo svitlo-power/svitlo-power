@@ -30,13 +30,6 @@ export const SNAPSHOT_REFRESH_CHANNEL = "processing:triggers:snapshot-refresh";
 export interface SnapshotRefreshNotification {
   /** Why the data changed; used as a metric label and log field. */
   reason: string;
-  /**
-   * Optional snapshot sections the publisher believes changed.
-   *
-   * Reserved: no caller sets it and Processing ignores it. Kept in the contract
-   * so a future consumer can use it without a payload change.
-   */
-  changedSections?: string[];
   /** Process that published the notification, for example `back-end`. */
   source: string;
 }
@@ -81,12 +74,10 @@ export function parseSnapshotRefreshNotification(
   ).includes(reason)
     ? reason
     : "other";
-  const changedSections = Array.isArray(candidate.changedSections)
-    ? candidate.changedSections.filter(
-        (section): section is string => typeof section === "string",
-      )
-    : undefined;
-  return { reason: normalisedReason, source, changedSections };
+  // `source` is a log field, but it is attacker-controlled in the same way, so
+  // it is bounded rather than passed through: an unbounded string here would
+  // otherwise reach the refresh-request log on every message.
+  return { reason: normalisedReason, source: source.slice(0, 128) };
 }
 
 export const SHADOW_PREFIX = "shadow:";
