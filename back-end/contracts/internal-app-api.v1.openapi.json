@@ -49,7 +49,19 @@
                 "type": "null"
               }
             ],
+            "deprecated": true,
             "title": "Batterychargetime"
+          },
+          "batteryChargeTimeSeconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batterychargetimeseconds"
           },
           "batteryDischargeTime": {
             "anyOf": [
@@ -60,7 +72,19 @@
                 "type": "null"
               }
             ],
+            "deprecated": true,
             "title": "Batterydischargetime"
+          },
+          "batteryDischargeTimeSeconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batterydischargetimeseconds"
           },
           "batteryPercent": {
             "anyOf": [
@@ -82,7 +106,19 @@
                 "type": "null"
               }
             ],
+            "deprecated": true,
             "title": "Chargepower"
+          },
+          "chargePowerWatts": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chargepowerwatts"
           },
           "chargeSource": {
             "anyOf": [
@@ -104,7 +140,19 @@
                 "type": "null"
               }
             ],
+            "deprecated": true,
             "title": "Consumptionpower"
+          },
+          "consumptionPowerWatts": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consumptionpowerwatts"
           },
           "gridAvailabilityPct": {
             "anyOf": [
@@ -193,7 +241,19 @@
                 "type": "null"
               }
             ],
+            "deprecated": true,
             "title": "Batterychargetime"
+          },
+          "batteryChargeTimeSeconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batterychargetimeseconds"
           },
           "batteryDischargeTime": {
             "anyOf": [
@@ -204,7 +264,19 @@
                 "type": "null"
               }
             ],
+            "deprecated": true,
             "title": "Batterydischargetime"
+          },
+          "batteryDischargeTimeSeconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batterydischargetimeseconds"
           },
           "batteryPercent": {
             "anyOf": [
@@ -226,7 +298,19 @@
                 "type": "null"
               }
             ],
+            "deprecated": true,
             "title": "Chargepower"
+          },
+          "chargePowerWatts": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chargepowerwatts"
           },
           "chargeSource": {
             "anyOf": [
@@ -252,7 +336,19 @@
                 "type": "null"
               }
             ],
+            "deprecated": true,
             "title": "Consumptionpower"
+          },
+          "consumptionPowerWatts": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consumptionpowerwatts"
           },
           "gridAvailabilityPct": {
             "anyOf": [

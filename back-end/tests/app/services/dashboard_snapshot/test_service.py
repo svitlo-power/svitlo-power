@@ -197,6 +197,10 @@ class TestBuildSnapshot:
             battery_charge_time=None,
             charge_source=ChargeSource.GRID,
             charge_power=500,
+            consumption_power_watts=1000,
+            charge_power_watts=500,
+            battery_discharge_time_seconds=None,
+            battery_charge_time_seconds=None,
         )
         mock_dashboard.get_buildings_with_summary = AsyncMock(return_value=[building])
 

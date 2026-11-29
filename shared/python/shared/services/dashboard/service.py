@@ -29,7 +29,12 @@ from shared.models import (
 )
 from shared.models.dashboard_config import OutagesScheduleConfig
 from shared.models.localizable_value import LocalizableValue
-from shared.utils import get_estimate_charge_time, get_estimate_discharge_time
+from shared.utils import (
+    get_estimate_charge_time,
+    get_estimate_charge_time_seconds,
+    get_estimate_discharge_time,
+    get_estimate_discharge_time_seconds,
+)
 from shared.services.settings.service import SettingsService
 from shared.services.dashboard.config_settings import (
     DASHBOARD_TITLE_SETTING_KEY,
@@ -188,6 +193,7 @@ class ReadOnlyDashboardService(BaseService):
             ) or 0
 
             result.consumption_power = f"{(average_consumption_w / 1000):.2f}"
+            result.consumption_power_watts = average_consumption_w
 
             batt_capacity = building.station.battery_capacity
             batt_soc = station_data.battery_soc
@@ -203,7 +209,14 @@ class ReadOnlyDashboardService(BaseService):
                     ((station_data.charge_power or 0) / 1000.0) * -1,
                     station=building.station,
                 )
+                result.battery_charge_time_seconds = await get_estimate_charge_time_seconds(
+                    batt_capacity,
+                    batt_soc,
+                    ((station_data.charge_power or 0) / 1000.0) * -1,
+                    station=building.station,
+                )
                 result.charge_power = ((station_data.charge_power or 0) * -1) / 1000.0
+                result.charge_power_watts = (station_data.charge_power or 0) * -1
 
             if is_discharging and average_consumption_w > 0:
                 estimate_discharge_time = await get_estimate_discharge_time(
@@ -213,6 +226,12 @@ class ReadOnlyDashboardService(BaseService):
                     station=building.station,
                 )
                 result.battery_discharge_time = estimate_discharge_time
+                result.battery_discharge_time_seconds = await get_estimate_discharge_time_seconds(
+                    batt_capacity,
+                    batt_soc,
+                    average_consumption_w / 1000,
+                    station=building.station,
+                )
 
         return result
 

@@ -173,6 +173,7 @@ test("charging distinguishes grid, generator and recuperation", async () => {
     assert.equal(entry.isCharging, true);
     assert.equal(entry.chargeSource, item.expected);
     assert.equal(entry.chargePower, 3);
+    assert.equal(entry.chargePowerWatts, 3000);
   }
 });
 
@@ -194,7 +195,42 @@ test("discharging above the 200 W threshold reports a discharge estimate", async
   assert.equal(entry.isDischarging, true);
   // 10 kWh battery at 55% down to the 10% target: 4.5 kWh at 1 kW → 04:30.
   assert.equal(entry.batteryDischargeTime, "04:30");
+  assert.equal(entry.batteryDischargeTimeSeconds, 16_200);
   assert.equal(entry.consumptionPower, "1.00");
+  assert.equal(entry.consumptionPowerWatts, 1000);
+});
+
+test("charging reports watts and seconds next to the legacy kW fields", async () => {
+  const { snapshot } = await builder({
+    lastStationData: {
+      batterySoc: 55,
+      chargePower: -3000,
+      dischargePower: 0,
+      generationPower: 0,
+      wirePower: 100,
+      consumptionPower: 0,
+      lastUpdateTime: new Date(),
+    },
+  }).build({ epoch: 1_700_000_000_000, version: 1 });
+
+  const [entry] = snapshot.buildings;
+  assert.equal(entry.chargePower, 3);
+  assert.equal(entry.chargePowerWatts, 3000);
+  // 10 kWh battery at 55% up to the 97% target: 4.2 kWh at 3 kW → 01:24.
+  assert.equal(entry.batteryChargeTime, "01:24");
+  assert.equal(entry.batteryChargeTimeSeconds, 5040);
+});
+
+test("a building without a station leaves every power field null", async () => {
+  const { snapshot } = await builder({
+    buildings: [building({ stationId: null })],
+  }).build({ epoch: 1_700_000_000_000, version: 1 });
+
+  const [entry] = snapshot.buildings;
+  assert.equal(entry.consumptionPowerWatts, null);
+  assert.equal(entry.chargePowerWatts, null);
+  assert.equal(entry.batteryDischargeTimeSeconds, null);
+  assert.equal(entry.batteryChargeTimeSeconds, null);
 });
 
 test("a station reporting ALL_OFFLINE is marked offline", async () => {
