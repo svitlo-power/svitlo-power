@@ -26,6 +26,7 @@ import { SnapshotService } from "./snapshot.service.js";
           subscriber,
           refreshUrl: config.snapshotRefreshUrl,
           staleThresholdSeconds: config.snapshotStaleThresholdSeconds,
+          reconciliationIntervalMs: config.snapshotReconciliationIntervalMs,
           requestedBy: "app-back-end",
           metrics,
         }),

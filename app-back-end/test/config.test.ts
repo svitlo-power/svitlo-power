@@ -87,3 +87,22 @@ test("reads are off while deye polling runs in Processing", () => {
     () => assert.equal(appConfig().snapshotReadsEnabled, false),
   );
 });
+
+/**
+ * The client defaults to a 60s reconcile interval, which makes
+ * `redis_snapshot_age_seconds` ramp 1:1 with wall clock between polls and peak
+ * near 120s. The BFF reads a snapshot that is never actually stale, but the
+ * gauge stops being a usable freshness signal.
+ */
+test("the reconcile interval defaults to 15s", () => {
+  withEnv(
+    { APP_BACKEND_SNAPSHOT_RECONCILIATION_INTERVAL_SECONDS: undefined },
+    () => assert.equal(appConfig().snapshotReconciliationIntervalMs, 15_000),
+  );
+});
+
+test("the reconcile interval is configurable in seconds", () => {
+  withEnv({ APP_BACKEND_SNAPSHOT_RECONCILIATION_INTERVAL_SECONDS: "30" }, () =>
+    assert.equal(appConfig().snapshotReconciliationIntervalMs, 30_000),
+  );
+});
