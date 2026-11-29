@@ -60,8 +60,8 @@
         "batteryChargeTime": { "type": ["string", "null"], "deprecated": true, "description": "Obsolete: HH:MM string. Use batteryChargeTimeSeconds." },
         "chargeSource": { "type": "string", "enum": ["None", "Grid", "Generator", "Solar", "Recuperation"] },
         "chargePower": { "type": ["number", "null"], "deprecated": true, "description": "Obsolete: charging power in kW. Use chargePowerWatts." },
-        "consumptionPowerWatts": { "type": ["number", "null"], "description": "Average consumption over the estimate window, in watts." },
-        "chargePowerWatts": { "type": ["number", "null"], "description": "Charging power, in watts." },
+        "consumptionPowerWatts": { "type": ["number", "null"], "description": "Average consumption over the estimate window, in watts, rounded to whole watts." },
+        "chargePowerWatts": { "type": ["number", "null"], "description": "Charging power, in watts, rounded to whole watts." },
         "batteryDischargeTimeSeconds": { "type": ["integer", "null"], "minimum": 0, "description": "Estimated seconds until the battery reaches the discharge target SOC." },
         "batteryChargeTimeSeconds": { "type": ["integer", "null"], "minimum": 0, "description": "Estimated seconds until the battery reaches the charge target SOC." }
       }

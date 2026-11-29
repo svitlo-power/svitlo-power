@@ -73,6 +73,17 @@ export function getKilowatthourConsumption(
 }
 
 /**
+ * Rounds a watt value to whole watts, matching `round_watts` in
+ * `power_estimation.py`.
+ *
+ * Python's `round` is banker's rounding and `Math.round` is half-up, so the
+ * two producers would disagree on an exact `.5`. Half-up is used in both.
+ */
+export function roundWatts(watts: number): number {
+  return Math.sign(watts) * Math.round(Math.abs(watts));
+}
+
+/**
  * Python's `int()` truncates toward zero; `Math.trunc` matches it for both
  * signs, unlike `Math.floor`.
  */

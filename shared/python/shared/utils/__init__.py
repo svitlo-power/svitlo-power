@@ -9,6 +9,7 @@ from .power_estimation import (
     get_estimate_discharge_time,
     get_estimate_discharge_time_seconds,
     get_kilowatthour_consumption,
+    round_watts,
 )
 
 
@@ -25,4 +26,5 @@ __all__ = [
     "get_estimate_discharge_time",
     "get_estimate_discharge_time_seconds",
     "get_kilowatthour_consumption",
+    "round_watts",
 ]

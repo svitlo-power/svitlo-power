@@ -11,6 +11,7 @@ import {
   getEstimateDischargeTimeSeconds,
   keepOnlyDefiniteSlots,
   normalizeScheduleId,
+  roundWatts,
 } from "../src/index.js";
 import type { DashboardSnapshot } from "../src/index.js";
 
@@ -117,6 +118,15 @@ test("formatDuration truncates like the Python producer", () => {
   assert.equal(formatDuration(3600), "01:00");
   assert.equal(formatDuration(3384), "00:56");
   assert.equal(formatDuration(36000), "10:00");
+});
+
+test("roundWatts matches the Python producer", () => {
+  assert.equal(roundWatts(2002.1052631578948), 2002);
+  assert.equal(roundWatts(1504.9411764705883), 1505);
+  assert.equal(roundWatts(3942), 3942);
+  // Half-up on both sides: Python's round() would give 2 and -2 here.
+  assert.equal(roundWatts(2.5), 3);
+  assert.equal(roundWatts(-2.5), -3);
 });
 
 test("power estimators prefer the station SOC overrides", async () => {

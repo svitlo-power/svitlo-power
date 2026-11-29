@@ -1,4 +1,5 @@
 import logging
+import math
 from typing import Optional
 
 logger = logging.getLogger(__name__)
@@ -33,6 +34,19 @@ async def get_charge_target_soc(station=None) -> int:
 
 def get_kilowatthour_consumption(average_consumption_w: float, minutes: int):
     return average_consumption_w * minutes / 60000.0
+
+
+def round_watts(watts: float) -> int:
+    """Round a watt value to whole watts.
+
+    The snapshot contract publishes whole watts, and the TypeScript producer
+    has to land on the same number: Python's built-in `round` is banker's
+    rounding while JavaScript's `Math.round` is half-up, so both sides use
+    half-up explicitly.
+    """
+    if watts >= 0:
+        return int(math.floor(watts + 0.5))
+    return -int(math.floor(-watts + 0.5))
 
 
 def format_duration(seconds: int) -> str:

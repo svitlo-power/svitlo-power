@@ -200,6 +200,25 @@ test("discharging above the 200 W threshold reports a discharge estimate", async
   assert.equal(entry.consumptionPowerWatts, 1000);
 });
 
+test("watts are published as whole numbers", async () => {
+  const { snapshot } = await builder({
+    lastStationData: {
+      batterySoc: 55,
+      chargePower: -2002.1052631578948,
+      dischargePower: 3000,
+      generationPower: 0,
+      wirePower: 100,
+      consumptionPower: 0,
+      lastUpdateTime: new Date(),
+    },
+    averageConsumptionW: 1504.9411764705883,
+  }).build({ epoch: 1_700_000_000_000, version: 1 });
+
+  const [entry] = snapshot.buildings;
+  assert.equal(entry.consumptionPowerWatts, 1505);
+  assert.equal(entry.chargePowerWatts, 2002);
+});
+
 test("charging reports watts and seconds next to the legacy kW fields", async () => {
   const { snapshot } = await builder({
     lastStationData: {

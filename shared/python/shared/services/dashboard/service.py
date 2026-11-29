@@ -34,6 +34,7 @@ from shared.utils import (
     get_estimate_charge_time_seconds,
     get_estimate_discharge_time,
     get_estimate_discharge_time_seconds,
+    round_watts,
 )
 from shared.services.settings.service import SettingsService
 from shared.services.dashboard.config_settings import (
@@ -193,7 +194,7 @@ class ReadOnlyDashboardService(BaseService):
             ) or 0
 
             result.consumption_power = f"{(average_consumption_w / 1000):.2f}"
-            result.consumption_power_watts = average_consumption_w
+            result.consumption_power_watts = round_watts(average_consumption_w)
 
             batt_capacity = building.station.battery_capacity
             batt_soc = station_data.battery_soc
@@ -216,7 +217,7 @@ class ReadOnlyDashboardService(BaseService):
                     station=building.station,
                 )
                 result.charge_power = ((station_data.charge_power or 0) * -1) / 1000.0
-                result.charge_power_watts = (station_data.charge_power or 0) * -1
+                result.charge_power_watts = round_watts((station_data.charge_power or 0) * -1)
 
             if is_discharging and average_consumption_w > 0:
                 estimate_discharge_time = await get_estimate_discharge_time(

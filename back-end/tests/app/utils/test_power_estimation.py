@@ -9,6 +9,7 @@ from shared.utils.power_estimation import (
     get_estimate_charge_time_seconds,
     get_estimate_discharge_time,
     get_estimate_discharge_time_seconds,
+    round_watts,
 )
 
 
@@ -44,6 +45,18 @@ class TestFormatDuration:
     def test_truncates_partial_minutes(self):
         # 4.7 kWh at 5 kW is 3384 s; the legacy contract drops the seconds.
         assert format_duration(3384) == "00:56"
+
+
+class TestRoundWatts:
+    def test_rounds_to_whole_watts(self):
+        assert round_watts(2002.1052631578948) == 2002
+        assert round_watts(1504.9411764705883) == 1505
+        assert round_watts(3942.0) == 3942
+
+    def test_uses_half_up_not_bankers_rounding(self):
+        # Python's built-in round() would give 2 and -2 here.
+        assert round_watts(2.5) == 3
+        assert round_watts(-2.5) == -3
 
 
 class TestGetEstimateDischargeTimeSeconds:

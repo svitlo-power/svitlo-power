@@ -11,6 +11,7 @@ import {
   getEstimateChargeTimeSeconds,
   getEstimateDischargeTime,
   getEstimateDischargeTimeSeconds,
+  roundWatts,
 } from "../shared.js";
 import { processingConfig } from "../config/processing.config.js";
 import {
@@ -257,7 +258,7 @@ export class SnapshotBuilder {
       new Date(),
     );
     snapshot.consumptionPower = `${(averageConsumptionW / 1000).toFixed(2)}`;
-    snapshot.consumptionPowerWatts = averageConsumptionW;
+    snapshot.consumptionPowerWatts = roundWatts(averageConsumptionW);
 
     const batteryCapacity = station.batteryCapacity ?? 0;
     const batterySoc = stationData.batterySoc ?? 0;
@@ -289,7 +290,7 @@ export class SnapshotBuilder {
         this.settings,
       );
       snapshot.chargePower = (chargePower * -1) / 1000;
-      snapshot.chargePowerWatts = chargePower * -1;
+      snapshot.chargePowerWatts = roundWatts(chargePower * -1);
     }
 
     if (isDischarging && averageConsumptionW > 0) {
