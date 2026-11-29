@@ -88,14 +88,30 @@ export const BuildingCard: FC<BuildingCardProps> = ({ t, building, buildingSumma
     return <FontAwesomeIcon icon='pause' />;
   }
 
+  const formatPowerKw = (watts: number | null | undefined) =>
+    watts === null || watts === undefined ? '0' : (watts / 1000).toFixed(2);
+
+  const formatDuration = (seconds: number | null | undefined) => {
+    if (seconds === null || seconds === undefined) return '';
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    return `${hours.toString().padStart(2, '0')}:${minutes
+      .toString()
+      .padStart(2, '0')}`;
+  };
+
   const getOperationText = (summary: BuildingSummaryItem) => {
     if (!summary.isCharging && !summary.isDischarging) {
       return t('battery.idle');
     }
     if (summary.isCharging) {
-      return t('battery.charging', { power: summary.chargePower ?? 0 });
+      return t('battery.charging', {
+        power: formatPowerKw(summary.chargePowerWatts),
+      });
     }
-    return t('battery.discharging', { power: summary.consumptionPower });
+    return t('battery.discharging', {
+      power: formatPowerKw(summary.consumptionPowerWatts),
+    });
   }
 
   const getChargeSourceText = (source: ChargeSource, t: TFunction) => {
@@ -161,14 +177,14 @@ export const BuildingCard: FC<BuildingCardProps> = ({ t, building, buildingSumma
       rows.push({
         icon: <FontAwesomeIcon icon='clock' />,
         left: <>{t('timeTo.fullTitle')}: </>,
-        right: <>{t('timeTo.fullValue', { timeToFull: buildingSummary?.batteryChargeTime })}</>,
+        right: <>{t('timeTo.fullValue', { timeToFull: formatDuration(buildingSummary?.batteryChargeTimeSeconds) })}</>,
       });
     }
     if (buildingSummary?.isDischarging && !buildingSummary.isOffline) {
       rows.push({
         icon: <FontAwesomeIcon icon='clock' />,
         left: <>{t('timeTo.emptyTitle')}: </>,
-        right: <>{t('timeTo.emptyValue', { timeToEmpty: buildingSummary?.batteryDischargeTime })}</>,
+        right: <>{t('timeTo.emptyValue', { timeToEmpty: formatDuration(buildingSummary?.batteryDischargeTimeSeconds) })}</>,
       });
     }
   }
