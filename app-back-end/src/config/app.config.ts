@@ -28,6 +28,15 @@ export interface AppConfiguration {
   redisUrl: string;
   snapshotRefreshUrl: string;
   snapshotStaleThresholdSeconds: number;
+  /**
+   * How often the BFF re-reads the snapshot from Redis.
+   *
+   * The client defaults to 60s, which makes `redis_snapshot_age_seconds` ramp
+   * 1:1 with wall clock between polls and peak near 120s. The data is never
+   * stale — every reconcile adopts the newer snapshot — but the gauge stops
+   * being a useful freshness signal.
+   */
+  snapshotReconciliationIntervalMs: number;
   snapshotReadsEnabled: boolean;
   apiDocsEnabled: boolean;
   logLevel: string;
@@ -82,6 +91,11 @@ export function validateEnvironment(
       "APP_BACKEND_REDIS_DASHBOARD_STALE_THRESHOLD_SECONDS",
       300,
     ),
+    APP_BACKEND_SNAPSHOT_RECONCILIATION_INTERVAL_SECONDS: positiveInteger(
+      env,
+      "APP_BACKEND_SNAPSHOT_RECONCILIATION_INTERVAL_SECONDS",
+      15,
+    ),
     APP_RATE_LIMIT_WINDOW_MS: positiveInteger(
       env,
       "APP_RATE_LIMIT_WINDOW_MS",
@@ -117,6 +131,14 @@ export const appConfig = registerAs("app", (): AppConfiguration => ({
   snapshotStaleThresholdSeconds: Number(
     process.env.APP_BACKEND_REDIS_DASHBOARD_STALE_THRESHOLD_SECONDS ?? 300,
   ),
+  snapshotReconciliationIntervalMs:
+    Number(
+      positiveInteger(
+        process.env,
+        "APP_BACKEND_SNAPSHOT_RECONCILIATION_INTERVAL_SECONDS",
+        15,
+      ),
+    ) * 1_000,
   snapshotReadsEnabled:
     process.env.FEATURE_APP_BACKEND_DASHBOARD_SNAPSHOT_READS === "true" &&
     // A snapshot producer exists once either the legacy back-end or Processing
