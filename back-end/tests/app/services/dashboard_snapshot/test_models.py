@@ -37,11 +37,52 @@ class TestBuildingSnapshot:
             battery_charge_time="3:00",
             charge_source="Grid",
             charge_power=2.5,
+            consumption_power_watts=1230.0,
+            charge_power_watts=2500.0,
+            battery_discharge_time_seconds=18000,
+            battery_charge_time_seconds=10800,
         )
         assert building.id == "507f1f77bcf86cd799439011"
         assert building.has_bound_station is True
         assert building.battery_percent == 85.5
         assert building.name.root == {"uk": "Будинок", "en": "Building"}
+        assert building.consumption_power_watts == 1230.0
+        assert building.charge_power_watts == 2500.0
+        assert building.battery_discharge_time_seconds == 18000
+        assert building.battery_charge_time_seconds == 10800
+
+    def test_new_fields_default_to_none(self):
+        building = BuildingSnapshot(
+            id="507f1f77bcf86cd799439011",
+            name={"uk": "Будинок", "en": "Building"},
+            color="#FF0000",
+            order=1,
+            has_bound_station=False,
+            charge_source="None",
+        )
+        assert building.consumption_power_watts is None
+        assert building.charge_power_watts is None
+        assert building.battery_discharge_time_seconds is None
+        assert building.battery_charge_time_seconds is None
+
+    def test_new_fields_serialize_under_their_aliases(self):
+        building = BuildingSnapshot(
+            id="507f1f77bcf86cd799439011",
+            name={"uk": "Будинок", "en": "Building"},
+            color="#FF0000",
+            order=1,
+            has_bound_station=True,
+            charge_source="Grid",
+            consumption_power_watts=1230.0,
+            charge_power_watts=2500.0,
+            battery_discharge_time_seconds=18000,
+            battery_charge_time_seconds=10800,
+        )
+        data = building.model_dump(by_alias=True)
+        assert data["consumptionPowerWatts"] == 1230.0
+        assert data["chargePowerWatts"] == 2500.0
+        assert data["batteryDischargeTimeSeconds"] == 18000
+        assert data["batteryChargeTimeSeconds"] == 10800
 
     def test_invalid_id_rejected(self):
         with pytest.raises(ValueError):

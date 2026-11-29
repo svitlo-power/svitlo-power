@@ -17,8 +17,20 @@ test("formatJsonFloat always keeps a decimal point", () => {
 test("stringifySnapshot renders float fields the way Python does", () => {
   const snapshot = {
     buildings: [
-      { id: "a", batteryPercent: 94, chargePower: null },
-      { id: "b", batteryPercent: 94.5, chargePower: 1 },
+      {
+        id: "a",
+        batteryPercent: 94,
+        chargePower: null,
+        consumptionPowerWatts: 1000,
+        chargePowerWatts: null,
+      },
+      {
+        id: "b",
+        batteryPercent: 94.5,
+        chargePower: 1,
+        consumptionPowerWatts: 1234.5,
+        chargePowerWatts: 3,
+      },
     ],
   };
 
@@ -28,6 +40,10 @@ test("stringifySnapshot renders float fields the way Python does", () => {
   assert.match(json, /"batteryPercent":94\.5/);
   assert.match(json, /"chargePower":null/);
   assert.match(json, /"chargePower":1\.0/);
+  assert.match(json, /"consumptionPowerWatts":1000\.0/);
+  assert.match(json, /"consumptionPowerWatts":1234\.5/);
+  assert.match(json, /"chargePowerWatts":null/);
+  assert.match(json, /"chargePowerWatts":3\.0/);
 });
 
 test("stringifySnapshot leaves non-float fields untouched", () => {
@@ -61,6 +77,11 @@ test("stringifySnapshot round-trips to the same values", () => {
 test("the float field list matches the legacy Pydantic model", () => {
   assert.deepEqual(
     [...SNAPSHOT_FLOAT_FIELDS],
-    ["batteryPercent", "chargePower"],
+    [
+      "batteryPercent",
+      "chargePower",
+      "consumptionPowerWatts",
+      "chargePowerWatts",
+    ],
   );
 });

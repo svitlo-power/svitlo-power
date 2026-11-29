@@ -168,6 +168,10 @@ function snapshot(
         batteryChargeTime: null,
         chargeSource: "None",
         chargePower: null,
+        consumptionPowerWatts: 1000,
+        chargePowerWatts: null,
+        batteryDischargeTimeSeconds: null,
+        batteryChargeTimeSeconds: null,
       },
     ],
     config: {

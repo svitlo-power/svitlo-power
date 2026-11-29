@@ -210,6 +210,10 @@ class TestBuildingSummaryResponse:
             batteryChargeTime="02:00",
             chargeSource=ChargeSource.GRID,
             chargePower=3000.0,
+            consumptionPowerWatts=2500.0,
+            chargePowerWatts=3000.0,
+            batteryDischargeTimeSeconds=19800,
+            batteryChargeTimeSeconds=7200,
         )
         assert resp.id == oid
         assert resp.is_grid_available is True
@@ -218,6 +222,25 @@ class TestBuildingSummaryResponse:
         assert resp.consumption_power == "2.50"
         assert resp.charge_source == ChargeSource.GRID
         assert resp.charge_power == 3000.0
+        assert resp.consumption_power_watts == 2500.0
+        assert resp.charge_power_watts == 3000.0
+        assert resp.battery_discharge_time_seconds == 19800
+        assert resp.battery_charge_time_seconds == 7200
+
+    def test_new_fields_serialize_under_their_aliases(self):
+        oid = PydanticObjectId()
+        resp = BuildingSummaryResponse(
+            id=oid,
+            consumptionPowerWatts=2500.0,
+            chargePowerWatts=3000.0,
+            batteryDischargeTimeSeconds=19800,
+            batteryChargeTimeSeconds=7200,
+        )
+        data = resp.model_dump(by_alias=True)
+        assert data["consumptionPowerWatts"] == 2500.0
+        assert data["chargePowerWatts"] == 3000.0
+        assert data["batteryDischargeTimeSeconds"] == 19800
+        assert data["batteryChargeTimeSeconds"] == 7200
 
     def test_defaults(self):
         oid = PydanticObjectId()
@@ -225,3 +248,7 @@ class TestBuildingSummaryResponse:
         assert resp.is_grid_available is None
         assert resp.grid_availability_pct is None
         assert resp.charge_source == ChargeSource.NONE
+        assert resp.consumption_power_watts is None
+        assert resp.charge_power_watts is None
+        assert resp.battery_discharge_time_seconds is None
+        assert resp.battery_charge_time_seconds is None

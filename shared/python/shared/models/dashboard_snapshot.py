@@ -25,13 +25,29 @@ class BuildingSnapshot(BaseModel):
     is_discharging: Optional[bool] = Field(None, alias="isDischarging")
     is_offline: Optional[bool] = Field(None, alias="isOffline")
     battery_percent: Optional[float] = Field(None, alias="batteryPercent")
-    consumption_power: Optional[str] = Field(None, alias="consumptionPower")
-    battery_discharge_time: Optional[str] = Field(
-        None, alias="batteryDischargeTime"
+    consumption_power: Optional[str] = Field(
+        None, alias="consumptionPower", deprecated="Use consumptionPowerWatts"
     )
-    battery_charge_time: Optional[str] = Field(None, alias="batteryChargeTime")
+    battery_discharge_time: Optional[str] = Field(
+        None, alias="batteryDischargeTime", deprecated="Use batteryDischargeTimeSeconds"
+    )
+    battery_charge_time: Optional[str] = Field(
+        None, alias="batteryChargeTime", deprecated="Use batteryChargeTimeSeconds"
+    )
     charge_source: str = Field(alias="chargeSource")
-    charge_power: Optional[float] = Field(None, alias="chargePower")
+    charge_power: Optional[float] = Field(
+        None, alias="chargePower", deprecated="Use chargePowerWatts"
+    )
+    consumption_power_watts: Optional[float] = Field(
+        None, alias="consumptionPowerWatts"
+    )
+    charge_power_watts: Optional[float] = Field(None, alias="chargePowerWatts")
+    battery_discharge_time_seconds: Optional[int] = Field(
+        None, alias="batteryDischargeTimeSeconds"
+    )
+    battery_charge_time_seconds: Optional[int] = Field(
+        None, alias="batteryChargeTimeSeconds"
+    )
 
     model_config = ConfigDict(populate_by_name=True)
 

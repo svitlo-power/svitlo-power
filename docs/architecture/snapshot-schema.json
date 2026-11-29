@@ -40,7 +40,7 @@
   "$defs": {
     "BuildingSnapshot": {
       "type": "object",
-          "required": ["id", "name", "color", "order", "hasBoundStation", "isGridAvailable", "gridAvailabilityPct", "batteryPercent", "isCharging", "isDischarging", "isOffline", "chargeSource", "batteryDischargeTime", "hasMixedReporterStates"],
+          "required": ["id", "name", "color", "order", "hasBoundStation", "isGridAvailable", "gridAvailabilityPct", "batteryPercent", "isCharging", "isDischarging", "isOffline", "chargeSource", "batteryDischargeTime", "hasMixedReporterStates", "consumptionPowerWatts", "chargePowerWatts", "batteryDischargeTimeSeconds", "batteryChargeTimeSeconds"],
       "additionalProperties": true,
       "properties": {
         "id": { "type": "string", "pattern": "^[0-9a-f]{24}$", "description": "MongoDB ObjectId as 24-char hex string" },
@@ -55,11 +55,15 @@
         "isDischarging": { "type": ["boolean", "null"] },
         "isOffline": { "type": ["boolean", "null"] },
         "batteryPercent": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
-        "consumptionPower": { "type": ["string", "null"] },
-        "batteryDischargeTime": { "type": ["string", "null"] },
-        "batteryChargeTime": { "type": ["string", "null"] },
+        "consumptionPower": { "type": ["string", "null"], "deprecated": true, "description": "Obsolete: average consumption in kW as a string. Use consumptionPowerWatts." },
+        "batteryDischargeTime": { "type": ["string", "null"], "deprecated": true, "description": "Obsolete: HH:MM string. Use batteryDischargeTimeSeconds." },
+        "batteryChargeTime": { "type": ["string", "null"], "deprecated": true, "description": "Obsolete: HH:MM string. Use batteryChargeTimeSeconds." },
         "chargeSource": { "type": "string", "enum": ["None", "Grid", "Generator", "Solar", "Recuperation"] },
-        "chargePower": { "type": ["number", "null"] }
+        "chargePower": { "type": ["number", "null"], "deprecated": true, "description": "Obsolete: charging power in kW. Use chargePowerWatts." },
+        "consumptionPowerWatts": { "type": ["number", "null"], "description": "Average consumption over the estimate window, in watts." },
+        "chargePowerWatts": { "type": ["number", "null"], "description": "Charging power, in watts." },
+        "batteryDischargeTimeSeconds": { "type": ["integer", "null"], "minimum": 0, "description": "Estimated seconds until the battery reaches the discharge target SOC." },
+        "batteryChargeTimeSeconds": { "type": ["integer", "null"], "minimum": 0, "description": "Estimated seconds until the battery reaches the charge target SOC." }
       }
     },
     "ConfigSnapshot": {
