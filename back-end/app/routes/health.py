@@ -7,10 +7,22 @@ from shared.metrics import (
     DASHBOARD_SNAPSHOT_VERSION,
     DASHBOARD_SNAPSHOT_AGE_SECONDS,
 )
+from shared.features import FeatureFlag, feature_flags
 from shared.services.events.service import EventsService
 from shared.services.dashboard import ReadOnlyDashboardService
 from app.settings import Settings
 import time
+
+
+def _snapshot_producer_active() -> bool:
+    """Whether this instance is the snapshot producer.
+
+    After the Phase 5 cutover Processing owns the snapshot and the legacy
+    back-end only publishes "data changed" hints, so the in-process gauges stay
+    at zero. Reporting that as unhealthy would make `/health` permanently red
+    for a back-end that is behaving exactly as configured.
+    """
+    return feature_flags.is_enabled(FeatureFlag.DASHBOARD_SNAPSHOT_PUBLISH)
 
 
 def register_health_checks(settings: Settings, injector):
@@ -19,6 +31,14 @@ def register_health_checks(settings: Settings, injector):
     async def check_dashboard_snapshot():
         """Check dashboard snapshot freshness."""
         try:
+            if not _snapshot_producer_active():
+                return HealthCheckResult(
+                    status=HealthStatus.HEALTHY,
+                    component="dashboard_snapshot",
+                    message="Snapshot publishing is owned by Processing",
+                    details={"producer": "processing"},
+                )
+
             epoch = DASHBOARD_SNAPSHOT_EPOCH._value.get()
             version = DASHBOARD_SNAPSHOT_VERSION._value.get()
             age = DASHBOARD_SNAPSHOT_AGE_SECONDS._value.get()

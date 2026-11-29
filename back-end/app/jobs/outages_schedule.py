@@ -108,8 +108,12 @@ def register(_: Settings, injector: Injector):
             if not enabled:
                 return
             await service.update(region["id"], provider["id"])
+            # The job is registered for a single configured region/provider, so
+            # this notify runs once per invocation. It sits after the update so
+            # the hint cannot be published for a run that returned early above.
             snapshot_service = injector.get(DashboardSnapshotService)
             await snapshot_service.refresh_and_publish()
+            await snapshot_service.notify_data_changed("outages-change")
 
     scheduler.add_job(
         id            = 'update_outages_schedule',

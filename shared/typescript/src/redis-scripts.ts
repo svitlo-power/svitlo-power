@@ -1,15 +1,16 @@
 /**
- * Atomic shadow snapshot write with lease fencing and compare-and-set on
+ * Atomic production snapshot write with lease fencing and compare-and-set on
  * (epoch, committed version).
  *
- * Mirrors the legacy producer's Lua script, but every key it touches belongs to
- * the `shadow:` namespace, so a shadow write can never mutate production state.
+ * This is the script the legacy Python producer runs; Processing uses the same
+ * one after the cutover so the on-wire contract and the fencing semantics are
+ * identical on both sides of the rollback.
  *
- * KEYS[1] = shadow snapshot key
- * KEYS[2] = shadow invalidation channel
- * KEYS[3] = shadow lease key
- * KEYS[4] = shadow epoch key
- * KEYS[5] = shadow committed version key
+ * KEYS[1] = snapshot key (cache:dashboard:v1:global)
+ * KEYS[2] = invalidation channel (cache:dashboard:v1:invalidations)
+ * KEYS[3] = lease key (lock:processing:dashboard:v1)
+ * KEYS[4] = epoch key (meta:dashboard:epoch)
+ * KEYS[5] = committed version key (meta:dashboard:version)
  * ARGV[1] = snapshot JSON string
  * ARGV[2] = notification JSON string
  * ARGV[3] = TTL in seconds
@@ -17,7 +18,7 @@
  * ARGV[5] = expected epoch
  * ARGV[6] = expected version
  */
-export const LUA_SHADOW_WRITE_SCRIPT = `
+export const LUA_WRITE_SCRIPT = `
 local snapshot_json = ARGV[1]
 local notification_json = ARGV[2]
 local ttl = tonumber(ARGV[3])
@@ -47,6 +48,17 @@ redis.call('PUBLISH', KEYS[2], notification_json)
 
 return {1, 'ok', 'epoch=' .. expected_epoch .. ',version=' .. expected_version}
 `;
+
+/**
+ * Atomic shadow snapshot write with lease fencing and compare-and-set on
+ * (epoch, committed version).
+ *
+ * The script is namespace-agnostic: it only ever touches the keys it is handed,
+ * so the shadow publisher passes the `shadow:` keys and the isolation comes
+ * from the key set rather than from a second copy of the Lua. A duplicate script
+ * would be a drift risk in exactly the place the cutover needs to be safe.
+ */
+export const LUA_SHADOW_WRITE_SCRIPT = LUA_WRITE_SCRIPT;
 
 /** Renewal: only the current holder may extend the lease. */
 export const LUA_LEASE_RENEW_SCRIPT = `

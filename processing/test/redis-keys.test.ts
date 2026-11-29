@@ -4,6 +4,7 @@ import {
   LUA_LEASE_RENEW_SCRIPT,
   LUA_LEASE_RELEASE_SCRIPT,
   LUA_SHADOW_WRITE_SCRIPT,
+  LUA_WRITE_SCRIPT,
   SHADOW_EPOCH_KEY,
   SHADOW_INVALIDATION_CHANNEL,
   SHADOW_KEYS,
@@ -32,8 +33,21 @@ test("every shadow key is isolated from the production namespace", () => {
   assert.equal(SHADOW_VERSION_COMMITTED_KEY, "shadow:meta:dashboard:version");
 });
 
-test("the shadow write script fences on the lease and CASes on the version", () => {
-  // The script must never reference a production key literal.
+test("the production write script fences on the lease and CASes on the version", () => {
+  assert.ok(LUA_WRITE_SCRIPT.includes("redis.call('GET', KEYS[3])"));
+  assert.ok(LUA_WRITE_SCRIPT.includes("'lease-lost'"));
+  assert.ok(LUA_WRITE_SCRIPT.includes("'epoch-stale'"));
+  assert.ok(LUA_WRITE_SCRIPT.includes("'version-stale'"));
+  // The production script must keep using the production key names it is
+  // handed, never a shadow literal.
+  assert.ok(!LUA_WRITE_SCRIPT.includes("shadow:"));
+});
+
+test("the shadow write script is the production script, not a copy", () => {
+  // The script only touches the keys it is handed, so a second copy would be a
+  // drift risk in exactly the place the cutover needs to be safe. Isolation
+  // comes from the `shadow:` key set, asserted above.
+  assert.equal(LUA_SHADOW_WRITE_SCRIPT, LUA_WRITE_SCRIPT);
   assert.ok(LUA_SHADOW_WRITE_SCRIPT.includes("redis.call('GET', KEYS[3])"));
   assert.ok(LUA_SHADOW_WRITE_SCRIPT.includes("'lease-lost'"));
   assert.ok(LUA_SHADOW_WRITE_SCRIPT.includes("'epoch-stale'"));
