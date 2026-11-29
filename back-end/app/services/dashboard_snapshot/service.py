@@ -359,6 +359,10 @@ class DashboardSnapshotService:
                         battery_charge_time=building.battery_charge_time,
                         charge_source=building.charge_source,
                         charge_power=building.charge_power,
+                        consumption_power_watts=building.consumption_power_watts,
+                        charge_power_watts=building.charge_power_watts,
+                        battery_discharge_time_seconds=building.battery_discharge_time_seconds,
+                        battery_charge_time_seconds=building.battery_charge_time_seconds,
                     )
                 )
 

@@ -367,7 +367,7 @@ class TestReadOnlyDashboardServiceProcessBuildingSummary:
 
         mock_stations_data_repo.get_last_station_data = AsyncMock(return_value=station_data)
         mock_stations_data_repo.get_assumed_connection_status = AsyncMock(return_value="ONLINE")
-        mock_stations_data_repo.get_station_data_average_column = AsyncMock(return_value=50.0)
+        mock_stations_data_repo.get_station_data_average_column = AsyncMock(return_value=1504.9411764705883)
 
         mock_settings = AsyncMock()
         mock_settings.get_number = AsyncMock(return_value=25)
@@ -376,6 +376,9 @@ class TestReadOnlyDashboardServiceProcessBuildingSummary:
         assert isinstance(result, BuildingSummaryResponse)
         assert result.is_charging is True
         assert result.battery_percent == 85.0
+        # The published watts are whole numbers, not the raw rolling average.
+        assert result.consumption_power_watts == 1505
+        assert result.charge_power_watts == 300
 
     @pytest.mark.asyncio
     async def test_process_building_summary_with_report_users(self):

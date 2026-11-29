@@ -12,7 +12,12 @@
  */
 
 /** Fields the legacy `BuildingSnapshot` model declares as `float`. */
-export const SNAPSHOT_FLOAT_FIELDS = ["batteryPercent", "chargePower"] as const;
+export const SNAPSHOT_FLOAT_FIELDS = [
+  "batteryPercent",
+  "chargePower",
+  "consumptionPowerWatts",
+  "chargePowerWatts",
+] as const;
 
 /**
  * Renders a number the way Python renders a float: always with a decimal

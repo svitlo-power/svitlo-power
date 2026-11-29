@@ -59,6 +59,10 @@ test("dashboard service maps snapshot buildings without consulting the internal 
     hasBoundStation: true,
     batteryPercent: 55,
     chargeSource: "Grid",
+    consumptionPowerWatts: 1500,
+    chargePowerWatts: 3000,
+    batteryDischargeTimeSeconds: 19800,
+    batteryChargeTimeSeconds: 5400,
   };
   const snapshots = {
     getActiveSnapshot: () => ({
@@ -95,6 +99,10 @@ test("dashboard service maps snapshot buildings without consulting the internal 
   assert.equal(summary.batteryPercent, 55);
   assert.equal(summary.isGridAvailable, null);
   assert.equal(summary.chargeSource, "Grid");
+  assert.equal(summary.consumptionPowerWatts, 1500);
+  assert.equal(summary.chargePowerWatts, 3000);
+  assert.equal(summary.batteryDischargeTimeSeconds, 19800);
+  assert.equal(summary.batteryChargeTimeSeconds, 5400);
   assert.deepEqual(await service.getDashboardConfig(), {
     title: { uk: "Панель" },
     enableOutagesSchedule: false,

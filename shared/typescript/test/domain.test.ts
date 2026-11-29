@@ -4,10 +4,14 @@ import {
   buildDashboardConfig,
   changedSections,
   diffSnapshots,
+  formatDuration,
   getEstimateChargeTime,
+  getEstimateChargeTimeSeconds,
   getEstimateDischargeTime,
+  getEstimateDischargeTimeSeconds,
   keepOnlyDefiniteSlots,
   normalizeScheduleId,
+  roundWatts,
 } from "../src/index.js";
 import type { DashboardSnapshot } from "../src/index.js";
 
@@ -80,6 +84,51 @@ test("power estimators format HH:MM exactly like the Python producer", async () 
   assert.equal(await getEstimateChargeTime(10, 50, 0, 97), "00:00");
 });
 
+test("the seconds estimators carry the arithmetic the HH:MM wrappers format", async () => {
+  // 4 kWh at 10 kW is 1440 s, which formats back to the same 00:24.
+  const dischargeSeconds = await getEstimateDischargeTimeSeconds(
+    10,
+    50,
+    10,
+    10,
+  );
+  assert.equal(dischargeSeconds, 1440);
+  assert.equal(formatDuration(dischargeSeconds), "00:24");
+
+  // 4.7 kWh at 5 kW is 3384 s; the legacy formatter truncates to 56 minutes.
+  const chargeSeconds = await getEstimateChargeTimeSeconds(10, 50, 5, 97);
+  assert.equal(chargeSeconds, 3384);
+  assert.equal(formatDuration(chargeSeconds), "00:56");
+
+  // Zero power short-circuits to zero seconds rather than dividing by zero.
+  assert.equal(await getEstimateDischargeTimeSeconds(10, 50, 0, 10), 0);
+  assert.equal(await getEstimateChargeTimeSeconds(10, 50, 0, 97), 0);
+});
+
+test("the HH:MM fields keep the legacy float truncation", async () => {
+  // 9.7 kWh at 1 kW: the seconds are 34920, but the published string is 09:41
+  // because the legacy path truncates 0.7 * 60 to 41.
+  assert.equal(await getEstimateChargeTimeSeconds(10, 0, 1, 97), 34920);
+  assert.equal(await getEstimateChargeTime(10, 0, 1, 97), "09:41");
+});
+
+test("formatDuration truncates like the Python producer", () => {
+  assert.equal(formatDuration(0), "00:00");
+  assert.equal(formatDuration(59), "00:00");
+  assert.equal(formatDuration(3600), "01:00");
+  assert.equal(formatDuration(3384), "00:56");
+  assert.equal(formatDuration(36000), "10:00");
+});
+
+test("roundWatts matches the Python producer", () => {
+  assert.equal(roundWatts(2002.1052631578948), 2002);
+  assert.equal(roundWatts(1504.9411764705883), 1505);
+  assert.equal(roundWatts(3942), 3942);
+  // Half-up on both sides: Python's round() would give 2 and -2 here.
+  assert.equal(roundWatts(2.5), 3);
+  assert.equal(roundWatts(-2.5), -3);
+});
+
 test("power estimators prefer the station SOC overrides", async () => {
   const station = { discharge_target_soc: 20, charge_target_soc: 80 };
   // 10 kWh battery at 50% down to 20%: 3 kWh at 10 kW → 18 minutes.
@@ -129,6 +178,10 @@ function snapshot(
         batteryChargeTime: null,
         chargeSource: "None",
         chargePower: null,
+        consumptionPowerWatts: 1000,
+        chargePowerWatts: null,
+        batteryDischargeTimeSeconds: null,
+        batteryChargeTimeSeconds: null,
       },
     ],
     config: {

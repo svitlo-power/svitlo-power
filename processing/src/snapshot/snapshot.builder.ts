@@ -8,7 +8,10 @@ import {
   DASHBOARD_SETTING_KEYS,
   buildDashboardConfig,
   getEstimateChargeTime,
+  getEstimateChargeTimeSeconds,
   getEstimateDischargeTime,
+  getEstimateDischargeTimeSeconds,
+  roundWatts,
 } from "../shared.js";
 import { processingConfig } from "../config/processing.config.js";
 import {
@@ -208,6 +211,10 @@ export class SnapshotBuilder {
       batteryChargeTime: null,
       chargeSource: CHARGE_SOURCE_NONE,
       chargePower: null,
+      consumptionPowerWatts: null,
+      chargePowerWatts: null,
+      batteryDischargeTimeSeconds: null,
+      batteryChargeTimeSeconds: null,
     };
 
     const observations = await this.getReporterStates(building.reportUserIds);
@@ -251,6 +258,7 @@ export class SnapshotBuilder {
       new Date(),
     );
     snapshot.consumptionPower = `${(averageConsumptionW / 1000).toFixed(2)}`;
+    snapshot.consumptionPowerWatts = roundWatts(averageConsumptionW);
 
     const batteryCapacity = station.batteryCapacity ?? 0;
     const batterySoc = stationData.batterySoc ?? 0;
@@ -273,7 +281,16 @@ export class SnapshotBuilder {
         toPowerEstimationStation(station),
         this.settings,
       );
+      snapshot.batteryChargeTimeSeconds = await getEstimateChargeTimeSeconds(
+        batteryCapacity,
+        batterySoc,
+        (chargePower / 1000) * -1,
+        null,
+        toPowerEstimationStation(station),
+        this.settings,
+      );
       snapshot.chargePower = (chargePower * -1) / 1000;
+      snapshot.chargePowerWatts = roundWatts(chargePower * -1);
     }
 
     if (isDischarging && averageConsumptionW > 0) {
@@ -285,6 +302,15 @@ export class SnapshotBuilder {
         toPowerEstimationStation(station),
         this.settings,
       );
+      snapshot.batteryDischargeTimeSeconds =
+        await getEstimateDischargeTimeSeconds(
+          batteryCapacity,
+          batterySoc,
+          averageConsumptionW / 1000,
+          null,
+          toPowerEstimationStation(station),
+          this.settings,
+        );
     }
 
     return snapshot;

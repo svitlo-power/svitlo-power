@@ -75,11 +75,23 @@ export interface BuildingSnapshot {
   isDischarging?: boolean | null;
   isOffline?: boolean | null;
   batteryPercent?: number | null;
+  /** @deprecated Use `consumptionPowerWatts`. */
   consumptionPower?: string | null;
+  /** @deprecated Use `batteryDischargeTimeSeconds`. */
   batteryDischargeTime?: string | null;
+  /** @deprecated Use `batteryChargeTimeSeconds`. */
   batteryChargeTime?: string | null;
   chargeSource: ChargeSource;
+  /** @deprecated Use `chargePowerWatts`. */
   chargePower?: number | null;
+  /** Average consumption over the estimate window, in watts. */
+  consumptionPowerWatts?: number | null;
+  /** Charging power, in watts. */
+  chargePowerWatts?: number | null;
+  /** Estimated seconds until the battery reaches the discharge target SOC. */
+  batteryDischargeTimeSeconds?: number | null;
+  /** Estimated seconds until the battery reaches the charge target SOC. */
+  batteryChargeTimeSeconds?: number | null;
 }
 
 export interface DashboardSnapshot {
