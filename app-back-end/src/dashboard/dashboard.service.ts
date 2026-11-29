@@ -117,5 +117,9 @@ function toSummary(building: BuildingSnapshot): BuildingSummary {
     consumptionPower: building.consumptionPower ?? null,
     chargeSource: building.chargeSource,
     chargePower: building.chargePower ?? null,
+    consumptionPowerWatts: building.consumptionPowerWatts ?? null,
+    chargePowerWatts: building.chargePowerWatts ?? null,
+    batteryDischargeTimeSeconds: building.batteryDischargeTimeSeconds ?? null,
+    batteryChargeTimeSeconds: building.batteryChargeTimeSeconds ?? null,
   };
 }
