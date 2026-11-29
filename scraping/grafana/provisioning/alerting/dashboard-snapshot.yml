@@ -71,8 +71,10 @@ groups:
           description: The lease holder has not completed a shadow comparison in the last 15 minutes, so the parity reading is stale rather than healthy.
         labels:
           severity: warning
-      # Without this, a dead container takes the freshness rule quiet instead of
-      # red: its series disappear and `noDataState: OK` swallows that.
+      # `up == 0` already catches a dead scrape target, so NoData must not also
+      # alert: the series does not exist until the service is first deployed, and
+      # every gap after that (a Prometheus restart, a long outage) would latch a
+      # permanent instance that no amount of healthy scraping clears.
       - uid: processing-down
         title: Processing service is down
         condition: A
@@ -93,7 +95,7 @@ groups:
               maxDataPoints: 43200
               range: false
               refId: A
-        noDataState: Alerting
+        noDataState: OK
         execErrState: Alerting
         for: 1m
         annotations:
