@@ -3,9 +3,12 @@ from unittest.mock import MagicMock
 
 import pytest
 from shared.utils.power_estimation import (
+    format_duration,
     get_kilowatthour_consumption,
-    get_estimate_discharge_time,
     get_estimate_charge_time,
+    get_estimate_charge_time_seconds,
+    get_estimate_discharge_time,
+    get_estimate_discharge_time_seconds,
 )
 
 
@@ -29,6 +32,66 @@ class TestGetKilowatthourConsumption:
     def test_large_values(self):
         result = get_kilowatthour_consumption(5000, 120)
         assert result == 10.0
+
+
+class TestFormatDuration:
+    def test_formats_hours_and_minutes(self):
+        assert format_duration(0) == "00:00"
+        assert format_duration(59) == "00:00"
+        assert format_duration(3600) == "01:00"
+        assert format_duration(36000) == "10:00"
+
+    def test_truncates_partial_minutes(self):
+        # 4.7 kWh at 5 kW is 3384 s; the legacy contract drops the seconds.
+        assert format_duration(3384) == "00:56"
+
+
+class TestGetEstimateDischargeTimeSeconds:
+    @pytest.mark.asyncio
+    async def test_basic_calculation(self):
+        # 10 kWh * (100 - 0) / 100 = 10 kWh at 1 kW → 10 hours.
+        result = await get_estimate_discharge_time_seconds(10.0, 100, 1.0, target_batt_soc=0)
+        assert result == 36000
+
+    @pytest.mark.asyncio
+    async def test_with_target_soc(self):
+        result = await get_estimate_discharge_time_seconds(10.0, 100, 1.0, target_batt_soc=50)
+        assert result == 18000
+
+    @pytest.mark.asyncio
+    async def test_zero_consumption(self):
+        result = await get_estimate_discharge_time_seconds(10.0, 100, 0.0)
+        assert result == 0
+
+    @pytest.mark.asyncio
+    async def test_fractional_hours(self):
+        # 10 kWh at 3 kW → 3 h 20 min.
+        result = await get_estimate_discharge_time_seconds(10.0, 100, 3.0, target_batt_soc=0)
+        assert result == 12000
+
+
+class TestGetEstimateChargeTimeSeconds:
+    @pytest.mark.asyncio
+    async def test_basic_calculation(self):
+        # 10 kWh * (100 - 0) / 100 = 10 kWh at 1 kW → 10 hours.
+        result = await get_estimate_charge_time_seconds(10.0, 0, 1.0, target_batt_soc=100)
+        assert result == 36000
+
+    @pytest.mark.asyncio
+    async def test_with_target_soc(self):
+        result = await get_estimate_charge_time_seconds(10.0, 0, 1.0, target_batt_soc=50)
+        assert result == 18000
+
+    @pytest.mark.asyncio
+    async def test_zero_charge_power(self):
+        result = await get_estimate_charge_time_seconds(10.0, 0, 0.0)
+        assert result == 0
+
+    @pytest.mark.asyncio
+    async def test_fractional_hours(self):
+        # 10 kWh at 3 kW → 3 h 20 min.
+        result = await get_estimate_charge_time_seconds(10.0, 0, 3.0, target_batt_soc=100)
+        assert result == 12000
 
 
 class TestGetEstimateDischargeTime:

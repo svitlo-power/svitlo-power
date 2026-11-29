@@ -4,8 +4,11 @@ import {
   buildDashboardConfig,
   changedSections,
   diffSnapshots,
+  formatDuration,
   getEstimateChargeTime,
+  getEstimateChargeTimeSeconds,
   getEstimateDischargeTime,
+  getEstimateDischargeTimeSeconds,
   keepOnlyDefiniteSlots,
   normalizeScheduleId,
 } from "../src/index.js";
@@ -78,6 +81,42 @@ test("power estimators format HH:MM exactly like the Python producer", async () 
   // Charging 10 kWh from 50% to 97% at 5 kW: 4.7 kWh → 56 minutes.
   assert.equal(await getEstimateChargeTime(10, 50, 5, 97), "00:56");
   assert.equal(await getEstimateChargeTime(10, 50, 0, 97), "00:00");
+});
+
+test("the seconds estimators carry the arithmetic the HH:MM wrappers format", async () => {
+  // 4 kWh at 10 kW is 1440 s, which formats back to the same 00:24.
+  const dischargeSeconds = await getEstimateDischargeTimeSeconds(
+    10,
+    50,
+    10,
+    10,
+  );
+  assert.equal(dischargeSeconds, 1440);
+  assert.equal(formatDuration(dischargeSeconds), "00:24");
+
+  // 4.7 kWh at 5 kW is 3384 s; the legacy formatter truncates to 56 minutes.
+  const chargeSeconds = await getEstimateChargeTimeSeconds(10, 50, 5, 97);
+  assert.equal(chargeSeconds, 3384);
+  assert.equal(formatDuration(chargeSeconds), "00:56");
+
+  // Zero power short-circuits to zero seconds rather than dividing by zero.
+  assert.equal(await getEstimateDischargeTimeSeconds(10, 50, 0, 10), 0);
+  assert.equal(await getEstimateChargeTimeSeconds(10, 50, 0, 97), 0);
+});
+
+test("the HH:MM fields keep the legacy float truncation", async () => {
+  // 9.7 kWh at 1 kW: the seconds are 34920, but the published string is 09:41
+  // because the legacy path truncates 0.7 * 60 to 41.
+  assert.equal(await getEstimateChargeTimeSeconds(10, 0, 1, 97), 34920);
+  assert.equal(await getEstimateChargeTime(10, 0, 1, 97), "09:41");
+});
+
+test("formatDuration truncates like the Python producer", () => {
+  assert.equal(formatDuration(0), "00:00");
+  assert.equal(formatDuration(59), "00:00");
+  assert.equal(formatDuration(3600), "01:00");
+  assert.equal(formatDuration(3384), "00:56");
+  assert.equal(formatDuration(36000), "10:00");
 });
 
 test("power estimators prefer the station SOC overrides", async () => {
