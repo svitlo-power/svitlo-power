@@ -251,14 +251,16 @@ export class SnapshotBuilder {
     snapshot.isDischarging = isDischarging;
     snapshot.batteryPercent = stationData.batterySoc;
 
+    const consumptionPowerW = stationData.consumptionPower ?? 0;
+    snapshot.consumptionPower = `${(consumptionPowerW / 1000).toFixed(2)}`;
+    snapshot.consumptionPowerWatts = roundWatts(consumptionPowerW);
+
     const averageConsumptionW = await this.stationsData.getAverageColumn(
       station.id,
       "consumption_power",
       new Date(Date.now() - minutes * 60_000),
       new Date(),
     );
-    snapshot.consumptionPower = `${(averageConsumptionW / 1000).toFixed(2)}`;
-    snapshot.consumptionPowerWatts = roundWatts(averageConsumptionW);
 
     const batteryCapacity = station.batteryCapacity ?? 0;
     const batterySoc = stationData.batterySoc ?? 0;

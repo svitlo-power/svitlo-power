@@ -6,6 +6,7 @@ const REFRESH_REASONS = [
   "cache-miss",
   "manual",
   "config-change",
+  "settings-change",
   "buildings-change",
   "station-change",
   "outages-change",

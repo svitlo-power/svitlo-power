@@ -18,6 +18,7 @@ class TestSnapshotRefreshChannel:
     def test_reasons_match_the_processing_trigger_endpoint(self):
         assert REFRESH_REASONS == (
             "config-change",
+            "settings-change",
             "buildings-change",
             "station-change",
             "outages-change",
@@ -50,3 +51,14 @@ class TestBuildRefreshNotification:
         # value must not leak through as a new series.
         with pytest.raises(ValueError):
             build_refresh_notification("manual")
+
+    def test_settings_change_is_a_distinct_reason(self):
+        # An admin editing a raw setting must be distinguishable from one saving
+        # the dashboard config form, even though both write settings.
+        assert build_refresh_notification("settings-change") == {
+            "reason": "settings-change",
+            "source": "back-end",
+        }
+        assert build_refresh_notification(
+            "settings-change"
+        ) != build_refresh_notification("config-change")

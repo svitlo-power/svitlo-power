@@ -43,3 +43,16 @@ test("a known reason passes through", async () => {
   assert.equal(result.reason, "config-change");
   assert.equal(result.requestedBy, "back-end");
 });
+
+test("settings-change is accepted as its own reason", async () => {
+  // The back-end publishes this when an admin edits a raw setting. Rejecting it
+  // here would make every settings write fall back to the 300s cron.
+  const instance = pipe();
+  const result = (await instance.transform(
+    { reason: "settings-change", requestedBy: "back-end" },
+    { type: "body", metatype: RefreshSnapshotRequestDto } as never,
+  )) as RefreshSnapshotRequestDto;
+
+  assert.equal(result.reason, "settings-change");
+  assert.equal(result.requestedBy, "back-end");
+});
