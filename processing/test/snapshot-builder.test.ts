@@ -185,7 +185,7 @@ test("discharging above the 200 W threshold reports a discharge estimate", async
       dischargePower: 3000,
       generationPower: 0,
       wirePower: 0,
-      consumptionPower: 0,
+      consumptionPower: 2000,
       lastUpdateTime: new Date(),
     },
     averageConsumptionW: 1000,
@@ -196,8 +196,28 @@ test("discharging above the 200 W threshold reports a discharge estimate", async
   // 10 kWh battery at 55% down to the 10% target: 4.5 kWh at 1 kW → 04:30.
   assert.equal(entry.batteryDischargeTime, "04:30");
   assert.equal(entry.batteryDischargeTimeSeconds, 16_200);
-  assert.equal(entry.consumptionPower, "1.00");
-  assert.equal(entry.consumptionPowerWatts, 1000);
+  // Consumption power is the latest reading, not the 1 kW average.
+  assert.equal(entry.consumptionPower, "2.00");
+  assert.equal(entry.consumptionPowerWatts, 2000);
+});
+
+test("consumption power ignores the rolling average", async () => {
+  const { snapshot } = await builder({
+    lastStationData: {
+      batterySoc: 55,
+      chargePower: 0,
+      dischargePower: 0,
+      generationPower: 0,
+      wirePower: 0,
+      consumptionPower: 1234,
+      lastUpdateTime: new Date(),
+    },
+    averageConsumptionW: 600,
+  }).build({ epoch: 1_700_000_000_000, version: 1 });
+
+  const [entry] = snapshot.buildings;
+  assert.equal(entry.consumptionPower, "1.23");
+  assert.equal(entry.consumptionPowerWatts, 1234);
 });
 
 test("watts are published as whole numbers", async () => {
@@ -208,10 +228,10 @@ test("watts are published as whole numbers", async () => {
       dischargePower: 3000,
       generationPower: 0,
       wirePower: 100,
-      consumptionPower: 0,
+      consumptionPower: 1504.9411764705883,
       lastUpdateTime: new Date(),
     },
-    averageConsumptionW: 1504.9411764705883,
+    averageConsumptionW: 0,
   }).build({ epoch: 1_700_000_000_000, version: 1 });
 
   const [entry] = snapshot.buildings;

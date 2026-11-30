@@ -376,8 +376,9 @@ class TestReadOnlyDashboardServiceProcessBuildingSummary:
         assert isinstance(result, BuildingSummaryResponse)
         assert result.is_charging is True
         assert result.battery_percent == 85.0
-        # The published watts are whole numbers, not the raw rolling average.
-        assert result.consumption_power_watts == 1505
+        # Consumption power is the latest reading, not the rolling average.
+        assert result.consumption_power_watts == 50
+        assert result.consumption_power == "0.05"
         assert result.charge_power_watts == 300
 
     @pytest.mark.asyncio
@@ -484,6 +485,100 @@ class TestReadOnlyDashboardServiceProcessBuildingSummary:
         result = await service._process_building_summary(building, 25)
         assert isinstance(result, BuildingSummaryResponse)
         assert result.is_discharging is True
+
+    @pytest.mark.asyncio
+    async def test_consumption_power_uses_latest_reading_not_average(self):
+        """Consumption power is the latest sample; the average is only for the estimate."""
+        mock_events = MagicMock()
+        mock_dashboard_repo = MagicMock()
+        mock_ext_data_repo = MagicMock()
+        mock_stations_repo = MagicMock()
+        mock_stations_data_repo = MagicMock()
+        mock_users_repo = MagicMock()
+
+        now = datetime.now(timezone.utc)
+        station = MagicMock()
+        station.id = PydanticObjectId()
+        station.connection_status = "ONLINE"
+        station.battery_capacity = 500.0
+
+        building = MagicMock()
+        building.id = PydanticObjectId()
+        building.station = station
+        building.report_users = []
+
+        station_data = StationData(
+            station_id=station.id,
+            battery_soc=85.0,
+            charge_power=0.0,
+            discharge_power=300.0,
+            consumption_power=1234.0,
+            generation_power=0.0,
+            wire_power=0.0,
+            last_update_time=now,
+        )
+
+        mock_stations_data_repo.get_last_station_data = AsyncMock(return_value=station_data)
+        mock_stations_data_repo.get_assumed_connection_status = AsyncMock(return_value="ONLINE")
+        # A very different average proves the two sources are not conflated.
+        mock_stations_data_repo.get_station_data_average_column = AsyncMock(return_value=600.0)
+
+        mock_settings = AsyncMock()
+        mock_settings.get_number = AsyncMock(return_value=25)
+        service = ReadOnlyDashboardService(mock_events, mock_dashboard_repo, mock_ext_data_repo, mock_stations_repo, mock_stations_data_repo, mock_users_repo, mock_settings)
+        result = await service._process_building_summary(building, 25)
+
+        assert result.consumption_power_watts == 1234
+        assert result.consumption_power == "1.23"
+
+    @pytest.mark.asyncio
+    async def test_discharge_estimate_uses_average_not_latest(self):
+        """The discharge estimate keeps the rolling average as its input."""
+        mock_events = MagicMock()
+        mock_dashboard_repo = MagicMock()
+        mock_ext_data_repo = MagicMock()
+        mock_stations_repo = MagicMock()
+        mock_stations_data_repo = MagicMock()
+        mock_users_repo = MagicMock()
+
+        now = datetime.now(timezone.utc)
+        station = MagicMock()
+        station.id = PydanticObjectId()
+        station.connection_status = "ONLINE"
+        station.battery_capacity = 500.0
+        # A MagicMock attribute would leak into the target-SOC arithmetic.
+        station.discharge_target_soc = None
+
+        building = MagicMock()
+        building.id = PydanticObjectId()
+        building.station = station
+        building.report_users = []
+
+        station_data = StationData(
+            station_id=station.id,
+            battery_soc=85.0,
+            charge_power=0.0,
+            discharge_power=300.0,
+            consumption_power=1234.0,
+            generation_power=0.0,
+            wire_power=0.0,
+            last_update_time=now,
+        )
+
+        mock_stations_data_repo.get_last_station_data = AsyncMock(return_value=station_data)
+        mock_stations_data_repo.get_assumed_connection_status = AsyncMock(return_value="ONLINE")
+        mock_stations_data_repo.get_station_data_average_column = AsyncMock(return_value=600.0)
+
+        mock_settings = AsyncMock()
+        mock_settings.get_number = AsyncMock(return_value=25)
+        service = ReadOnlyDashboardService(mock_events, mock_dashboard_repo, mock_ext_data_repo, mock_stations_repo, mock_stations_data_repo, mock_users_repo, mock_settings)
+        result = await service._process_building_summary(building, 25)
+
+        assert result.battery_discharge_time_seconds is not None
+        # 500 kWh capacity, 85% SOC, 10% target, 600 W average.
+        assert result.battery_discharge_time_seconds == int(
+            (500 * (85 - 10) / 100) / 0.6 * 3600
+        )
 
     @pytest.mark.asyncio
     async def test_process_building_summary_offline(self):

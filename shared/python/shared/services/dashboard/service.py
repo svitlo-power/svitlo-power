@@ -186,15 +186,17 @@ class ReadOnlyDashboardService(BaseService):
             result.is_discharging = is_discharging
             result.battery_percent = station_data.battery_soc
 
+            consumption_power_w = station_data.consumption_power or 0
+
+            result.consumption_power = f"{(consumption_power_w / 1000):.2f}"
+            result.consumption_power_watts = round_watts(consumption_power_w)
+
             average_consumption_w = await self._stations_data.get_station_data_average_column(
                 datetime.now(timezone.utc) - timedelta(minutes=minutes),
                 datetime.now(timezone.utc),
                 station_id,
                 "consumption_power",
             ) or 0
-
-            result.consumption_power = f"{(average_consumption_w / 1000):.2f}"
-            result.consumption_power_watts = round_watts(average_consumption_w)
 
             batt_capacity = building.station.battery_capacity
             batt_soc = station_data.battery_soc
