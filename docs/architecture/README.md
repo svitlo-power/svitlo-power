@@ -17,7 +17,7 @@ This directory contains the complete specification set for the incremental migra
 | 2 | [phase-2-spec.md](phase-2-spec.md) | App back-end reads from Redis (shadow mode → gradual enable) |
 | 3 | [phase-3-spec.md](phase-3-spec.md) | Back-end + App-back-end SSE migration; retire sse-back-end |
 | 4-5 | [phase-4-5-spec.md](phase-4-5-spec.md) | Processing service shadow mode → snapshot ownership cutover |
-| 6 | [phase-6-spec.md](phase-6-spec.md) | Move remaining capabilities: preview, CRUD, Deye polling, cleanup, delivery |
+| 6 | [phase-6-spec.md](phase-6-spec.md) | Move remaining capabilities into the NestJS Processing service: preview, admin APIs, schedulers, delivery |
 | 7 | [phase-7-spec.md](phase-7-spec.md) | Identity Service (OIDC) migration for admin only (public/mobile stay anonymous) |
 | 8 | [phase-8-spec.md](phase-8-spec.md) | Separate public/admin front-ends, host routing, API migration |
 

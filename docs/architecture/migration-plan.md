@@ -211,32 +211,52 @@ projection contract is unchanged.
 ### 6. Move remaining processing capabilities one at a time
 
 Move each capability as its own release, preserving existing client-facing
-routes where practical. The `back-end` proxies to Processing over private,
-versioned HTTP APIs.
+routes where practical. Every capability is implemented in **TypeScript inside
+the NestJS `processing` service** — nothing new is written in Python. The
+`back-end` proxies to Processing over private, versioned HTTP APIs, and the
+Python implementation of a capability stays runnable until Phase 9 as the
+rollback path.
+
+The detailed per-capability plan, API contracts and exit gates are in
+[phase-6-spec.md](phase-6-spec.md).
 
 Suggested order:
 
-1. **Message preview:** proxy the admin request to Processing; verify preview
-   shares generation logic with delivery and cannot send, queue, or persist a
-   delivery.
-2. **Admin domain CRUD and queries:** add Processing endpoints and contract
+0. **Shared foundation:** Mongoose schemas for the remaining collections,
+   repositories mirroring the Python interfaces, the published OpenAPI contract
+   and the shared feature flags. Blocks everything else.
+1. **Message preview:** port the generator to TypeScript, proxy the admin
+   request to Processing; verify preview shares generation logic with delivery
+   and cannot send, queue, or persist a delivery.
+2. **Admin domain reads, then mutations:** add Processing endpoints and contract
    tests, route the back-end through them, then remove its corresponding MongoDB
    reads/writes. Do not remove direct access until all required operations have
-   an API owner. Includes: Buildings, Stations, Outage Schedules, Users, Power Logs (query API).
-3. **Deye polling and station synchronization:** transfer the scheduler and
-   ownership, ensuring only one active poller per source. Interval: 120s default.
-4. **Cleanup:** transfer retention job (daily 00:10, `STATISTIC_KEEP_DAYS`) and verify
-   deletion scope before disabling the old job.
-5. **Message delivery (Telegram + FCM Push):** move scheduled sending last with
-   explicit single-owner cutover, idempotency/deduplication, and delivery monitoring.
-6. **Grid Reporter (separate service):** evaluate consolidation separately.
+   an API owner. Mutations add the audit log. Includes: Buildings, Stations,
+   Outage Schedules (lookups only — fetched from Yasno), Users, Bots,
+   Chats/Allowed Chats, Messages, ExtData, ExtDevices, PushTopics, Power Logs
+   (query API). Deleting the transitional snapshot-refresh pub/sub is the last
+   step of this item.
+3. **Deye polling, then station sync and Yasno schedule fetch:** transfer the
+   schedulers and ownership, ensuring only one active poller per source.
+   Interval: 120s default. The Processor writes through its own repositories;
+   there is no internal HTTP hop.
+4. **Cleanup:** transfer retention job (daily 00:10, `STATISTIC_KEEP_DAYS`) and
+   verify deletion scope before disabling the old job.
+5. **Ping check (ext-device):** transfer the 30s assumed-grid-state check; the
+   device-facing ping route stays on the back-end.
+6. **Message delivery (Telegram + FCM Push):** move scheduled sending last with
+   explicit single-owner cutover, idempotency/deduplication (`delivery_id`
+   unique index), and delivery monitoring. Reuses the ported generator.
+7. **Grid Reporter (separate service):** evaluate consolidation separately;
+   deliver a recommendation, do not move the service in this phase.
 
 **Exit gate for each capability:** contract tests pass, production behavior is
 verified, ownership is unambiguous, and a rollback procedure is rehearsed.
 
 **Rollback:** disable the Processing capability before restoring the legacy
-implementation. For scheduled side effects, confirm the new worker is stopped
-before enabling the old one.
+implementation. Every capability is gated by a flag the Python side already
+checks, so rollback is an environment change with no deploy. For scheduled side
+effects, confirm the new worker is stopped before enabling the old one.
 
 ### 7. Introduce the identity boundary (Admin Only)
 
