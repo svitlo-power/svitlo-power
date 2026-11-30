@@ -93,17 +93,25 @@ This document supplements `migration-plan.md` with measurable exit criteria and 
 | **Legacy calculation code REMAINS** | Not removed | Phase 9 |
 
 ### Phase 6: Capability Migration (Per Capability)
+
+All capabilities are implemented in TypeScript in the NestJS `processing`
+service. Parity is measured against the still-running Python implementation,
+which stays rollbackable until Phase 9.
+
 | Capability | Parity Threshold | Cutover Window | Rollback Max |
 |------------|------------------|----------------|--------------|
+| 6.0 Shared foundation | n/a (no cutover) | — | — |
 | Message Preview | ≥ 99.9% (24h shadow) | 1 deploy | 2 min |
-| Admin CRUD (per resource) | ≥ 99.9% (24h shadow) | 1 deploy/resource | 2 min |
+| Admin reads (per resource) | ≥ 99.9% (24h shadow) | 1 deploy/resource | 2 min |
+| Admin mutations (per resource) | ≥ 99.9% (24h shadow) | 1 deploy/resource | 2 min |
+| Refresh pub/sub removal | 0 refresh hints in logs (24h) | 1 deploy | 2 min |
 | Deye Polling | 0 data loss, interval p99 < 150s | 1 deploy | 3 min |
-| Cleanup Jobs | 100% shadow match (7 days) | 1 deploy/job | 2 min |
-| Message Delivery (Telegram + FCM) | 100% shadow match (7 days), 0 duplicates | 1 deploy | 3 min |
-| Grid Reporter | Evaluate separately | — | — |
-| Outage Schedule Fetch | 100% shadow match (7 days) | 1 deploy | 2 min |
 | Station Sync (3-hourly) | 100% shadow match (7 days) | 1 deploy | 2 min |
+| Outage Schedule Fetch | 100% shadow match (7 days) | 1 deploy | 2 min |
+| Cleanup Jobs | 100% shadow match (7 days) | 1 deploy/job | 2 min |
 | Ping Check (ext-device) | 100% shadow match (7 days) | 1 deploy | 2 min |
+| Message Delivery (Telegram + FCM) | 100% shadow match (7 days), 0 duplicates | 1 deploy | 3 min |
+| Grid Reporter | Evaluate separately (no cutover) | — | — |
 
 ### Phase 7: Identity Migration (Admin Only)
 | Phase | Criterion | Threshold |
@@ -244,14 +252,16 @@ Phase 0 (Baselines)
     │
     └─► Phase 4 (Processor Shadow) ──► Phase 5 (Processor Cutover)
                                              │
-                                             └─► Phase 6 (Capabilities)
+                                             └─► Phase 6 (Capabilities, NestJS)
                                                       │
+                                                      ├─► 6.0 Shared foundation (blocks all)
                                                       ├─► 6.1 Message Preview
-                                                      ├─► 6.2 Admin CRUD
-                                                      ├─► 6.3 Deye Polling + Station Sync + Outage Schedule Fetch
-                                                      ├─► 6.4 Cleanup Jobs + Ping Check
-                                                      ├─► 6.5 Message Delivery
-                                                      └─► 6.6 Grid Reporter (evaluate)
+                                                      ├─► 6.2a Admin reads ──► 6.2b Mutations + audit ──► 6.2c Refresh pub/sub removal
+                                                      ├─► 6.3a Deye Polling ──► 6.3b Station Sync + Yasno Fetch
+                                                      ├─► 6.4 Cleanup Jobs
+                                                      ├─► 6.5 Ping Check
+                                                      ├─► 6.6 Message Delivery (needs 6.1)
+                                                      └─► 6.7 Grid Reporter (evaluate)
 
 Phase 7 (Identity) starts **with Phase 1** — independent timeline
 Phase 8 (Host Split) requires Phase 3 (SSE) + Phase 7 (Admin Auth) + Phase 2 (App BFF APIs)
