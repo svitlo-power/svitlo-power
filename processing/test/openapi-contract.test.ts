@@ -1,0 +1,112 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { test } from "node:test";
+import { ValidationPipe } from "@nestjs/common";
+import { NestFactory } from "@nestjs/core";
+import { NestExpressApplication } from "@nestjs/platform-express";
+import { internalApiDocument } from "../src/http/internal-api.document.js";
+import { InternalContractModule } from "../src/http/internal-contract.module.js";
+
+/**
+ * Contract drift test.
+ *
+ * Follows the `back-end/contracts/internal-app-api.v1.openapi.json` precedent:
+ * the committed document is compared against what the application actually
+ * serves, and the test fails when they differ. Regenerate with
+ * `npm run contract:update -w svitlo-power-processing`.
+ *
+ * The DTO half of the acceptance criteria is covered by construction: the
+ * document is generated from the DTOs, so a DTO change *is* a contract change
+ * and fails here. `query-dto.test.ts` covers the parts of the legacy semantics
+ * that a schema cannot express.
+ */
+// Resolved from the package root, not `import.meta.dirname`: the test runs
+// from `dist/test`, so a relative path would point inside `dist`.
+const CONTRACT_PATH = process.env.PROCESSING_CONTRACT_PATH
+  ? resolve(process.env.PROCESSING_CONTRACT_PATH)
+  : resolve(process.cwd(), "contracts/processing-api.v1.openapi.json");
+
+async function buildDocument(): Promise<Record<string, unknown>> {
+  const app = await NestFactory.create<NestExpressApplication>(
+    InternalContractModule,
+    { logger: false, bodyParser: false },
+  );
+  app.useBodyParser("json");
+  app.useGlobalPipes(
+    new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }),
+  );
+  const document = internalApiDocument(app);
+  await app.close();
+  return document;
+}
+
+test("the published OpenAPI document matches the served routes", async () => {
+  const actual = await buildDocument();
+  const committed = JSON.parse(readFileSync(CONTRACT_PATH, "utf8")) as Record<
+    string,
+    unknown
+  >;
+
+  assert.deepEqual(
+    actual,
+    committed,
+    "Processing API contract changed. If intentional, regenerate with " +
+      "npm run contract:update -w svitlo-power-processing and coordinate " +
+      "the change with the back-end proxy client.",
+  );
+});
+
+test("the contract covers only the internal surface", async () => {
+  const document = await buildDocument();
+  const paths = document.paths as Record<string, unknown>;
+
+  assert.ok(Object.keys(paths).length > 0, "no paths published");
+  for (const path of Object.keys(paths)) {
+    assert.ok(
+      path.startsWith("/internal/v1"),
+      `unexpected path outside /internal/v1: ${path}`,
+    );
+  }
+  // Health and metrics are container probes, not service-to-service contract.
+  assert.equal(paths["/health/live"], undefined);
+  assert.equal(paths["/health/ready"], undefined);
+});
+
+test("every operation requires the internal token and documents 401", async () => {
+  const document = await buildDocument();
+  const paths = document.paths as Record<
+    string,
+    Record<string, Record<string, unknown>>
+  >;
+
+  for (const [path, operations] of Object.entries(paths)) {
+    for (const [method, operation] of Object.entries(operations)) {
+      assert.deepEqual(
+        operation.security,
+        [{ "internal-token": [] }],
+        `${method.toUpperCase()} ${path} must require the internal token`,
+      );
+      const responses = operation.responses as Record<string, unknown>;
+      assert.ok(
+        responses["401"],
+        `${method.toUpperCase()} ${path} must document 401`,
+      );
+    }
+  }
+});
+
+test("the contract declares the bearer scheme the guard enforces", async () => {
+  const document = await buildDocument();
+  const components = document.components as Record<string, unknown>;
+  const securitySchemes = components.securitySchemes as Record<
+    string,
+    Record<string, unknown>
+  >;
+
+  assert.deepEqual(securitySchemes["internal-token"], {
+    type: "http",
+    scheme: "bearer",
+    bearerFormat: "INTERNAL_API_TOKEN",
+  });
+});

@@ -26,7 +26,7 @@ Python producer, which stays authoritative.
 | `MONGO_URI` | `mongodb://127.0.0.1:27017` | MongoDB connection string |
 | `MONGO_DB` | `svitlo-power` | MongoDB database name |
 | `REDIS_URI` | `redis://svitlo-power-rds:6379/0` | Redis connection string |
-| `INTERNAL_API_TOKEN` | *(unset)* | Shared bearer token required on every `/internal/**` route. **Unset fails closed with `401`**, never open. The same value is used by `app-back-end`. |
+| `INTERNAL_API_TOKEN` | *(unset)* | Shared bearer token required on every `/internal/**` route. **Unset fails closed with `401`, never open.** The same value is used by `app-back-end` and, from Phase 6, by the Python back-end's Processing proxy client. |
 | `FEATURE_PROCESSING_SHADOW_MODE` | `false` | Enables the shadow snapshot flow |
 | `FEATURE_PROCESSING_PUBLISH_ENABLED` | `false` | Phase 5 cutover: publish to the production snapshot keys instead of `shadow:` keys (requires shadow mode) |
 | `PROCESSING_RECONCILIATION_INTERVAL_SECONDS` | `300` | Safety-net reconciliation cadence |
@@ -46,6 +46,16 @@ Python producer, which stays authoritative.
 | `GET /health/ready` | Readiness probe (Redis + last build) |
 | `GET /health` | Detailed health report |
 | `POST /internal/v1/snapshots/refresh` | Coalesced refresh trigger |
+| `GET /internal/v1/bots[/{id}]` | Bots (Phase 6.0 read surface) |
+| `GET /internal/v1/allowed-chats`, `/chat-requests` | Chats (Phase 6.0) |
+| `GET /internal/v1/messages[/{id}]` | Messages (Phase 6.0) |
+| `GET /internal/v1/ext-devices` | Reporting devices (Phase 6.0) |
+| `GET /internal/v1/users[/{id}]`, `/users/{id}/login-history` | Domain users (Phase 6.0) |
+| `GET /internal/v1/push-topics` | Push topics (Phase 6.0) |
+| `GET /internal/v1/station-connections[/{id}]` | Deye connections (Phase 6.0) |
+
+The full surface is published in
+[`contracts/processing-api.v1.openapi.json`](./contracts/processing-api.v1.openapi.json).
 
 ## Refresh triggers
 
@@ -164,6 +174,78 @@ fires when the target cannot be scraped. The freshness rule is scoped to
 instances that are supposed to compare (`processing_shadow_mode_enabled` and
 `processing_shadow_lease_held`), so a standby replica or a shadow-mode-off
 deployment stays quiet.
+
+## Phase 6 foundation (6.0)
+
+Phase 6 moves the remaining capabilities into this service, one at a time. 6.0
+lands the shared groundwork so each capability issue is a port plus a cutover
+rather than an infrastructure project. **Nothing here is cut over**: no route
+below replaces a legacy back-end route, and no scheduled job changes owner.
+
+### What 6.0 adds
+
+| Area | Location |
+|---|---|
+| Mongoose schemas for every Phase 6 collection | `shared/typescript/src/schemas` |
+| `resolveLinkId` / `resolveLinkIds` for Beanie `Link` fields | `shared/typescript/src/link-id.ts` |
+| `SecretCipher`, Fernet-compatible with the Python back-end | `shared/typescript/src/secret-cipher.ts` |
+| Paging/sorting/filter DTOs and the legacy query builder | `shared/typescript/src/query.ts`, `query-builder.ts` |
+| Repositories mirroring the Python interfaces | `src/database/repositories` |
+| Phase 6 capability flags | `src/config/processing.config.ts` |
+| Published internal contract | `contracts/processing-api.v1.openapi.json` |
+
+### `INTERNAL_API_TOKEN`
+
+Required on every `/internal/**` route, and **fails closed with `401` when
+unset** — the service never falls back to allowing unauthenticated writes. The
+same shared value is used by `app-back-end` and by the Python back-end's
+`app.clients.ProcessingClient`.
+
+Note the asymmetry the proxy client must preserve: this service answers `401`
+for a missing token, while the Python back-end's own
+`require_internal_token` answers **`503`** when *it* has no token configured.
+`ProcessingClient` raises distinct errors for the two so a misconfiguration is
+not reported as an authentication failure.
+
+### Feature flags
+
+All services read the **same shared `.env`**, so each flag is a single
+deployment-wide value with no per-service override. Polarity is deliberately
+**not** uniform, and `readCapabilityFlags` encodes it rather than assuming one
+convention:
+
+| Flag | Processor takes ownership when |
+|---|---|
+| `FEATURE_MESSAGE_PREVIEW_PROCESSING` | on (preview is request-driven) |
+| `FEATURE_ADMIN_CRUD_PROCESSING` | on |
+| `FEATURE_DEYE_POLLING_PROCESSING` | on |
+| `FEATURE_PING_CHECK_PROCESSING` | on |
+| `FEATURE_CLEANUP_PROCESSING` | **off** (the legacy job is inverted) |
+| `FEATURE_MESSAGE_DELIVERY_PROCESSING` | **off** (the legacy job is inverted) |
+
+The two inverted gates are corrected in the Python jobs by 6.4 and 6.6. Until
+then "flag off" does **not** restore the legacy cleanup or delivery job, so the
+rollback for those capabilities is a redeploy, not a flag change.
+
+### Index ownership
+
+`autoIndex` and `autoCreate` stay off. The collections belong to the Python
+back-end, which owns every index — including the `delivery_id` unique index
+that 6.6 relies on — until Phase 9. Schemas document indexes in comments but do
+not declare them.
+
+### Contract
+
+`contracts/processing-api.v1.openapi.json` is generated from the DTOs and
+controllers, so a DTO change is a contract change. Regenerate after an
+intentional change and update the back-end proxy client in the same PR:
+
+```bash
+npm run contract:update -w svitlo-power-processing
+```
+
+`test/openapi-contract.test.ts` fails when the committed file no longer matches
+what the service serves.
 
 ## Development
 

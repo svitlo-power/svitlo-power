@@ -1,0 +1,123 @@
+import { Injectable } from "@nestjs/common";
+import { InjectModel } from "@nestjs/mongoose";
+import {
+  MessageDocument,
+  MessageSchemaClass,
+} from "@svitlo-power/shared-typescript/schemas";
+import { Model } from "mongoose";
+import {
+  documentId,
+  LeanDocument,
+  resolveLinkId,
+  resolveLinkIds,
+} from "./repository.utils.js";
+
+/** `Message` view with its Beanie `Link` fields resolved. */
+export interface MessageRecord {
+  id: string;
+  channelId: string | null;
+  name: string | null;
+  messageTemplate: string | null;
+  shouldSendTemplate: string | null;
+  timeoutTemplate: string | null;
+  templateMacros: string | null;
+  botId: string | null;
+  lastSentTime: Date | null;
+  enabled: boolean;
+  language: string | null;
+  stationIds: string[];
+  /** Phase 6.1 delivery gate; `false` when the field is absent. */
+  migrated: boolean;
+}
+
+/**
+ * Access to `messages`.
+ *
+ * Mirrors `MessagesRepository` from `back-end/app/repositories/implementations/
+ * messages.py`. The list route is **not paginated**: `all` selects between `{}`
+ * and `{ enabled: true }`.
+ */
+@Injectable()
+export class MessagesRepository {
+  constructor(
+    @InjectModel("Message")
+    private readonly model: Model<MessageDocument>,
+  ) {}
+
+  async getMessages(all = false): Promise<MessageRecord[]> {
+    const documents = await this.model
+      .find(all ? {} : { enabled: true })
+      .lean<LeanDocument<MessageSchemaClass>[]>()
+      .exec();
+    return documents.map(toMessageRecord);
+  }
+
+  async getMessage(messageId: string): Promise<MessageRecord | null> {
+    const document = await this.model
+      .findById(messageId)
+      .lean<LeanDocument<MessageSchemaClass> | null>()
+      .exec();
+    return document === null ? null : toMessageRecord(document);
+  }
+
+  /** Sets `enabled`; a missing message is a no-op, as in the legacy code. */
+  async saveState(messageId: string, state: boolean): Promise<void> {
+    await this.model.updateOne(
+      { _id: messageId },
+      { $set: { enabled: state } },
+    );
+  }
+
+  /**
+   * Creates a message.
+   *
+   * `botId` and `stationIds` are the wire spellings of the legacy `bot_id` and
+   * `stations` keys, which the Python repository translated into `Link` values
+   * before saving.
+   */
+  async create(data: Partial<MessageSchemaClass>): Promise<MessageRecord> {
+    const created = await this.model.create(data);
+    return toMessageRecord(
+      created.toObject() as LeanDocument<MessageSchemaClass>,
+    );
+  }
+
+  async update(
+    messageId: string,
+    data: Partial<MessageSchemaClass>,
+  ): Promise<MessageRecord | null> {
+    const document = await this.model
+      .findByIdAndUpdate(messageId, { $set: data }, { returnDocument: "after" })
+      .lean<LeanDocument<MessageSchemaClass> | null>()
+      .exec();
+    return document === null ? null : toMessageRecord(document);
+  }
+
+  /** Stamps `last_sent_time` with the current time. */
+  async setLastSent(messageId: string): Promise<void> {
+    await this.model.updateOne(
+      { _id: messageId },
+      { $set: { last_sent_time: new Date() } },
+    );
+  }
+}
+
+function toMessageRecord(
+  document: LeanDocument<MessageSchemaClass>,
+): MessageRecord {
+  return {
+    id: documentId(document),
+    channelId: document.channel_id ?? null,
+    name: document.name ?? null,
+    messageTemplate: document.message_template ?? null,
+    shouldSendTemplate: document.should_send_template ?? null,
+    timeoutTemplate: document.timeout_template ?? null,
+    templateMacros: document.template_macros ?? null,
+    botId: resolveLinkId(document.bot),
+    lastSentTime: document.last_sent_time ?? null,
+    enabled: document.enabled ?? true,
+    language: document.language ?? null,
+    stationIds: resolveLinkIds(document.stations),
+    migrated: document.migrated === true,
+  };
+}
