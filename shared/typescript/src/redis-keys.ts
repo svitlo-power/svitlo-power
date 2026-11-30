@@ -37,6 +37,7 @@ export interface SnapshotRefreshNotification {
 /** Recognised `reason` values, kept in sync with the legacy publisher. */
 export const SNAPSHOT_REFRESH_REASONS = [
   "config-change",
+  "settings-change",
   "buildings-change",
   "station-change",
   "outages-change",

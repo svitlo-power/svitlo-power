@@ -143,6 +143,27 @@ test("a notification becomes a coalesced refresh request", async () => {
   assert.ok(state.acknowledgements[0].seconds > 0);
 });
 
+test("a settings-change notification becomes a coalesced refresh request", async () => {
+  // The back-end publishes this when an admin edits a raw setting; it has to
+  // reach the coordinator like any other hint.
+  const state = harness();
+  await state.instance.onApplicationBootstrap();
+
+  state.subscriber.deliver(
+    JSON.stringify({
+      reason: "settings-change",
+      source: "back-end",
+    }),
+  );
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.deepEqual(state.requests, [
+    { reason: "settings-change", requestedBy: "back-end" },
+  ]);
+  assert.deepEqual(state.notifications, ["settings-change"]);
+  assert.equal(state.acknowledgements.length, 1);
+});
+
 test("an unusable payload is counted and dropped", async () => {
   const state = harness();
   await state.instance.onApplicationBootstrap();

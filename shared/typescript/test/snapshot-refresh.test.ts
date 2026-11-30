@@ -22,6 +22,7 @@ test("the documented reasons are all accepted by the trigger endpoint", () => {
     [...SNAPSHOT_REFRESH_REASONS],
     [
       "config-change",
+      "settings-change",
       "buildings-change",
       "station-change",
       "outages-change",
@@ -82,4 +83,18 @@ test("an over-long source is truncated instead of passed through", () => {
     JSON.stringify({ reason: "station-change", source: "x".repeat(500) }),
   );
   assert.equal(parsed?.source.length, 128);
+});
+
+test("settings-change survives parsing as its own reason", () => {
+  // An admin editing a raw setting must stay distinguishable from one saving
+  // the dashboard config form; folding it into `other` would lose that.
+  assert.deepEqual(
+    parseSnapshotRefreshNotification(
+      JSON.stringify({ reason: "settings-change", source: "back-end" }),
+    ),
+    {
+      reason: "settings-change",
+      source: "back-end",
+    },
+  );
 });

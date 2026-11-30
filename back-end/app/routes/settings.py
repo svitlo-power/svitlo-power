@@ -1,5 +1,5 @@
 from typing import Dict, List, Optional, Union
-from fastapi import FastAPI, Depends, HTTPException, status, Query
+from fastapi import FastAPI, Depends, HTTPException, status, Query, Request
 from fastapi_injector import Injected
 
 from shared.services.settings.service import SettingsService
@@ -11,6 +11,35 @@ from app.models.api import (
     SettingUpdateRequest,
     SettingBulkUpdateRequest
 )
+
+
+async def notify_settings_changed(app: FastAPI) -> None:
+    """Tell Processing that settings changed.
+
+    Settings feed the snapshot (the dashboard title, the outage schedule
+    region/provider/queue and the estimate window), so a write has to rebuild
+    it. The legacy producer refreshed inline; after the cutover Processing owns
+    the snapshot and can only be reached through the trigger channel.
+
+    This deliberately emits `settings-change` and never `config-change`. The
+    latter belongs to `DashboardService.save_config`, which owns the dashboard
+    config form; keeping them distinct means a metric or log can tell an admin
+    editing a raw setting from one saving that form, even though both end up
+    writing the same underlying settings.
+
+    Best effort by design: `notify_data_changed` swallows its own errors, and a
+    missing injector (a bare app in a test) must not fail the write either.
+    """
+    from app.state import get_injector
+    from app.services.dashboard_snapshot.service import DashboardSnapshotService
+
+    injector = get_injector(app)
+    if injector is None:
+        return
+    snapshot_service = injector.get(DashboardSnapshotService)
+    await snapshot_service.notify_data_changed("settings-change")
+
+
 async def reject_read_only_setting_update(settings_service: SettingsService, key: str):
     setting = await settings_service.get_setting(key)
     if setting is not None and not setting.editable:
@@ -86,6 +115,7 @@ def register(app: FastAPI):
     async def update_setting(
         key: str,
         request: SettingUpdateRequest,
+        http_request: Request,
         current_user=Depends(jwt_required),
         settings_service: SettingsService = Injected(SettingsService),
     ):
@@ -103,6 +133,7 @@ def register(app: FastAPI):
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Setting '{key}' not found"
             )
+        await notify_settings_changed(http_request.app)
         
         return SettingResponse.from_model(setting)
 
@@ -110,6 +141,7 @@ def register(app: FastAPI):
     @app.post("/api/settings/bulk", response_model=Dict[str, bool])
     async def bulk_update_settings(
         request: SettingBulkUpdateRequest,
+        http_request: Request,
         current_user=Depends(jwt_required),
         settings_service: SettingsService = Injected(SettingsService),
     ):
@@ -123,4 +155,8 @@ def register(app: FastAPI):
         for key in request.updates:
             await reject_read_only_setting_update(settings_service, key)
         results = await settings_service.bulk_update(request.updates)
+        # One hint covers the whole batch: Processing re-reads every setting, so
+        # N notifications would only coalesce into the same single build.
+        if any(results.values()):
+            await notify_settings_changed(http_request.app)
         return results

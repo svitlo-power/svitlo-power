@@ -14,9 +14,12 @@ from typing import Literal
 SNAPSHOT_REFRESH_CHANNEL = "processing:triggers:snapshot-refresh"
 
 # Recognised reasons. Kept in sync with `SNAPSHOT_REFRESH_REASONS` in
-# `shared/typescript/src/redis-keys.ts`, which validates the inbound trigger.
+# `shared/typescript/src/redis-keys.ts` (which validates the inbound trigger)
+# and `REFRESH_REASONS` in `processing/src/triggers/refresh.controller.ts`
+# (which validates the HTTP trigger).
 REFRESH_REASONS = (
     "config-change",
+    "settings-change",
     "buildings-change",
     "station-change",
     "outages-change",
@@ -25,6 +28,7 @@ REFRESH_REASONS = (
 
 RefreshReason = Literal[
     "config-change",
+    "settings-change",
     "buildings-change",
     "station-change",
     "outages-change",
