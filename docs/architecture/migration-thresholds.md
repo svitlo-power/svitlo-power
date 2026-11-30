@@ -108,10 +108,16 @@ which stays rollbackable until Phase 9.
 | Deye Polling | 0 data loss, interval p99 < 150s | 1 deploy | 3 min |
 | Station Sync (3-hourly) | 100% shadow match (7 days) | 1 deploy | 2 min |
 | Outage Schedule Fetch | 100% shadow match (7 days) | 1 deploy | 2 min |
-| Cleanup Jobs | 100% shadow match (7 days) | 1 deploy/job | 2 min |
-| Ping Check (ext-device) | 100% shadow match (7 days) | 1 deploy | 2 min |
-| Message Delivery (Telegram + FCM) | 100% shadow match (7 days), 0 duplicates | 1 deploy | 3 min |
+| Cleanup Jobs | 100% shadow match (7 days) | 1 deploy (incl. Python gate fix) | 2 min |
+| Ping Check (ext-device) | 100% shadow match (7 days) | 1 deploy (incl. new legacy flag check) | 2 min |
+| Message Delivery (Telegram + FCM) | 100% shadow match (7 days), 0 duplicates | 1 deploy (incl. Python gate fix + `migrated` filter) | 3 min |
 | Grid Reporter | Evaluate separately (no cutover) | — | — |
+
+**Rollback is a flag change only after the legacy gate fix ships.** For 6.4
+(cleanup) and 6.6 (message delivery) the Python job currently runs when the flag
+is **on**; until that is inverted, the rollback for those two capabilities is a
+redeploy of the previous image, and the "rollback ≤ 2/3 min" target does not
+hold. The same applies to 6.5 until `ping_check` gains a flag check.
 
 ### Phase 7: Identity Migration (Admin Only)
 | Phase | Criterion | Threshold |

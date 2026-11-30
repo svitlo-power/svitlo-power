@@ -26,6 +26,7 @@ Python producer, which stays authoritative.
 | `MONGO_URI` | `mongodb://127.0.0.1:27017` | MongoDB connection string |
 | `MONGO_DB` | `svitlo-power` | MongoDB database name |
 | `REDIS_URI` | `redis://svitlo-power-rds:6379/0` | Redis connection string |
+| `INTERNAL_API_TOKEN` | *(unset)* | Shared bearer token required on every `/internal/**` route. **Unset fails closed with `401`**, never open. The same value is used by `app-back-end`. |
 | `FEATURE_PROCESSING_SHADOW_MODE` | `false` | Enables the shadow snapshot flow |
 | `FEATURE_PROCESSING_PUBLISH_ENABLED` | `false` | Phase 5 cutover: publish to the production snapshot keys instead of `shadow:` keys (requires shadow mode) |
 | `PROCESSING_RECONCILIATION_INTERVAL_SECONDS` | `300` | Safety-net reconciliation cadence |
