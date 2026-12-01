@@ -9,6 +9,7 @@ export * from "./message.schema.js";
 export * from "./outages-schedule.schema.js";
 export * from "./push-device.schema.js";
 export * from "./push-topic.schema.js";
+export * from "./relations.js";
 export * from "./station-connection.schema.js";
 export * from "./station-data.schema.js";
 export * from "./station.schema.js";

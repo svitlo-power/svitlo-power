@@ -1,11 +1,13 @@
 import { Schema, SchemaFactory } from "@nestjs/mongoose";
 import { HydratedDocument } from "mongoose";
+import type { BeanieLink } from "./relations.js";
+import type { UserSchemaClass } from "./user.schema.js";
 
 /**
  * Reporting device flashed with the ESP32 grid reporter firmware
  * (`ext_device` collection, note the singular collection name).
  *
- * `user` holds a Beanie `Link`; see `allowed-chat.schema.ts`.
+ * `user` is a Beanie `Link[User]`; see `relations.ts`.
  */
 @Schema({ collection: "ext_device", versionKey: false, strict: false })
 export class ExtDeviceSchemaClass {
@@ -14,7 +16,7 @@ export class ExtDeviceSchemaClass {
   fs_version!: string;
   uptime!: number;
   updated_at!: Date;
-  user?: unknown | null;
+  user?: BeanieLink<UserSchemaClass, "users"> | null;
 }
 
 export const ExtDeviceSchema =

@@ -1,5 +1,6 @@
 import { Schema, SchemaFactory } from "@nestjs/mongoose";
 import { HydratedDocument } from "mongoose";
+import type { ObjectIdRefList } from "./relations.js";
 
 /** Push notification target (`push_devices` collection). */
 @Schema({ collection: "push_devices", versionKey: false, strict: false })
@@ -10,8 +11,11 @@ export class PushDeviceSchemaClass {
   enabled!: boolean;
   /** Opt-out list: the device gets every enabled topic except these. */
   disabled_topics!: string[];
-  /** Empty means every building. */
-  buildings!: unknown[];
+  /**
+   * Empty means every building. A list of `PydanticObjectId` to
+   * `buildings._id`, never resolved.
+   */
+  buildings!: ObjectIdRefList;
   app_version?: string | null;
   created_at!: Date;
   last_seen!: Date;

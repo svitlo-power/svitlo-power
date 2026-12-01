@@ -1,15 +1,17 @@
 import { Schema, SchemaFactory } from "@nestjs/mongoose";
 import { HydratedDocument } from "mongoose";
+import type { BeanieLink } from "./relations.js";
+import type { BotSchemaClass } from "./bot.schema.js";
 
 /**
  * Pending chat request awaiting admin approval (`chat_requests` collection).
  *
- * `bot` holds a Beanie `Link`; see `allowed-chat.schema.ts`.
+ * `bot` is a Beanie `Link[Bot]`; see `allowed-chat.schema.ts`.
  */
 @Schema({ collection: "chat_requests", versionKey: false, strict: false })
 export class ChatRequestSchemaClass {
   chat_id?: string | null;
-  bot: unknown;
+  bot!: BeanieLink<BotSchemaClass, "bots">;
   request_date!: Date;
 }
 

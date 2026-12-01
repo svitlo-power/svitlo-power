@@ -1,17 +1,18 @@
 import { Schema, SchemaFactory } from "@nestjs/mongoose";
 import { HydratedDocument } from "mongoose";
+import type { BeanieLink } from "./relations.js";
+import type { BotSchemaClass } from "./bot.schema.js";
 
 /**
  * Chat that is allowed to talk to a bot (`allowed_chats` collection).
  *
- * `bot` holds a Beanie `Link`, which serialises to either a bare ObjectId or a
- * `{ "$ref": ..., "$id": ... }` DBRef-like object. Both shapes are normalised by
- * `resolveLinkId` in the repository layer.
+ * `bot` is a Beanie `Link[Bot]`, stored as a DBRef or — after
+ * `fetch_links=True` — a bare ObjectId. `resolveLinkId` normalises both.
  */
 @Schema({ collection: "allowed_chats", versionKey: false, strict: false })
 export class AllowedChatSchemaClass {
   chat_id?: string | null;
-  bot: unknown;
+  bot!: BeanieLink<BotSchemaClass, "bots">;
   approve_date!: Date;
 }
 

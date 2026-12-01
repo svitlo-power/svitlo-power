@@ -187,6 +187,7 @@ below replaces a legacy back-end route, and no scheduled job changes owner.
 | Area | Location |
 |---|---|
 | Mongoose schemas for every Phase 6 collection | `shared/typescript/src/schemas` |
+| Beanie `Link` / `PydanticObjectId` relation types | `shared/typescript/src/schemas/relations.ts` |
 | `resolveLinkId` / `resolveLinkIds` for Beanie `Link` fields | `shared/typescript/src/link-id.ts` |
 | `SecretCipher`, Fernet-compatible with the Python back-end | `shared/typescript/src/secret-cipher.ts` |
 | Paging/sorting/filter DTOs and the legacy query builder | `shared/typescript/src/query.ts`, `query-builder.ts` |
@@ -226,6 +227,24 @@ convention:
 The two inverted gates are corrected in the Python jobs by 6.4 and 6.6. Until
 then "flag off" does **not** restore the legacy cleanup or delivery job, so the
 rollback for those capabilities is a redeploy, not a flag change.
+
+### Model relations
+
+The Beanie models distinguish two kinds of cross-collection reference, and the
+distinction is load-bearing:
+
+| Python | Stored as | Resolved? |
+|---|---|---|
+| `Link[Model]` | DBRef (`{ $ref, $id }`), or a bare ObjectId after `fetch_links=True` | yes, by Beanie |
+| `PydanticObjectId` | bare ObjectId | never |
+
+Both are typed in `relations.ts` — `BeanieLink<T, Collection>` carries the target
+collection in the type, and `ObjectIdRef` is a plain id. `resolveLinkId` accepts
+every shape the driver can produce, so the types describe intent while the
+runtime stays permissive.
+
+`test/relations.test.ts` parses `shared/python/shared/models` and fails when a
+relation is added or removed on either side, so the two cannot drift.
 
 ### Index ownership
 

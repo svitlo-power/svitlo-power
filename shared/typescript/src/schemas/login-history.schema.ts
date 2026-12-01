@@ -1,10 +1,12 @@
 import { Schema, SchemaFactory } from "@nestjs/mongoose";
 import { HydratedDocument } from "mongoose";
+import type { ObjectIdRef } from "./relations.js";
 
 /** Admin login audit entry (`login_history` collection). */
 @Schema({ collection: "login_history", versionKey: false, strict: false })
 export class LoginHistorySchemaClass {
-  user_id!: unknown;
+  /** `PydanticObjectId` to `users._id`; never resolved. */
+  user_id!: ObjectIdRef;
   login_time!: Date;
   ip_address?: string | null;
 }
