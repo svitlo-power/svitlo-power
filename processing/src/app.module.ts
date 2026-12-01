@@ -9,6 +9,7 @@ import {
   validateEnvironment,
 } from "./config/processing.config.js";
 import { HealthModule } from "./health/health.module.js";
+import { InternalApiModule } from "./http/internal-api.module.js";
 import { InternalTokenGuard } from "./http/internal-token.guard.js";
 import { MetricsModule } from "./metrics/metrics.module.js";
 import { ProcessingModule } from "./processing/processing.module.js";
@@ -68,6 +69,7 @@ import { TriggersModule } from "./triggers/triggers.module.js";
     SchedulerModule,
     TriggersModule,
     HealthModule,
+    InternalApiModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: InternalTokenGuard }],
 })

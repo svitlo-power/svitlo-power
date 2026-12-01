@@ -15,6 +15,7 @@
     "start": "node dist/src/main.js",
     "start:dev": "npm run build && concurrently -k -n shared,processing,run -c cyan,blue,green \"tsc -p ../shared/typescript/tsconfig.build.json --watch --preserveWatchOutput\" \"tsc -p tsconfig.build.json --watch --preserveWatchOutput\" \"node --watch dist/src/main.js\"",
     "test": "tsc -p tsconfig.json && node --test dist/test/*.test.js",
+    "contract:update": "npm run build && node dist/src/export-contract.js",
     "prebuild": "npm run build -w @svitlo-power/shared-typescript",
     "pretest": "npm run build -w @svitlo-power/shared-typescript"
   },
@@ -25,6 +26,7 @@
     "@nestjs/core": "12.4.0",
     "@nestjs/mongoose": "12.0.1",
     "@nestjs/platform-express": "12.4.0",
+    "@nestjs/swagger": "12.1.1",
     "@nestjs/schedule": "12.0.4",
     "@prometheus-io/client": "0.16.1",
     "class-transformer": "0.5.1",

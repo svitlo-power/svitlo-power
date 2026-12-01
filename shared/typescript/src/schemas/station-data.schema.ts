@@ -1,5 +1,6 @@
 import { Schema, SchemaFactory } from "@nestjs/mongoose";
 import { HydratedDocument } from "mongoose";
+import type { ObjectIdRef } from "./relations.js";
 
 /**
  * Station measurement document (`station_data` collection, time series).
@@ -9,7 +10,8 @@ import { HydratedDocument } from "mongoose";
  */
 @Schema({ collection: "station_data", versionKey: false, strict: false })
 export class StationDataSchemaClass {
-  station_id: unknown;
+  /** `PydanticObjectId` to `stations._id`; never resolved. */
+  station_id!: ObjectIdRef;
   battery_power?: number | null;
   battery_soc?: number | null;
   charge_power?: number | null;

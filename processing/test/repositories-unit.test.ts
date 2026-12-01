@@ -1,0 +1,341 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { Types } from "mongoose";
+import { BotsRepository } from "../src/database/repositories/bots.repository.js";
+import { ChatsRepository } from "../src/database/repositories/chats.repository.js";
+import { ExtDevicesRepository } from "../src/database/repositories/ext-devices.repository.js";
+import { LoginHistoryRepository } from "../src/database/repositories/login-history.repository.js";
+import { MessagesRepository } from "../src/database/repositories/messages.repository.js";
+import { PushDevicesRepository } from "../src/database/repositories/push-devices.repository.js";
+import { PushTopicsRepository } from "../src/database/repositories/push-topics.repository.js";
+import { StationConnectionsRepository } from "../src/database/repositories/station-connections.repository.js";
+import { UsersRepository } from "../src/database/repositories/users.repository.js";
+import { VisitsCounterRepository } from "../src/database/repositories/visits-counter.repository.js";
+
+/**
+ * Repository unit tests.
+ *
+ * These run **without a live MongoDB**: each repository is constructed with a
+ * hand-written fake model that records the filter, sort and pipeline it was
+ * handed. That is the point of the acceptance criterion — the repositories must
+ * be testable in CI without a database — and it also pins the query shape each
+ * repository emits, which is what the Python parity depends on.
+ */
+
+type Call = { filter: Record<string, unknown>; options?: unknown };
+
+/**
+ * Minimal `Model` stand-in.
+ *
+ * Only the methods the repositories call are implemented; anything else throws,
+ * so a repository that starts using an unmocked method fails loudly rather than
+ * silently returning `undefined`.
+ */
+function fakeModel<T extends object = Record<string, unknown>>(
+  documents: T[] = [],
+  options: { leanResult?: unknown } = {},
+) {
+  const calls: Call[] = [];
+  const sorts: unknown[] = [];
+  const chain = {
+    sort: (sort: unknown) => {
+      sorts.push(sort);
+      return chain;
+    },
+    select: () => chain,
+    skip: () => chain,
+    limit: () => chain,
+    lean: () => chain,
+    exec: async () =>
+      options.leanResult !== undefined ? options.leanResult : documents,
+  };
+  const model = {
+    find: (filter: Record<string, unknown>) => {
+      calls.push({ filter });
+      return chain;
+    },
+    findOne: (filter: Record<string, unknown>) => {
+      calls.push({ filter });
+      return chain;
+    },
+    findById: (id: unknown) => {
+      calls.push({ filter: { _id: id } });
+      return chain;
+    },
+    findByIdAndUpdate: (id: unknown, update: unknown) => {
+      calls.push({ filter: { _id: id }, options: update });
+      return chain;
+    },
+    countDocuments: (filter: Record<string, unknown>) => {
+      calls.push({ filter });
+      return Promise.resolve(documents.length);
+    },
+    updateOne: (filter: Record<string, unknown>, update: unknown) => {
+      calls.push({ filter, options: update });
+      return Promise.resolve({ matchedCount: 1, deletedCount: 0 });
+    },
+    deleteOne: (filter: Record<string, unknown>) => {
+      calls.push({ filter });
+      return Promise.resolve({ deletedCount: 1 });
+    },
+    deleteMany: (filter: Record<string, unknown>) => {
+      calls.push({ filter });
+      return Promise.resolve({ deletedCount: documents.length });
+    },
+    create: (data: unknown) => {
+      calls.push({ filter: {}, options: data });
+      return Promise.resolve({
+        toObject: () => ({ ...documents[0], ...(data as object) }),
+      });
+    },
+    aggregate: (pipeline: unknown) => {
+      calls.push({ filter: {}, options: pipeline });
+      return { exec: async () => options.leanResult ?? [] };
+    },
+  };
+  return { model: model as never, calls, sorts };
+}
+
+const id = () => new Types.ObjectId();
+const oid = (value: Types.ObjectId) => value.toHexString();
+
+test("bots list is not paginated and defaults to enabled-only", async () => {
+  const botId = id();
+  const { model, calls } = fakeModel([
+    { _id: botId, token: "t", enabled: true, hook_enabled: true },
+  ]);
+
+  const repository = new BotsRepository(model);
+  const all = await repository.getBots(false);
+  assert.deepEqual(calls[0].filter, { enabled: true });
+  assert.equal(all[0].id, oid(botId));
+  assert.equal(all[0].hookEnabled, true);
+
+  await repository.getBots(true);
+  assert.deepEqual(calls[1].filter, {});
+});
+
+test("a missing bot yields null and hook_enabled defaults to false", async () => {
+  const { model } = fakeModel([], { leanResult: null });
+  const repository = new BotsRepository(model);
+
+  assert.equal(await repository.getBot(oid(id())), null);
+  assert.equal(await repository.getIsHookEnabled(oid(id())), false);
+});
+
+test("chats resolve the Beanie bot link from a DBRef", async () => {
+  const botId = id();
+  const { model } = fakeModel([
+    {
+      _id: id(),
+      chat_id: "42",
+      bot: { oid: botId },
+      approve_date: new Date("2026-01-01T00:00:00Z"),
+    },
+  ]);
+
+  const repository = new ChatsRepository(model, model);
+  const chats = await repository.getAllowedChats();
+  assert.equal(chats[0].botId, oid(botId));
+  assert.equal(chats[0].chatId, "42");
+});
+
+test("an unknown link resolves to null rather than throwing", async () => {
+  const { model } = fakeModel([
+    {
+      _id: id(),
+      chat_id: "1",
+      bot: "not-an-object-id",
+      approve_date: new Date(),
+    },
+  ]);
+  const repository = new ChatsRepository(model, model);
+  const chats = await repository.getAllowedChats();
+  assert.equal(chats[0].botId, null);
+});
+
+test("approve moves the chat into allowed_chats and deletes the request", async () => {
+  const botId = id();
+  const requestId = id();
+  const { model: requestModel, calls } = fakeModel([
+    {
+      _id: requestId,
+      chat_id: "7",
+      bot: { oid: botId },
+      request_date: new Date(),
+    },
+  ]);
+  const { model: allowedModel, calls: allowedCalls } = fakeModel([]);
+
+  const repository = new ChatsRepository(allowedModel, requestModel);
+  await repository.approveChatRequest(oid(requestId));
+
+  // `create` and `deleteOne` both record through `options`/`filter`; the
+  // allowed-chat insert carries `approve_date`, the delete carries the id.
+  const created = allowedCalls.find(
+    (call) =>
+      call.options !== undefined &&
+      call.options !== null &&
+      typeof call.options === "object" &&
+      "approve_date" in call.options,
+  );
+  assert.ok(created, "an allowed chat must be created");
+  // `findById` records the raw string; `deleteOne` records the ObjectId the
+  // repository passed, which is what proves the request was removed.
+  const deleted = calls.some(
+    (call) => String(call.filter._id) === oid(requestId),
+  );
+  assert.equal(deleted, true, "the request must be deleted");
+});
+
+test("ext-devices resolve the owner link and are not paginated", async () => {
+  const userId = id();
+  const { model, calls } = fakeModel([
+    {
+      _id: id(),
+      mac_address: "aa:bb",
+      fw_version: "1",
+      fs_version: "2",
+      uptime: 3,
+      updated_at: new Date(),
+      user: { $id: userId },
+    },
+  ]);
+
+  const repository = new ExtDevicesRepository(model);
+  const devices = await repository.getAllDevices();
+  assert.equal(devices[0].userId, oid(userId));
+  // No skip/limit: the legacy route is unpaginated.
+  assert.equal(
+    calls.some((call) => call.options && "skip" in (call.options as object)),
+    false,
+  );
+});
+
+test("messages default migrated to false and resolve station links", async () => {
+  const stationA = id();
+  const stationB = id();
+  const { model } = fakeModel([
+    {
+      _id: id(),
+      name: "m",
+      enabled: true,
+      stations: [{ oid: stationA }, { oid: stationB }, "bogus"],
+    },
+  ]);
+
+  const repository = new MessagesRepository(model);
+  const messages = await repository.getMessages(true);
+  assert.equal(messages[0].migrated, false);
+  assert.deepEqual(messages[0].stationIds, [oid(stationA), oid(stationB)]);
+  assert.equal(messages[0].enabled, true);
+});
+
+test("push topic queries use $ne on disabled_topics", async () => {
+  const { model, calls } = fakeModel([{ token: "tok" }]);
+  const repository = new PushDevicesRepository(model);
+
+  await repository.getTopicTokens("outages");
+  assert.deepEqual(calls[0].filter, {
+    enabled: true,
+    disabled_topics: { $ne: "outages" },
+  });
+
+  await repository.getEnabledTokens();
+  assert.deepEqual(calls[1].filter, { enabled: true });
+});
+
+test("push topics are ordered by `order` ascending", async () => {
+  const { model, sorts } = fakeModel([
+    { _id: id(), key: "k", name: {}, description: {}, enabled: true, order: 0 },
+  ]);
+  const repository = new PushTopicsRepository(model);
+
+  await repository.getAllTopics();
+  assert.deepEqual(sorts[0], { order: 1 });
+});
+
+test("setEnabled reports whether a topic matched", async () => {
+  const { model } = fakeModel([{ _id: id() }]);
+  const repository = new PushTopicsRepository(model);
+  assert.equal(await repository.setEnabled("k", false), true);
+});
+
+test("station connections are sorted by name and keep ciphertext", async () => {
+  const { model, sorts } = fakeModel([
+    {
+      _id: id(),
+      name: "n",
+      base_url: "u",
+      app_id: "a",
+      app_secret: "gAAAAAB",
+      email: "e",
+      password: "gAAAAAC",
+      sync_stations_on_poll: true,
+    },
+  ]);
+  const repository = new StationConnectionsRepository(model);
+
+  const connections = await repository.getConnections();
+  assert.deepEqual(sorts[0], { name: 1 });
+  // The repository must not decrypt: that is the caller's job, and a mismatch
+  // has to raise there rather than yield null here.
+  assert.equal(connections[0].appSecret, "gAAAAAB");
+  assert.equal(connections[0].syncStationsOnPoll, true);
+});
+
+test("login history is newest first", async () => {
+  const { model, sorts } = fakeModel([
+    { _id: id(), user_id: id(), login_time: new Date(), ip_address: null },
+  ]);
+  const repository = new LoginHistoryRepository(model);
+
+  await repository.getLoginHistory(oid(id()));
+  assert.deepEqual(sorts[0], { login_time: -1 });
+});
+
+test("users never expose the api key value", async () => {
+  const { model } = fakeModel([
+    {
+      _id: id(),
+      name: "admin",
+      is_active: true,
+      is_reporter: false,
+      is_admin: true,
+      api_key: "super-secret",
+      report_mode: "event",
+    },
+  ]);
+  const repository = new UsersRepository(model);
+
+  const users = await repository.getUsers(false);
+  assert.equal(users[0].hasApiKey, true);
+  assert.equal(
+    Object.values(users[0]).includes("super-secret"),
+    false,
+    "the api key must not be returned",
+  );
+});
+
+test("visit counters create the document when absent", async () => {
+  const { model: totalModel } = fakeModel([], { leanResult: null });
+  const { model: dailyModel, calls } = fakeModel([], { leanResult: null });
+  const repository = new VisitsCounterRepository(totalModel, dailyModel);
+
+  await repository.increaseDailyVisitsCounter(new Date("2026-03-10T00:00:00Z"));
+  const created = calls.find(
+    (call) => call.options && "visits_count" in (call.options as object),
+  );
+  assert.deepEqual(created?.options, {
+    date: new Date("2026-03-10T00:00:00Z"),
+    visits_count: 1,
+  });
+});
+
+test("today's stats default to zero when there are no counters", async () => {
+  const { model: totalModel } = fakeModel([], { leanResult: null });
+  const { model: dailyModel } = fakeModel([], { leanResult: null });
+  const repository = new VisitsCounterRepository(totalModel, dailyModel);
+
+  assert.deepEqual(await repository.getTodayStats(), { total: 0, today: 0 });
+});

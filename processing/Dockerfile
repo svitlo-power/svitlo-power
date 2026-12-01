@@ -10,6 +10,9 @@ COPY shared/typescript/tsconfig.json shared/typescript/tsconfig.build.json ./sha
 COPY shared/typescript/src ./shared/typescript/src
 COPY processing/tsconfig.json processing/tsconfig.build.json ./processing/
 COPY processing/src ./processing/src
+# The published contract is an artifact of this stage: both the test stage
+# (drift test) and the runtime image consume it from here.
+COPY processing/contracts ./processing/contracts
 # prebuild compiles the shared package first.
 RUN npm run build -w svitlo-power-processing
 
@@ -40,6 +43,9 @@ COPY --from=build --chown=node:node /workspace/shared/typescript/package.json ./
 COPY --from=build --chown=node:node /workspace/shared/typescript/dist ./shared/typescript/dist
 COPY --from=build --chown=node:node /workspace/processing/package.json ./processing/package.json
 COPY --from=build --chown=node:node /workspace/processing/dist ./processing/dist
+# The published contract ships with the image so a caller can read the surface
+# it is talking to without reaching the source repository.
+COPY --from=build --chown=node:node /workspace/processing/contracts ./processing/contracts
 WORKDIR /app/processing
 USER node
 EXPOSE 8100 9095

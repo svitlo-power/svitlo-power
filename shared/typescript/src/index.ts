@@ -4,11 +4,15 @@ export * from "./health.js";
 export * from "./internal-api.js";
 export * from "./iso-date.js";
 export * from "./json-float.js";
+export * from "./link-id.js";
 export * from "./object-id.js";
 export * from "./power-estimation.js";
+export * from "./query.js";
+export * from "./query-builder.js";
 export * from "./redis-clients.js";
 export * from "./redis-keys.js";
 export * from "./redis-scripts.js";
+export * from "./secret-cipher.js";
 export * from "./snapshot-diff.js";
 
 // `internal-api.ts` predates the snapshot contract and declares a permissive

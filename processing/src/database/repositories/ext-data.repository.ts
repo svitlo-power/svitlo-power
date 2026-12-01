@@ -1,0 +1,148 @@
+import { Injectable } from "@nestjs/common";
+import { InjectModel } from "@nestjs/mongoose";
+import {
+  buildQueryPipeline,
+  DataQuery,
+  limitFor,
+  PageableResponse,
+  skipFor,
+} from "@svitlo-power/shared-typescript";
+import {
+  ExtDataDocument,
+  ExtDataSchemaClass,
+} from "@svitlo-power/shared-typescript/schemas";
+import { Model, PipelineStage, Types } from "mongoose";
+import { documentId, LeanDocument } from "./repository.utils.js";
+
+/** `ExtData` view. */
+export interface ExtDataRecord {
+  id: string;
+  userId: string;
+  gridState: boolean;
+  receivedAt: Date;
+}
+
+/** Fields a caller may filter or sort on, mirroring the Beanie model. */
+const EXT_DATA_COLUMNS = [
+  "_id",
+  "id",
+  "user_id",
+  "grid_state",
+  "received_at",
+] as const;
+
+/**
+ * Paginated, sortable, filterable access to `ext_data`.
+ *
+ * Mirrors `ExtDataRepository` from `back-end/app/repositories/implementations/
+ * ext_data.py`, which is the only Phase 6 list route that goes through
+ * `BaseReadRepository.get_data` and therefore the only paginated one.
+ *
+ * Sorting by `user_id` joins `users` first, because the legacy pipeline does a
+ * `$lookup`/`$unwind` and sorts on `user.name`.
+ */
+@Injectable()
+export class ExtDataRepository {
+  constructor(
+    @InjectModel("ExtData")
+    private readonly model: Model<ExtDataDocument>,
+  ) {}
+
+  async getExtData(query: DataQuery): Promise<PageableResponse<ExtDataRecord>> {
+    const pipeline = buildQueryPipeline(
+      query,
+      EXT_DATA_COLUMNS,
+      referenceJoins(query),
+      // Processing depends on mongoose, so it can build real ObjectIds; the
+      // shared builder defaults to the hex string for consumers that cannot.
+      (hex) => Types.ObjectId.createFromHexString(hex),
+    );
+
+    // `$facet` gives the page and the total in one round trip, exactly as
+    // `PageableRepository.get_paged_data` does.
+    const [result] = await this.model
+      .aggregate<{
+        data: LeanDocument<ExtDataSchemaClass>[];
+        total: { count: number }[];
+      }>([
+        ...pipeline,
+        {
+          $facet: {
+            data: [{ $skip: skipFor(query) }, { $limit: limitFor(query) }],
+            total: [{ $count: "count" }],
+          },
+        },
+      ])
+      .exec();
+
+    const documents = result?.data ?? [];
+    return {
+      data: documents.map(toExtDataRecord),
+      paging: {
+        page: query.paging?.page ?? 0,
+        pageSize: limitFor(query),
+        total: result?.total[0]?.count ?? 0,
+      },
+    };
+  }
+
+  async getExtDataById(extDataId: string): Promise<ExtDataRecord | null> {
+    const document = await this.model
+      .findById(extDataId)
+      .lean<LeanDocument<ExtDataSchemaClass> | null>()
+      .exec();
+    return document === null ? null : toExtDataRecord(document);
+  }
+
+  async addExtData(
+    userId: string,
+    gridState: boolean,
+    date: Date,
+  ): Promise<string> {
+    const created = await this.model.create({
+      user_id: userId,
+      grid_state: gridState,
+      received_at: date,
+    });
+    return documentId(created.toObject() as LeanDocument<ExtDataSchemaClass>);
+  }
+
+  async delete(extDataId: string): Promise<boolean> {
+    const result = await this.model.deleteOne({ _id: extDataId });
+    return result.deletedCount > 0;
+  }
+
+  /** Removes observations older than `keepDays`, as `delete_old_data` does. */
+  async deleteOldData(keepDays: number): Promise<void> {
+    const timeout = new Date(Date.now() - keepDays * 24 * 60 * 60 * 1000);
+    await this.model.deleteMany({ received_at: { $lt: timeout } });
+  }
+}
+
+function referenceJoins(query: DataQuery): PipelineStage[] {
+  if (query.sorting?.column === "user_id") {
+    return [
+      {
+        $lookup: {
+          from: "users",
+          localField: "user_id",
+          foreignField: "_id",
+          as: "user",
+        },
+      },
+      { $unwind: "$user" },
+    ];
+  }
+  return [];
+}
+
+function toExtDataRecord(
+  document: LeanDocument<ExtDataSchemaClass>,
+): ExtDataRecord {
+  return {
+    id: documentId(document),
+    userId: String(document.user_id),
+    gridState: document.grid_state,
+    receivedAt: document.received_at,
+  };
+}

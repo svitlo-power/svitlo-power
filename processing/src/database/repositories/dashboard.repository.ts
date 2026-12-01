@@ -1,6 +1,10 @@
 import { Injectable } from "@nestjs/common";
 import { InjectModel } from "@nestjs/mongoose";
-import { isObjectId } from "@svitlo-power/shared-typescript";
+import {
+  isObjectId,
+  resolveLinkId,
+  resolveLinkIds,
+} from "@svitlo-power/shared-typescript";
 import {
   BuildingDocument,
   BuildingSchemaClass,
@@ -8,6 +12,11 @@ import {
   StationSchemaClass,
 } from "@svitlo-power/shared-typescript/schemas";
 import { Model, Types } from "mongoose";
+
+// `resolveLinkId` moved to the shared package so every Phase 6 repository
+// resolves Beanie links identically. Re-exported here because existing callers
+// import it from this module.
+export { resolveLinkId };
 
 export interface BuildingRecord {
   id: string;
@@ -37,34 +46,6 @@ export function toPowerEstimationStation(station: StationRecord | null): {
     discharge_target_soc: station.dischargeTargetSoc,
     charge_target_soc: station.chargeTargetSoc,
   };
-}
-
-/**
- * Extracts the ObjectId from a Beanie `Link` value.
- *
- * Beanie stores links in two shapes, and both must resolve to the referenced
- * `_id`:
- *
- * - a bare `ObjectId`
- * - a BSON `DBRef`, which the Node driver exposes as
- *   `{ collection, oid, db, fields }` — note `oid`, not `$id`
- *
- * The `$ref`/`$id` pair only appears after a `JSON.stringify` round trip, so
- * all three spellings are handled.
- */
-export function resolveLinkId(value: unknown): string | null {
-  if (value === null || value === undefined) return null;
-  if (typeof value === "string") return isObjectId(value) ? value : null;
-  if (value instanceof Types.ObjectId) return value.toHexString();
-  if (typeof value === "object") {
-    const record = value as Record<string, unknown>;
-    // `oid` is the live DBRef field; `$id`/`_id`/`id` cover the serialized
-    // form and hand-built references.
-    const nested = record.oid ?? record.$id ?? record._id ?? record.id;
-    if (nested === undefined || nested === null) return null;
-    return resolveLinkId(nested);
-  }
-  return null;
 }
 
 /**
@@ -132,9 +113,6 @@ export class DashboardRepository {
 function toBuildingRecord(
   document: BuildingSchemaClass & { _id: unknown },
 ): BuildingRecord {
-  const reportUsers = Array.isArray(document.report_users)
-    ? document.report_users
-    : [];
   return {
     id: String(document._id),
     name: document.name ?? {},
@@ -142,9 +120,7 @@ function toBuildingRecord(
     enabled: document.enabled,
     order: document.order,
     stationId: resolveLinkId(document.station),
-    reportUserIds: reportUsers
-      .map((user) => resolveLinkId(user))
-      .filter((id): id is string => id !== null),
+    reportUserIds: resolveLinkIds(document.report_users),
   };
 }
 

@@ -1,5 +1,6 @@
 import { Schema, SchemaFactory } from "@nestjs/mongoose";
 import { HydratedDocument } from "mongoose";
+import type { ObjectIdRef } from "./relations.js";
 
 /** Station document (`stations` collection). */
 @Schema({ collection: "stations", versionKey: false, strict: false })
@@ -35,7 +36,7 @@ export class StationSchemaClass {
   order!: number;
   enabled!: boolean;
 
-  connection_id?: unknown | null;
+  connection_id?: ObjectIdRef | null;
 }
 
 export const StationSchema = SchemaFactory.createForClass(StationSchemaClass);

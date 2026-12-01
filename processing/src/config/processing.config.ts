@@ -10,6 +10,60 @@ function readVersion(): string {
   }
 }
 
+/**
+ * Phase 6 capability ownership flags.
+ *
+ * Every service reads the **same shared `.env`**, so each flag is one
+ * deployment-wide value with no per-service override. Polarity is deliberately
+ * **not** uniform, mirroring the Python jobs exactly:
+ *
+ * | Flag | Processor takes ownership when |
+ * | --- | --- |
+ * | `FEATURE_MESSAGE_PREVIEW_PROCESSING` | on (preview is request-driven) |
+ * | `FEATURE_ADMIN_CRUD_PROCESSING` | on |
+ * | `FEATURE_DEYE_POLLING_PROCESSING` | on |
+ * | `FEATURE_PING_CHECK_PROCESSING` | on |
+ * | `FEATURE_CLEANUP_PROCESSING` | **off** (legacy job is inverted) |
+ * | `FEATURE_MESSAGE_DELIVERY_PROCESSING` | **off** (legacy job is inverted) |
+ *
+ * Encoding the polarity here rather than deriving it from one convention is the
+ * point: a single "flag on means Processor owns it" helper would silently give
+ * two capabilities two owners.
+ */
+export interface ProcessingCapabilityFlags {
+  messagePreview: boolean;
+  adminCrud: boolean;
+  deyePolling: boolean;
+  pingCheck: boolean;
+  cleanup: boolean;
+  messageDelivery: boolean;
+}
+
+/**
+ * Reads the Phase 6 capability flags with their per-capability polarity.
+ *
+ * `env` is injected so tests can exercise every combination without mutating
+ * `process.env`.
+ */
+export function readCapabilityFlags(
+  env: Record<string, unknown>,
+): ProcessingCapabilityFlags {
+  const isTrue = (key: string): boolean =>
+    String(env[key] ?? "false").toLowerCase() === "true";
+
+  return {
+    // Request-driven: the Processor serves preview when the flag is on.
+    messagePreview: isTrue("FEATURE_MESSAGE_PREVIEW_PROCESSING"),
+    adminCrud: isTrue("FEATURE_ADMIN_CRUD_PROCESSING"),
+    deyePolling: isTrue("FEATURE_DEYE_POLLING_PROCESSING"),
+    pingCheck: isTrue("FEATURE_PING_CHECK_PROCESSING"),
+    // Inverted: the legacy jobs run while these flags are on, so the Processor
+    // only takes over once they are off. 6.4 and 6.6 fix the Python gates.
+    cleanup: !isTrue("FEATURE_CLEANUP_PROCESSING"),
+    messageDelivery: !isTrue("FEATURE_MESSAGE_DELIVERY_PROCESSING"),
+  };
+}
+
 export interface ProcessingConfiguration {
   version: string;
   port: number;
@@ -44,6 +98,11 @@ export interface ProcessingConfiguration {
   deyeAssumedOfflineReports: number;
   leaseTtlSeconds: number;
   leaseRenewIntervalSeconds: number;
+  /**
+   * Phase 6 capability ownership, with per-capability polarity. See
+   * {@link readCapabilityFlags}.
+   */
+  capabilities: ProcessingCapabilityFlags;
 }
 
 function integerSetting(
@@ -171,5 +230,6 @@ export const processingConfig = registerAs(
     leaseRenewIntervalSeconds: Number(
       process.env.PROCESSING_LEASE_RENEW_INTERVAL_SECONDS ?? 10,
     ),
+    capabilities: readCapabilityFlags(process.env),
   }),
 );
