@@ -10,6 +10,9 @@ COPY shared/typescript/tsconfig.json shared/typescript/tsconfig.build.json ./sha
 COPY shared/typescript/src ./shared/typescript/src
 COPY processing/tsconfig.json processing/tsconfig.build.json ./processing/
 COPY processing/src ./processing/src
+# The published contract is an artifact of this stage: both the test stage
+# (drift test) and the runtime image consume it from here.
+COPY processing/contracts ./processing/contracts
 # prebuild compiles the shared package first.
 RUN npm run build -w svitlo-power-processing
 
@@ -17,8 +20,6 @@ FROM build AS test
 WORKDIR /workspace/processing
 COPY processing/eslint.config.js ./
 COPY processing/test ./test
-# The drift test compares against the committed contract, so it must be present.
-COPY processing/contracts ./contracts
 CMD ["sh", "-c", "npm run lint && npm run format:check && npm test"]
 
 FROM node:24-bookworm-slim AS prod-deps

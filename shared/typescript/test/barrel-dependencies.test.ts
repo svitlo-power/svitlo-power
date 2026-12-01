@@ -64,10 +64,9 @@ test("the root barrel imports no external package at runtime", () => {
 });
 
 test("the ObjectId helpers stay reachable without mongoose", async () => {
-  const shared = (await import("@svitlo-power/shared-typescript")) as Record<
-    string,
-    unknown
-  >;
+  // Imported from source, like every other test in this package: a package
+  // cannot reference itself by name in CI, where no self-link is created.
+  const shared = (await import("../src/index.js")) as Record<string, unknown>;
   assert.equal(typeof shared.resolveLinkId, "function");
   assert.equal(typeof shared.resolveLinkIds, "function");
   assert.equal(typeof shared.buildMatchStage, "function");
