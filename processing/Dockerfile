@@ -17,6 +17,8 @@ FROM build AS test
 WORKDIR /workspace/processing
 COPY processing/eslint.config.js ./
 COPY processing/test ./test
+# The drift test compares against the committed contract, so it must be present.
+COPY processing/contracts ./contracts
 CMD ["sh", "-c", "npm run lint && npm run format:check && npm test"]
 
 FROM node:24-bookworm-slim AS prod-deps
@@ -40,6 +42,9 @@ COPY --from=build --chown=node:node /workspace/shared/typescript/package.json ./
 COPY --from=build --chown=node:node /workspace/shared/typescript/dist ./shared/typescript/dist
 COPY --from=build --chown=node:node /workspace/processing/package.json ./processing/package.json
 COPY --from=build --chown=node:node /workspace/processing/dist ./processing/dist
+# The published contract ships with the image so a caller can read the surface
+# it is talking to without reaching the source repository.
+COPY --from=build --chown=node:node /workspace/processing/contracts ./processing/contracts
 WORKDIR /app/processing
 USER node
 EXPOSE 8100 9095

@@ -5,7 +5,22 @@ import {
   FilterConfig,
   SortingConfig,
 } from "./query.js";
-import { PipelineStage, Types } from "mongoose";
+import type { PipelineStage } from "mongoose";
+
+/**
+ * Builds the value a `$match` stage compares an `Id` filter against.
+ *
+ * The legacy repository builds a `PydanticObjectId`, which the Node driver
+ * compares correctly against a stored `ObjectId`. This module is exported from
+ * the package root, so it must not import `mongoose` or `bson` at runtime:
+ * both are *optional* peers of this package, and a consumer such as
+ * `app-back-end` installs neither. Passing the 24-char hex string works
+ * because the Node driver casts it to an `ObjectId` when the query runs, and a
+ * caller that needs a real instance can inject `Types.ObjectId.createFromHexString`.
+ */
+export type ObjectIdFactory = (hex: string) => unknown;
+
+const defaultObjectIdFactory: ObjectIdFactory = (hex) => hex;
 
 /**
  * Builds the MongoDB stages for a {@link DataQuery}.
@@ -28,6 +43,7 @@ import { PipelineStage, Types } from "mongoose";
 export function buildMatchStage(
   filters: FilterConfig[] | null | undefined,
   allowedColumns: ReadonlySet<string> | readonly string[],
+  toObjectId: ObjectIdFactory = defaultObjectIdFactory,
 ): Record<string, unknown> {
   const allowed =
     allowedColumns instanceof Set
@@ -80,7 +96,7 @@ export function buildMatchStage(
         break;
       case COLUMN_DATA_TYPE.Id:
         match[filter.column] = isObjectId(String(value))
-          ? Types.ObjectId.createFromHexString(String(value))
+          ? toObjectId(String(value))
           : value;
         break;
       default:
@@ -217,10 +233,11 @@ export function buildQueryPipeline(
   query: DataQuery,
   allowedColumns: ReadonlySet<string> | readonly string[],
   referenceJoins: PipelineStage[] = [],
+  toObjectId: ObjectIdFactory = defaultObjectIdFactory,
 ): PipelineStage[] {
   const pipeline: PipelineStage[] = [buildIdAliasStage()];
 
-  const match = buildMatchStage(query.filters, allowedColumns);
+  const match = buildMatchStage(query.filters, allowedColumns, toObjectId);
   if (Object.keys(match).length > 0) {
     pipeline.push({ $match: match });
   }

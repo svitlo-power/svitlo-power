@@ -7,9 +7,8 @@
  *
  * Mongoose is deliberately not used for this check: `Types.ObjectId.isValid()`
  * also accepts 12-byte strings and numbers, which is looser than the contract.
- * Call sites that need a real `ObjectId` instance should construct one with
- * `Types.ObjectId.createFromHexString()` (strict, throws on bad input) after
- * validating with `isObjectId`.
+ * Call sites that need a real `ObjectId` instance should use `toObjectId` from
+ * `object-id-value.ts` (strict, throws on bad input) after validating here.
  */
 export const OBJECT_ID_PATTERN = /^[0-9a-fA-F]{24}$/;
 

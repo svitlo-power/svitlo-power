@@ -11,7 +11,7 @@ import {
   ExtDataDocument,
   ExtDataSchemaClass,
 } from "@svitlo-power/shared-typescript/schemas";
-import { Model, PipelineStage } from "mongoose";
+import { Model, PipelineStage, Types } from "mongoose";
 import { documentId, LeanDocument } from "./repository.utils.js";
 
 /** `ExtData` view. */
@@ -53,6 +53,9 @@ export class ExtDataRepository {
       query,
       EXT_DATA_COLUMNS,
       referenceJoins(query),
+      // Processing depends on mongoose, so it can build real ObjectIds; the
+      // shared builder defaults to the hex string for consumers that cannot.
+      (hex) => Types.ObjectId.createFromHexString(hex),
     );
 
     // `$facet` gives the page and the total in one round trip, exactly as

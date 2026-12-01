@@ -1,5 +1,4 @@
 import { isObjectId } from "./object-id.js";
-import { Types } from "mongoose";
 
 /**
  * Extracts the ObjectId from a Beanie `Link` value.
@@ -13,11 +12,18 @@ import { Types } from "mongoose";
  *
  * The `$ref`/`$id` pair only appears after a `JSON.stringify` round trip, so
  * all three spellings are handled.
+ *
+ * This module is exported from the package root, so it must not import
+ * `mongoose` at runtime: `mongoose` is an *optional* peer of this package, and
+ * consumers such as `app-back-end` do not install it. An `instanceof` check
+ * against `Types.ObjectId` would therefore throw `ERR_MODULE_NOT_FOUND` on
+ * import. The check is structural instead, which also works when the value
+ * crosses a `bson`/`mongoose` copy boundary where `instanceof` fails.
  */
 export function resolveLinkId(value: unknown): string | null {
   if (value === null || value === undefined) return null;
   if (typeof value === "string") return isObjectId(value) ? value : null;
-  if (value instanceof Types.ObjectId) return value.toHexString();
+  if (isObjectIdLike(value)) return value.toHexString();
   if (typeof value === "object") {
     const record = value as Record<string, unknown>;
     // `oid` is the live DBRef field; `$id`/`_id`/`id` cover the serialized
@@ -27,6 +33,19 @@ export function resolveLinkId(value: unknown): string | null {
     return resolveLinkId(nested);
   }
   return null;
+}
+
+/** An ObjectId from any `bson` copy, recognised without importing `mongoose`. */
+interface ObjectIdLike {
+  toHexString(): string;
+}
+
+function isObjectIdLike(value: unknown): value is ObjectIdLike {
+  if (typeof value !== "object" || value === null) return false;
+  const record = value as Record<string, unknown>;
+  return (
+    record._bsontype === "ObjectId" && typeof record.toHexString === "function"
+  );
 }
 
 /**

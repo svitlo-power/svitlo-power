@@ -127,14 +127,27 @@ test("a numeric filter is compared exactly", () => {
   );
 });
 
-test("an Id filter becomes an ObjectId", () => {
+test("an Id filter uses the injected ObjectId factory", () => {
+  const id = new Types.ObjectId().toHexString();
+  const match = buildMatchStage(
+    [{ column: "user_id", dataType: COLUMN_DATA_TYPE.Id, value: id }],
+    COLUMNS,
+    (hex) => Types.ObjectId.createFromHexString(hex),
+  );
+  assert.ok(match.user_id instanceof Types.ObjectId);
+  assert.equal(String(match.user_id), id);
+});
+
+test("an Id filter defaults to the hex string when no factory is injected", () => {
+  // The shared builder must not import mongoose or bson at runtime: consumers
+  // such as app-back-end install neither. The Node driver casts the hex string
+  // when the query runs.
   const id = new Types.ObjectId().toHexString();
   const match = buildMatchStage(
     [{ column: "user_id", dataType: COLUMN_DATA_TYPE.Id, value: id }],
     COLUMNS,
   );
-  assert.ok(match.user_id instanceof Types.ObjectId);
-  assert.equal(String(match.user_id), id);
+  assert.equal(match.user_id, id);
 });
 
 test("a date filter spans whole days, not an instant", () => {
