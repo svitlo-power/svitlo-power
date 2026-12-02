@@ -73,6 +73,7 @@ class MessagesService(BaseService):
             bot_name       = bot_name,
             last_sent_time = message.last_sent_time,
             enabled        = message.enabled,
+            migrated       = message.migrated,
         )
 
 
@@ -107,7 +108,8 @@ class MessagesService(BaseService):
             bot_name             = bot_name,
             channel_name         = channel_name,
             channel_id           = message.channel_id,
-            language             = message.language
+            language             = message.language,
+            migrated             = message.migrated,
         )
 
 

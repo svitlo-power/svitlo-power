@@ -5,6 +5,7 @@ import { ServerMessageListItem } from "../../stores/types";
 import { useNavigate } from "react-router-dom";
 import { PageHeaderButton, useHeaderContent } from "../../providers";
 import { usePageTranslation } from "../../utils";
+import { Badge, Group, Text } from "@mantine/core";
 import { DataTable, ErrorMessage, Page } from "../../components";
 import { ColumnDataType, EventType, LookupSchema } from "../../types";
 import { selectMessagesChanged } from "../../stores/selectors";
@@ -133,6 +134,19 @@ export const MessagesPage: FC = () => {
             header: t("columns.name"),
             accessorKey: "name",
             enableSorting: true,
+            cell: ({ row }) => (
+              <Group gap="xs" wrap="nowrap">
+                <Text>{row.original.name}</Text>
+                <Badge
+                  color={row.original.migrated ? "teal" : "gray"}
+                  variant="light"
+                >
+                  {row.original.migrated
+                    ? t("migrated.processor")
+                    : t("migrated.legacy")}
+                </Badge>
+              </Group>
+            ),
           },
           {
             id: "channel",

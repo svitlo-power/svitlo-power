@@ -43,6 +43,14 @@ class TestMessageFields:
     def test_has_language_field(self):
         assert "language" in Message.model_fields
 
+    def test_has_migrated_field(self):
+        assert "migrated" in Message.model_fields
+
+    def test_migrated_defaults_false(self):
+        # Absent means legacy: an existing document must not be treated as
+        # owned by the Processor.
+        assert Message.model_fields["migrated"].default is False
+
     def test_has_stations_field(self):
         assert "stations" in Message.model_fields
 
@@ -61,6 +69,12 @@ class TestMessageStr:
         s = str(msg)
         assert "test_message" in s
         assert "ch1" in s
+
+    def test_str_includes_migrated(self):
+        # The flag decides which sender owns the message, so it has to be
+        # visible when a document is logged.
+        assert "migrated=False" in str(Message(name="m", migrated=False))
+        assert "migrated=True" in str(Message(name="m", migrated=True))
 
 
 class TestMessageGetLookupValues:

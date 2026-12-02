@@ -11,7 +11,12 @@
     "lastMessageSent": "Last message sent",
     "enabled": "Enabled",
     "actions": "Actions",
-    "language": "Message language"
+    "language": "Message language",
+    "migrated": "Renderer"
+  },
+  "migrated": {
+    "processor": "Processing",
+    "legacy": "Legacy"
   },
   "actions": {
     "edit": "Edit"

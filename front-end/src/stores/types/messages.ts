@@ -7,6 +7,11 @@ export type BaseServerMessageListItem = {
   stations: ObjectId[];
   lastSentTime: Date;
   enabled: boolean;
+  /**
+   * Phase 6.1 delivery gate: `true` means the Processing service renders and
+   * delivers this message, `false` means the legacy Python generator does.
+   */
+  migrated: boolean;
 };
 
 export type BaseServerMessageItem = BaseServerMessageListItem & {
@@ -22,9 +27,10 @@ type MessageDetailsItem = {
   botName: string;
 };
 
-export type ServerMessageListItem = BaseServerMessageListItem & MessageDetailsItem & {
-  changed: boolean;
-};
+export type ServerMessageListItem = BaseServerMessageListItem &
+  MessageDetailsItem & {
+    changed: boolean;
+  };
 
 export type ServerMessageItem = BaseServerMessageItem & MessageDetailsItem;
 
@@ -38,7 +44,10 @@ export type TemplatePreview = {
 
 export type TemplatePreviewResponse = BaseResponse & TemplatePreview;
 
-export type TemplatePreviewRequest = Omit<BaseServerMessageItem, 'id'|'name'|'lastSentTime'|'enabled'>;
+export type TemplatePreviewRequest = Omit<
+  BaseServerMessageItem,
+  "id" | "name" | "lastSentTime" | "enabled" | "migrated"
+>;
 
 export type MessagesState = BaseEditableState & {
   messages: Array<ServerMessageListItem>;
@@ -53,4 +62,3 @@ export type SaveMessageResponse = {
   success: boolean;
   id: number;
 };
-

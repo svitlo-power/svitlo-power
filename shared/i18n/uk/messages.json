@@ -11,7 +11,12 @@
     "lastMessageSent": "Останнє відправлення",
     "enabled": "Увімкнено",
     "actions": "Дії",
-    "language": "Мова повідомлення"
+    "language": "Мова повідомлення",
+    "migrated": "Обробник"
+  },
+  "migrated": {
+    "processor": "Processing",
+    "legacy": "Legacy"
   },
   "actions": {
     "edit": "Редагувати"

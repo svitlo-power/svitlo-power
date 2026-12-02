@@ -12,6 +12,9 @@ class MessageListResponseModel(BaseModel):
     bot_name: str = Field(alias="botName")
     last_sent_time: Optional[datetime] = Field(None, alias="lastSentTime")
     enabled: bool
+    # Phase 6.1 delivery gate, surfaced so the admin UI can show which engine
+    # owns the message.
+    migrated: bool = False
 
     model_config = {
         "populate_by_name": True,
@@ -34,6 +37,9 @@ class MessageEditResponseModel(BaseModel):
     timeout_template: str = Field(alias="timeoutTemplate")
     enabled: bool
     language: str
+    # Phase 6.1 delivery gate, surfaced so the admin UI can show which engine
+    # owns the message.
+    migrated: bool = False
 
     model_config = {
         "populate_by_name": True,

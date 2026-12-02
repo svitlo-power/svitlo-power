@@ -58,6 +58,27 @@ class TestMessagesServiceGetMessages:
         assert result[0].name == "Test"
 
     @pytest.mark.asyncio
+    async def test_get_messages_reports_migrated_flag(self):
+        """The list response carries the delivery gate so the UI can show it."""
+        mock_events = MagicMock()
+        mock_messages_repo = MagicMock()
+        mock_stations_repo = MagicMock()
+        mock_message_generator = MagicMock(spec=IMessageGeneratorService)
+        mock_telegram = MagicMock(spec=TelegramService)
+
+        bot = Bot(token="token", enabled=True, hook_enabled=True)
+        migrated = Message(name="Migrated", channel_id="channel", bot=bot, enabled=True, migrated=True)
+        legacy = Message(name="Legacy", channel_id="channel", bot=bot, enabled=True, migrated=False)
+        mock_messages_repo.get_messages = AsyncMock(return_value=[migrated, legacy])
+        mock_telegram.get_bot_info = AsyncMock(return_value=MagicMock(username="test_bot"))
+        mock_telegram.get_chat_info = AsyncMock(return_value=MagicMock(title="Test Channel"))
+
+        service = MessagesService(mock_events, mock_messages_repo, mock_stations_repo, mock_message_generator, mock_telegram)
+        result = await service.get_messages(all=True)
+
+        assert [item.migrated for item in result] == [True, False]
+
+    @pytest.mark.asyncio
     async def test_get_messages_empty_list(self):
         mock_events = MagicMock()
         mock_messages_repo = MagicMock()
@@ -100,6 +121,35 @@ class TestMessagesServiceGetMessage:
         result = await service.get_message(PydanticObjectId())
         assert isinstance(result, MessageEditResponseModel)
         assert result.name == "Test"
+
+    @pytest.mark.asyncio
+    async def test_get_message_reports_migrated_flag(self):
+        mock_events = MagicMock()
+        mock_messages_repo = MagicMock()
+        mock_stations_repo = MagicMock()
+        mock_message_generator = MagicMock(spec=IMessageGeneratorService)
+        mock_telegram = MagicMock(spec=TelegramService)
+
+        bot = Bot(token="token", enabled=True, hook_enabled=True)
+        message = Message(
+            name="Test",
+            channel_id="channel",
+            bot=bot,
+            enabled=True,
+            language="en",
+            message_template="Hello",
+            should_send_template="True",
+            timeout_template="300",
+            migrated=True,
+        )
+        mock_messages_repo.get_message = AsyncMock(return_value=message)
+        mock_telegram.get_bot_info = AsyncMock(return_value=MagicMock(username="test_bot"))
+        mock_telegram.get_chat_info = AsyncMock(return_value=MagicMock(title="Test Channel"))
+
+        service = MessagesService(mock_events, mock_messages_repo, mock_stations_repo, mock_message_generator, mock_telegram)
+        result = await service.get_message(PydanticObjectId())
+
+        assert result.migrated is True
 
 
 class TestMessagesServiceCreateMessage:
