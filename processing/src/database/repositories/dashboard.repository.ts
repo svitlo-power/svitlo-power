@@ -30,10 +30,16 @@ export interface BuildingRecord {
 
 export interface StationRecord {
   id: string;
+  stationId: number | null;
+  stationName: string | null;
+  stationAlias: Record<string, string> | null;
+  gridInterconnectionType: string | null;
   connectionStatus: string | null;
   batteryCapacity: number | null;
   dischargeTargetSoc: number | null;
   chargeTargetSoc: number | null;
+  enabled: boolean;
+  order: number;
 }
 
 /** `PowerEstimationStation` view of a station record. */
@@ -108,6 +114,40 @@ export class DashboardRepository {
       ]),
     );
   }
+
+  /**
+   * Loads a single station by document id.
+   *
+   * Mirrors `StationsReadRepository.get_station`, which the discharge estimate
+   * uses to read `battery_capacity`.
+   */
+  async getStationById(id: string): Promise<StationRecord | null> {
+    if (!isObjectId(id)) return null;
+    const document = await this.stationModel
+      .findById(new Types.ObjectId(id))
+      .lean<(StationSchemaClass & { _id: unknown }) | null>()
+      .exec();
+    return document === null ? null : toStationRecord(document);
+  }
+
+  /**
+   * Loads the building bound to a station.
+   *
+   * Mirrors `DashboardReadRepository.get_building_by_station_id`, which the
+   * external grid state request uses to find the reporter users.
+   */
+  async getBuildingByStationId(
+    stationId: string,
+  ): Promise<{ reportUserIds: string[] } | null> {
+    if (!isObjectId(stationId)) return null;
+    const document = await this.buildingModel
+      .findOne({ station: new Types.ObjectId(stationId) })
+      .lean<(BuildingSchemaClass & { _id: unknown }) | null>()
+      .exec();
+    return document === null
+      ? null
+      : { reportUserIds: resolveLinkIds(document.report_users) };
+  }
 }
 
 function toBuildingRecord(
@@ -129,9 +169,15 @@ function toStationRecord(
 ): StationRecord {
   return {
     id: String(document._id),
+    stationId: document.station_id ?? null,
+    stationName: document.station_name ?? null,
+    stationAlias: document.station_alias ?? null,
+    gridInterconnectionType: document.grid_interconnection_type ?? null,
     connectionStatus: document.connection_status ?? null,
     batteryCapacity: document.battery_capacity ?? null,
     dischargeTargetSoc: document.discharge_target_soc ?? null,
     chargeTargetSoc: document.charge_target_soc ?? null,
+    enabled: document.enabled,
+    order: document.order,
   };
 }

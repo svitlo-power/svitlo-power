@@ -69,7 +69,8 @@ export interface TemplateData {
   stations: unknown[];
   station?: unknown;
   now: string;
-  lastSentTime: string | null;
+  /** ISO timestamp, or null when the message has never been sent. */
+  last_sent_time: string | null;
   timeout?: number;
   [key: string]: unknown;
 }

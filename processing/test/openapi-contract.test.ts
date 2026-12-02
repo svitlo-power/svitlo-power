@@ -110,3 +110,58 @@ test("the contract declares the bearer scheme the guard enforces", async () => {
     bearerFormat: "INTERNAL_API_TOKEN",
   });
 });
+
+/**
+ * The preview route is a 1:1 port of the legacy `getPreview` contract, so its
+ * shape is asserted field by field rather than left to the drift test: a rename
+ * would be a legitimate-looking contract change that breaks the admin UI.
+ */
+test("the preview contract matches the legacy getPreview shape", async () => {
+  const document = await buildDocument();
+  const paths = document.paths as Record<string, Record<string, unknown>>;
+  const operation = paths["/internal/v1/messages/preview"].post as Record<
+    string,
+    unknown
+  >;
+  const components = document.components as Record<
+    string,
+    Record<string, unknown>
+  >;
+  const schemas = components.schemas as Record<string, Record<string, unknown>>;
+
+  const request = schemas.MessagePreviewRequestDto;
+  assert.ok(request, "MessagePreviewRequestDto must be published");
+  assert.deepEqual(Object.keys(request.properties as object).sort(), [
+    "id",
+    "language",
+    "messageTemplate",
+    "name",
+    "shouldSendTemplate",
+    "stations",
+    "templateMacros",
+    "timeoutTemplate",
+  ]);
+  // Only `id` is optional: it merely supplies `last_sent_time`.
+  assert.deepEqual(request.required, [
+    "name",
+    "messageTemplate",
+    "timeoutTemplate",
+    "stations",
+    "language",
+  ]);
+
+  const response = schemas.MessagePreviewResponseDto;
+  assert.ok(response, "MessagePreviewResponseDto must be published");
+  assert.deepEqual(Object.keys(response.properties as object).sort(), [
+    "data",
+    "message",
+    "nextSendTime",
+    "shouldSend",
+    "success",
+    "timeout",
+  ]);
+
+  // A render failure is an error response, never `success: false`.
+  const responses = operation.responses as Record<string, unknown>;
+  assert.ok(responses["500"], "a render failure must be a 500");
+});

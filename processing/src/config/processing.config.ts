@@ -96,6 +96,12 @@ export interface ProcessingConfiguration {
   comparisonMaxSkewSeconds: number;
   deyeReportIntervalSeconds: number;
   deyeAssumedOfflineReports: number;
+  /**
+   * Timezone the message templates render in, mirroring `BOT_TIMEZONE` in the
+   * Python back-end. An unknown value falls back to UTC rather than failing
+   * startup, matching `MessageGeneratorService._try_get_timezone`.
+   */
+  botTimezone: string;
   leaseTtlSeconds: number;
   leaseRenewIntervalSeconds: number;
   /**
@@ -172,6 +178,7 @@ export function validateEnvironment(
     ),
     PROCESSING_LOG_LEVEL: logLevel,
     INTERNAL_API_TOKEN: String(env.INTERNAL_API_TOKEN ?? ""),
+    BOT_TIMEZONE: String(env.BOT_TIMEZONE ?? "utc"),
   };
 
   const ttl = Number(result.PROCESSING_LEASE_TTL_SECONDS);
@@ -226,6 +233,7 @@ export const processingConfig = registerAs(
     deyeAssumedOfflineReports: Number(
       process.env.DEYE_ASSUMED_OFFLINE_REPORTS ?? 2,
     ),
+    botTimezone: process.env.BOT_TIMEZONE ?? "utc",
     leaseTtlSeconds: Number(process.env.PROCESSING_LEASE_TTL_SECONDS ?? 30),
     leaseRenewIntervalSeconds: Number(
       process.env.PROCESSING_LEASE_RENEW_INTERVAL_SECONDS ?? 10,

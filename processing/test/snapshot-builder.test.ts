@@ -29,10 +29,16 @@ function building(overrides: Partial<BuildingRecord> = {}): BuildingRecord {
 function station(overrides: Partial<StationRecord> = {}): StationRecord {
   return {
     id: STATION_ID,
+    stationId: null,
+    stationName: null,
+    stationAlias: null,
+    gridInterconnectionType: null,
     connectionStatus: "NORMAL",
     batteryCapacity: 10,
     dischargeTargetSoc: null,
     chargeTargetSoc: null,
+    enabled: true,
+    order: 1,
     ...overrides,
   };
 }

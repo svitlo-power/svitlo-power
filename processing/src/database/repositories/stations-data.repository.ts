@@ -5,6 +5,7 @@ import {
   ExtDataDocument,
   StationDataDocument,
   StationDataSchemaClass,
+  StationDocument,
 } from "@svitlo-power/shared-typescript/schemas";
 import { Model, Types } from "mongoose";
 
@@ -43,6 +44,8 @@ export class StationsDataRepository {
     private readonly stationDataModel: Model<StationDataDocument>,
     @InjectModel("ExtData")
     private readonly extDataModel: Model<ExtDataDocument>,
+    @InjectModel("Station")
+    private readonly stationModel: Model<StationDocument>,
   ) {}
 
   /** Latest measurement for a station, or null when it has never reported. */
@@ -99,6 +102,35 @@ export class StationsDataRepository {
       return 0;
     }
     return Number(result.avgValue);
+  }
+
+  /**
+   * Loads the previous/current measurement pair for a station.
+   *
+   * Mirrors `StationsDataRepository.get_station_data_tuple`: the station is
+   * looked up by its external Deye `station_id`, then its two newest
+   * measurements are returned as `{ previous, current }` in the message
+   * timezone. Returns null when the station or its measurements are missing.
+   */
+  async getStationDataTuple(
+    stationId: number,
+  ): Promise<Record<string, unknown> | null> {
+    const station = await this.stationModel.findOne({ station_id: stationId });
+    if (station === null) return null;
+
+    const documents = await this.stationDataModel
+      .find({ station_id: station._id })
+      .sort({ last_update_time: -1 })
+      .limit(2)
+      .lean<StationDataSchemaClass[]>()
+      .exec();
+    if (documents.length === 0) return null;
+
+    const [current, previous] = documents;
+    return {
+      previous: previous ? toStationDataRecord(previous) : null,
+      current: toStationDataRecord(current),
+    };
   }
 
   /**

@@ -37,6 +37,7 @@ Python producer, which stays authoritative.
 | `DEYE_REPORT_INTERVAL`                       | `300`                             | Reporter cadence used for the assumed-offline threshold                                                                                                                                                                  |
 | `DEYE_ASSUMED_OFFLINE_REPORTS`               | `2`                               | Missed reports before a station counts as offline                                                                                                                                                                        |
 | `PROCESSING_LOG_LEVEL`                       | `info`                            | Pino log level                                                                                                                                                                                                           |
+| `BOT_TIMEZONE`                               | `utc`                             | Timezone the message templates render in, mirroring the back-end's `BOT_TIMEZONE`. An unknown value falls back to UTC.                                                                                                   |
 
 ## Message templates (Phase 6.1)
 
@@ -139,19 +140,20 @@ handling and the Deye `station_id` vs. `StationData.station_id` asymmetry in
 
 ## Endpoints
 
-| Route                                                        | Purpose                              |
-| ------------------------------------------------------------ | ------------------------------------ |
-| `GET /health/live`                                           | Liveness probe                       |
-| `GET /health/ready`                                          | Readiness probe (Redis + last build) |
-| `GET /health`                                                | Detailed health report               |
-| `POST /internal/v1/snapshots/refresh`                        | Coalesced refresh trigger            |
-| `GET /internal/v1/bots[/{id}]`                               | Bots (Phase 6.0 read surface)        |
-| `GET /internal/v1/allowed-chats`, `/chat-requests`           | Chats (Phase 6.0)                    |
-| `GET /internal/v1/messages[/{id}]`                           | Messages (Phase 6.0)                 |
-| `GET /internal/v1/ext-devices`                               | Reporting devices (Phase 6.0)        |
-| `GET /internal/v1/users[/{id}]`, `/users/{id}/login-history` | Domain users (Phase 6.0)             |
-| `GET /internal/v1/push-topics`                               | Push topics (Phase 6.0)              |
-| `GET /internal/v1/station-connections[/{id}]`                | Deye connections (Phase 6.0)         |
+| Route                                                        | Purpose                                                                             |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| `GET /health/live`                                           | Liveness probe                                                                      |
+| `GET /health/ready`                                          | Readiness probe (Redis + last build)                                                |
+| `GET /health`                                                | Detailed health report                                                              |
+| `POST /internal/v1/snapshots/refresh`                        | Coalesced refresh trigger                                                           |
+| `GET /internal/v1/bots[/{id}]`                               | Bots (Phase 6.0 read surface)                                                       |
+| `GET /internal/v1/allowed-chats`, `/chat-requests`           | Chats (Phase 6.0)                                                                   |
+| `GET /internal/v1/messages[/{id}]`                           | Messages (Phase 6.0)                                                                |
+| `POST /internal/v1/messages/preview`                         | Render a message preview with QuickJS (Phase 6.1). Never sends, queues or persists. |
+| `GET /internal/v1/ext-devices`                               | Reporting devices (Phase 6.0)                                                       |
+| `GET /internal/v1/users[/{id}]`, `/users/{id}/login-history` | Domain users (Phase 6.0)                                                            |
+| `GET /internal/v1/push-topics`                               | Push topics (Phase 6.0)                                                             |
+| `GET /internal/v1/station-connections[/{id}]`                | Deye connections (Phase 6.0)                                                        |
 
 The full surface is published in
 [`contracts/processing-api.v1.openapi.json`](./contracts/processing-api.v1.openapi.json).

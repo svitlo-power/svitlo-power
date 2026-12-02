@@ -23,7 +23,7 @@ function data(overrides: Partial<TemplateData> = {}): TemplateData {
   return {
     stations: [],
     now: new Date("2026-01-01T00:00:00Z").toISOString(),
-    lastSentTime: null,
+    last_sent_time: null,
     ...overrides,
   };
 }
