@@ -112,6 +112,31 @@ Failures raise with the same `Error in 'Message' template: …` /
 `Error in 'Should send' template: …` / `Error in 'Send timeout' template: …`
 prefix the legacy route returned as a 500.
 
+## Generator (Phase 6.1)
+
+`processing/src/messages/generator/` ports
+`back-end/app/services/message_generator/`:
+
+| File          | Port of                                         |
+| ------------- | ----------------------------------------------- |
+| `context.ts`  | `context.py`, `models.py`, `template_method.py` |
+| `requests.ts` | `requests/` — the six request types             |
+| `service.ts`  | `service.py`                                    |
+
+The **Collect/Resolve two-pass flow** is preserved: render in Collect mode (which
+records the requests a template makes), resolve them on the host, re-bind in
+Resolve mode, render again. The control context (should-send and timeout) and the
+content context (message body) are separate, so a request made only by the body
+is not resolved for the control pass.
+
+Requests cross the sandbox boundary as plain JSON, so the frozen-dataclass
+hashing that deduplicated them in Python is replaced by an explicit key: the
+canonical description (`get_average(station_id=1, column=…, start_date=…)`).
+
+`get_station_data_tuple`, the `station_name` / `station_alias` localized
+handling and the Deye `station_id` vs. `StationData.station_id` asymmetry in
+`EstimateDischargeTimeRequest` are preserved as they are.
+
 ## Endpoints
 
 | Route                                                        | Purpose                              |
