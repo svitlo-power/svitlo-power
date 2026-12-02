@@ -329,6 +329,10 @@ The two inverted gates are corrected in the Python jobs by 6.4 and 6.6. Until
 then "flag off" does **not** restore the legacy cleanup or delivery job, so the
 rollback for those capabilities is a redeploy, not a flag change.
 
+`FEATURE_MESSAGE_PREVIEW_PROCESSING` gates the back-end preview proxy only. The
+legacy generator is request-driven and has no job to disable, so a flag flip is
+a complete rollback with no deploy.
+
 ### Model relations
 
 The Beanie models distinguish two kinds of cross-collection reference, and the

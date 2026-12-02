@@ -9,7 +9,7 @@ from shared.models.message import Message
 class IMessagesRepository(ABC):
 
     @abstractmethod
-    async def get_messages(self, all: bool = False) -> List[Message]:
+    async def get_messages(self, all: bool = False, migrated: bool | None = None) -> List[Message]:
         ...
 
     @abstractmethod

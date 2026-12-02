@@ -51,6 +51,34 @@ class TestMessageProcessorServicePeriodicSend:
         mock_message_generator.generate_message.assert_not_called()
 
     @pytest.mark.asyncio
+    async def test_periodic_send_only_loads_legacy_messages(self):
+        """The legacy sender must not touch messages the Processor owns.
+
+        Without the `migrated=False` filter both senders would be live over
+        different message sets after cutover and could double-send (#227).
+        """
+        mock_events = MagicMock()
+        mock_message_generator = MagicMock(spec=IMessageGeneratorService)
+        mock_telegram = MagicMock(spec=TelegramService)
+        mock_bots_repo = MagicMock(spec=IBotsRepository)
+        mock_chats_repo = MagicMock(spec=IChatsRepository)
+        mock_messages_repo = MagicMock(spec=IMessagesRepository)
+
+        mock_messages_repo.get_messages = AsyncMock(return_value=[])
+
+        service = MessageProcessorService(
+            mock_events,
+            mock_message_generator,
+            mock_telegram,
+            mock_bots_repo,
+            mock_chats_repo,
+            mock_messages_repo,
+        )
+        await service.periodic_send()
+
+        mock_messages_repo.get_messages.assert_awaited_once_with(migrated=False)
+
+    @pytest.mark.asyncio
     async def test_periodic_send_with_message_should_send(self):
         mock_events = MagicMock()
         mock_message_generator = MagicMock(spec=IMessageGeneratorService)
