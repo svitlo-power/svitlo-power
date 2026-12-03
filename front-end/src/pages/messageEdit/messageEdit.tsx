@@ -390,12 +390,13 @@ export const MessageEditPage: FC<ComponentOwnProps> = ({ isEdit }) => {
         timeoutTemplate,
         messageTemplate,
         language,
+        migrated: isJavaScript,
       }),
     ).then(() => {
       setLivePreviewLoading(false);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dispatch, isEdit, messageId]);
+  }, [dispatch, isEdit, messageId, isJavaScript]);
 
   const debouncedRefreshLivePreview = useDebounce(refreshLivePreview, 500);
 

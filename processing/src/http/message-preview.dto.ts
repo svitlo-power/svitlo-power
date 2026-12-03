@@ -3,6 +3,7 @@ import { Type } from "class-transformer";
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsOptional,
   IsString,
   MaxLength,
@@ -75,6 +76,21 @@ export class MessagePreviewRequestDto {
   @IsString()
   @MaxLength(8)
   language!: string;
+
+  /**
+   * Whether the sender authors this content as JavaScript.
+   *
+   * The back-end uses it to route the preview; the Processor does not need it
+   * to render, because by the time a request arrives here the content already
+   * is JavaScript. It is accepted so the contract stays a 1:1 mirror of
+   * `MessagePreviewRequest`.
+   */
+  @ApiPropertyOptional({
+    description: "Sender's declaration that this content is JavaScript.",
+  })
+  @IsOptional()
+  @IsBoolean()
+  migrated?: boolean;
 }
 
 /** Response of `POST /internal/v1/messages/preview`. */

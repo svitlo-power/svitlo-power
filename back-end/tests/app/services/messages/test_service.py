@@ -119,6 +119,59 @@ class TestMessagesServiceGetMessages:
         assert result == []
 
 
+class TestMessagesServiceIsMigrated:
+    """The preview proxy asks which engine a stored message is written in.
+
+    A legacy message is still Jinja2, so the Processor would fail on it; only a
+    migrated one is JavaScript.
+    """
+
+    def _service(self, repo):
+        return MessagesService(
+            MagicMock(),
+            repo,
+            MagicMock(),
+            MagicMock(spec=IMessageGeneratorService),
+            MagicMock(spec=TelegramService),
+            mock_settings,
+        )
+
+    @pytest.mark.asyncio
+    async def test_true_for_a_migrated_message(self):
+        repo = MagicMock()
+        repo.get_message = AsyncMock(
+            return_value=Message(name="M", channel_id="c", bot=Bot(token="t"), migrated=True)
+        )
+
+        assert await self._service(repo).is_migrated(PydanticObjectId()) is True
+
+    @pytest.mark.asyncio
+    async def test_false_for_a_legacy_message(self):
+        repo = MagicMock()
+        repo.get_message = AsyncMock(
+            return_value=Message(name="L", channel_id="c", bot=Bot(token="t"), migrated=False)
+        )
+
+        assert await self._service(repo).is_migrated(PydanticObjectId()) is False
+
+    @pytest.mark.asyncio
+    async def test_false_for_an_unknown_id(self):
+        """The legacy generator is the safe default."""
+        repo = MagicMock()
+        repo.get_message = AsyncMock(return_value=None)
+
+        assert await self._service(repo).is_migrated(PydanticObjectId()) is False
+
+    @pytest.mark.asyncio
+    async def test_false_without_an_id(self):
+        """An unsaved draft has no stored content to consult."""
+        repo = MagicMock()
+        repo.get_message = AsyncMock(return_value=None)
+
+        assert await self._service(repo).is_migrated(None) is False
+        repo.get_message.assert_not_awaited()
+
+
 class TestMessagesServiceGetMessage:
     @pytest.mark.asyncio
     async def test_get_message_returns_edit_response(self):

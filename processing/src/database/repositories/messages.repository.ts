@@ -44,9 +44,20 @@ export class MessagesRepository {
     private readonly model: Model<MessageDocument>,
   ) {}
 
-  async getMessages(all = false): Promise<MessageRecord[]> {
+  /**
+   * Loads messages, optionally narrowed to one delivery owner.
+   *
+   * `migrated` is the Phase 6.1 delivery gate: the Processor delivers
+   * `migrated=true` and the legacy `periodic_send` only `migrated=false`, so
+   * exactly one sender is live for any given message (#227). `undefined`
+   * returns both, which is what the admin list route wants.
+   */
+  async getMessages(all = false, migrated?: boolean): Promise<MessageRecord[]> {
+    const filter: Record<string, unknown> = all ? {} : { enabled: true };
+    if (migrated !== undefined) filter.migrated = migrated;
+
     const documents = await this.model
-      .find(all ? {} : { enabled: true })
+      .find(filter)
       .lean<LeanDocument<MessageSchemaClass>[]>()
       .exec();
     return documents.map(toMessageRecord);

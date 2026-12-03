@@ -233,6 +233,27 @@ test("messages default migrated to false and resolve station links", async () =>
   assert.equal(messages[0].enabled, true);
 });
 
+/**
+ * `migrated` is the Phase 6.1 delivery gate: the Processor delivers `true`
+ * and the legacy `periodic_send` only `false`, so exactly one sender is live
+ * for any given message (#227). The filter is what makes that partition
+ * possible, so the query shape is pinned here.
+ */
+test("getMessages filters on migrated when asked", async () => {
+  const { model, calls } = fakeModel([{ _id: id(), name: "m", enabled: true }]);
+  const repository = new MessagesRepository(model);
+
+  await repository.getMessages(false, false);
+  assert.deepEqual(calls[0].filter, { enabled: true, migrated: false });
+
+  await repository.getMessages(true, true);
+  assert.deepEqual(calls[1].filter, { migrated: true });
+
+  // Omitting it returns both owners, which is what the admin list wants.
+  await repository.getMessages(true);
+  assert.deepEqual(calls[2].filter, {});
+});
+
 test("push topic queries use $ne on disabled_topics", async () => {
   const { model, calls } = fakeModel([{ token: "tok" }]);
   const repository = new PushDevicesRepository(model);

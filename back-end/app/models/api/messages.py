@@ -81,6 +81,11 @@ class MessagePreviewRequest(BaseModel):
     template_macros: Optional[str] = Field(None, alias="templateMacros")
     stations: List[PydanticObjectId]
     language: str
+    # Whether the sender authors this content as JavaScript. The admin UI sets
+    # it for a legacy message it is rewriting, which the stored `migrated` flag
+    # cannot express: the message is not migrated until it is saved error-free,
+    # but its preview must already render as JavaScript.
+    migrated: Optional[bool] = Field(None)
 
     model_config = {
         "populate_by_name": True,

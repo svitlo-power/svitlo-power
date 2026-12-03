@@ -135,6 +135,7 @@ test("the preview contract matches the legacy getPreview shape", async () => {
     "id",
     "language",
     "messageTemplate",
+    "migrated",
     "name",
     "shouldSendTemplate",
     "stations",

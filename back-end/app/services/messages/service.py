@@ -93,6 +93,20 @@ class MessagesService(BaseService):
         return await asyncio.gather(*tasks)
 
 
+    async def is_migrated(self, message_id: PydanticObjectId) -> bool:
+        """Whether a stored message is owned by the Processor.
+
+        A message is `migrated` once it has been saved error-free under the
+        Processor. An unknown id is reported as not migrated: the legacy
+        generator is the safe default, and a draft that does not exist yet has
+        no content the Processor could render.
+        """
+        if message_id is None:
+            return False
+        message = await self._messages.get_message(message_id)
+        return message is not None and message.migrated
+
+
     async def get_message(self, message_id: PydanticObjectId) -> MessageEditResponseModel:
         message = await self._messages.get_message(message_id)
 

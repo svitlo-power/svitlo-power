@@ -962,6 +962,10 @@
           "language": {
             "type": "string",
             "description": "Culture code, e.g. `en` or `uk`."
+          },
+          "migrated": {
+            "type": "boolean",
+            "description": "Sender's declaration that this content is JavaScript."
           }
         },
         "required": [
