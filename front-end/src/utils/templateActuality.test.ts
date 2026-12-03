@@ -13,11 +13,18 @@ describe("checkTemplateActuality", () => {
     expect(checkTemplateActuality(source)).toEqual([]);
   });
 
-  it("accepts every documented measurement key", () => {
+  it("accepts every documented measurement key through current", () => {
     const source = MEASUREMENT_KEYS.map(
       (key) => `station.current.${key};`,
     ).join("\n");
     expect(checkTemplateActuality(source)).toEqual([]);
+  });
+
+  it("flags a measurement key read directly off the station entry", () => {
+    // The measurement keys live on `current` / `previous`, not on the entry.
+    const diagnostics = checkTemplateActuality("station.battery_soc;");
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0].message).toContain("battery_soc");
   });
 
   it("flags a field the schema does not provide", () => {

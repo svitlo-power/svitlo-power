@@ -73,16 +73,24 @@ export const DATA_KEYS = [
 /**
  * Members reachable from a station entry.
  *
- * A template may read a measurement key, a station field, or call a request
- * method, so all three sets are offered.
+ * A station entry is the *merged* dict the generator builds: the
+ * `{previous, current}` measurement pair, the station's own fields, and the six
+ * request methods bound onto it. The measurement keys are **not** direct
+ * members — a template reads `station.current.battery_soc`, not
+ * `station.battery_soc`.
  */
 export const STATION_MEMBERS: string[] = [
-  ...MEASUREMENT_KEYS,
+  "current",
+  "previous",
   ...STATION_FIELDS,
   ...Object.keys(REQUEST_METHODS),
 ];
 
-/** Members reachable from the `current` / `previous` measurement objects. */
+/**
+ * Members reachable from the `current` / `previous` measurement objects.
+ *
+ * These are the legacy `StationData.to_dict()` keys, verbatim.
+ */
 export const MEASUREMENT_MEMBERS: string[] = [...MEASUREMENT_KEYS];
 
 /** Members reachable from the `data` object. */

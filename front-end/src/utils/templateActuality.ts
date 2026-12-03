@@ -1,8 +1,8 @@
 import {
-  MEASUREMENT_KEYS,
+  DATA_KEYS,
+  MEASUREMENT_MEMBERS,
   REQUEST_METHODS,
   REQUIRED_MEASUREMENT_KEYS,
-  STATION_FIELDS,
   STATION_MEMBERS,
 } from "./templateSchema";
 
@@ -50,26 +50,18 @@ const UNCHECKED_RECEIVERS = new Set([
 /**
  * Receivers whose members are known, and the members themselves.
  *
- * `current` / `previous` are reached through a station entry, so a legacy
- * template may read the station fields off them as well as the measurement
- * keys; both sets are accepted.
+ * The shape mirrors what the generator actually builds: a station entry is the
+ * merged `{previous, current, name, …}` dict, so the measurement keys are
+ * reachable only through `current` / `previous` — `station.battery_soc` is not
+ * a member, and reporting it is the point of this check.
  */
 const KNOWN_RECEIVERS: Record<string, Set<string>> = {
   station: new Set(STATION_MEMBERS),
   stations: new Set(STATION_MEMBERS),
-  data: new Set(["stations", "station", "now", "last_sent_time", "timeout"]),
-  current: new Set([...MEASUREMENT_KEYS, ...STATION_FIELDS]),
-  previous: new Set([...MEASUREMENT_KEYS, ...STATION_FIELDS]),
+  data: new Set([...DATA_KEYS]),
+  current: new Set(MEASUREMENT_MEMBERS),
+  previous: new Set(MEASUREMENT_MEMBERS),
 };
-
-/**
- * Members that are themselves receivers, so a chained access resolves.
- *
- * `station.current.battery_soc` matches `current.battery_soc` first, because
- * the regex scans from the left; without this the check would report
- * `current` as an unknown field of `station`.
- */
-const NESTED_RECEIVERS = new Set(["current", "previous"]);
 
 /**
  * A member access at the cursor: `receiver.member`, optionally called.
@@ -129,10 +121,9 @@ export function checkTemplateActuality(source: string): TemplateDiagnostic[] {
     }
 
     // A plain read. An assignment (`station.foo = 1`) creates the property,
-    // so it is not a stale reference, and a nested receiver
-    // (`station.current`) is not a leaf.
+    // so it is not a stale reference.
     if (/^\s*=(?!=)/.test(source.slice(start + member.length))) continue;
-    if (members.has(member) || NESTED_RECEIVERS.has(member)) continue;
+    if (members.has(member)) continue;
 
     const key = `${receiver}.${member}`;
     if (seen.has(key)) continue;

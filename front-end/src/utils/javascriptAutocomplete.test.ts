@@ -38,6 +38,21 @@ describe("javascriptAutocomplete", () => {
     expect(option?.detail).toBe("(column, minutes)");
   });
 
+  it("offers the measurement pair and station fields on a station entry", () => {
+    expect(labelsFor("station.c")).toEqual(["current", "connection_status"]);
+    expect(labelsFor("station.p")).toEqual(["previous"]);
+    expect(labelsFor("station.get_")).toEqual(Object.keys(REQUEST_METHODS));
+    expect(labelsFor("station.battery_")).toEqual(["battery_capacity"]);
+  });
+
+  it("does not offer measurement keys directly on a station entry", () => {
+    // `station.battery_soc` is not a member; the measurement keys live on
+    // `station.current` / `station.previous`. `battery_capacity` is a station
+    // field, so it is offered.
+    expect(labelsFor("station.battery_")).toEqual(["battery_capacity"]);
+    expect(labelsFor("station.discharge_")).toEqual([]);
+  });
+
   it("offers measurement keys on the current measurement", () => {
     expect(labelsFor("station.current.batt")).toEqual([
       "battery_power",
