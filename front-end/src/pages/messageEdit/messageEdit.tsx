@@ -64,6 +64,7 @@ export const MessageEditPage: FC<ComponentOwnProps> = ({ isEdit }) => {
   const previewError = useAppSelector((state) => state.messages.previewError);
   const loading = useAppSelector(selectMessageEditLoading);
   const stationsLoading = useAppSelector((state) => state.stations.loading);
+  const changed = useAppSelector((state) => state.messages.changed);
   const dispatch = useAppDispatch();
   const t = usePageTranslation("messages");
   const { messageId } = useParams();
@@ -355,6 +356,20 @@ export const MessageEditPage: FC<ComponentOwnProps> = ({ isEdit }) => {
 
   const [livePreviewLoading, setLivePreviewLoading] = useState(false);
 
+  /**
+   * Whether the template fields are authored as JavaScript.
+   *
+   * A message is *migrated* once it has been saved error-free under the
+   * Processor. A legacy message becomes JavaScript the moment the admin edits
+   * a template, because that edit is what the save will re-evaluate — so the
+   * editor switches to the language the content is about to be written in,
+   * rather than waiting for a successful save to catch up.
+   */
+  const isJavaScript = useMemo(() => {
+    if (message?.migrated) return true;
+    return changed;
+  }, [message?.migrated, changed]);
+
   const refreshLivePreview = useCallback(() => {
     const name = getControlValue("name") as string;
     const stations = getControlValue("stations") as ObjectId[];
@@ -412,11 +427,12 @@ export const MessageEditPage: FC<ComponentOwnProps> = ({ isEdit }) => {
             control={control}
             trigger={trigger}
             onChange={handleTemplateChange}
+            javascript={isJavaScript}
           />
         </Tabs.Panel>
       );
     },
-    [control, trigger, handleTemplateChange],
+    [control, trigger, handleTemplateChange, isJavaScript],
   );
 
   const tabs = useMemo(

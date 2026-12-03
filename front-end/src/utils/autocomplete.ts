@@ -1,22 +1,39 @@
-import { Completion, CompletionContext, CompletionResult } from "@codemirror/autocomplete";
+import {
+  Completion,
+  CompletionContext,
+  CompletionResult,
+} from "@codemirror/autocomplete";
+import { MEASUREMENT_KEYS, STATION_FIELDS } from "./templateSchema";
+
+/**
+ * Jinja2 autocomplete for legacy message templates.
+ *
+ * The member lists are derived from {@link MEASUREMENT_KEYS} and
+ * {@link STATION_FIELDS} rather than spelled out here, so the legacy editor and
+ * the JavaScript one suggest the same field names the Processor actually
+ * provides. `current` additionally offers the station fields, because a legacy
+ * template reads them off the merged station entry.
+ */
+
+const STATION_MEMBERS = ["current", "previous", ...STATION_FIELDS];
+
+const CURRENT_MEMBERS = [
+  ...MEASUREMENT_KEYS.filter((key) => key !== "id"),
+  ...STATION_FIELDS,
+];
+
+const PREVIOUS_MEMBERS = MEASUREMENT_KEYS.filter((key) => key !== "id");
 
 const variables: Record<string, Array<string>> = {
-  "station": ["current", "previous", "name", "battery_capacity",
-    "grid_interconnection_type", "connection_status"],
-  "stations": ["current", "previous", "name", "battery_capacity",
-    "grid_interconnection_type", "connection_status"],
-  "current": ["station_id", "battery_power", "battery_soc", "charge_power", 
-    "code", "consumption_power", "discharge_power", "generation_power", 
-    "grid_power", "irradiate_intensity", "last_update_time", "msg", 
-    "purchase_power", "request_id", "wire_power", "name", 
-    "grid_interconnection_type", "connection_status"],
-  "previous": ["station_id", "battery_power", "battery_soc", "charge_power",
-    "code", "consumption_power", "discharge_power", "generation_power",
-    "grid_power", "irradiate_intensity", "last_update_time", "msg",
-    "purchase_power", "request_id", "wire_power"],
+  station: STATION_MEMBERS,
+  stations: STATION_MEMBERS,
+  current: CURRENT_MEMBERS,
+  previous: PREVIOUS_MEMBERS,
 };
 
-export function jinja2Autocomplete(context: CompletionContext): CompletionResult | null {
+export function jinja2Autocomplete(
+  context: CompletionContext,
+): CompletionResult | null {
   const word = context.matchBefore(/\w*/);
   if (!word || (word.from === word.to && !context.explicit)) {
     return null;
