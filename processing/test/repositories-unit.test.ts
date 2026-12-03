@@ -9,6 +9,8 @@ import { MessagesRepository } from "../src/database/repositories/messages.reposi
 import { PushDevicesRepository } from "../src/database/repositories/push-devices.repository.js";
 import { PushTopicsRepository } from "../src/database/repositories/push-topics.repository.js";
 import { StationConnectionsRepository } from "../src/database/repositories/station-connections.repository.js";
+import { StationsDataRepository } from "../src/database/repositories/stations-data.repository.js";
+import type { StationDataRecord } from "../src/database/repositories/stations-data.repository.js";
 import { UsersRepository } from "../src/database/repositories/users.repository.js";
 import { VisitsCounterRepository } from "../src/database/repositories/visits-counter.repository.js";
 
@@ -338,4 +340,104 @@ test("today's stats default to zero when there are no counters", async () => {
   const repository = new VisitsCounterRepository(totalModel, dailyModel);
 
   assert.deepEqual(await repository.getTodayStats(), { total: 0, today: 0 });
+});
+
+/**
+ * The legacy `StationData.to_dict()` keys are the template contract: a message
+ * reads `station.current.battery_soc`, and `_add_methods` reads
+ * `station_data['current']['station_id']` to bind the request methods. Dropping
+ * either `id` or `station_id` leaves the station without `get_average` and the
+ * template fails with `TypeError: not a function`.
+ */
+test("a measurement keeps the legacy snake_case to_dict shape", async () => {
+  const stationId = id();
+  const measurementId = id();
+  const { model: stationModel } = fakeModel([{ _id: stationId }]);
+  const { model: dataModel } = fakeModel([
+    {
+      _id: measurementId,
+      station_id: stationId,
+      battery_power: 190,
+      battery_soc: 100,
+      charge_power: null,
+      code: "1000000",
+      consumption_power: 1823,
+      discharge_power: 190,
+      generation_power: 0,
+      grid_power: null,
+      irradiate_intensity: null,
+      last_update_time: new Date("2026-12-03T18:47:10Z"),
+      msg: "success",
+      purchase_power: null,
+      request_id: "15016c3d1110846c",
+      wire_power: 1826,
+    },
+  ]);
+
+  const repository = new StationsDataRepository(
+    dataModel,
+    dataModel,
+    stationModel,
+  );
+  const tuple = await repository.getStationDataTuple(61184285);
+  const current = tuple?.current as StationDataRecord | undefined;
+
+  // The two ids the request binding depends on must survive the mapping.
+  assert.equal(current?.id, oid(measurementId));
+  assert.equal(current?.station_id, oid(stationId));
+  // And the rest of the legacy envelope, unchanged.
+  assert.equal(current?.battery_soc, 100);
+  assert.equal(current?.discharge_power, 190);
+  assert.equal(current?.charge_power, null);
+  assert.equal(current?.grid_power, null);
+  assert.equal(current?.wire_power, 1826);
+  assert.equal(current?.request_id, "15016c3d1110846c");
+  assert.deepEqual(Object.keys(current ?? {}).sort(), [
+    "battery_power",
+    "battery_soc",
+    "charge_power",
+    "code",
+    "consumption_power",
+    "discharge_power",
+    "generation_power",
+    "grid_power",
+    "id",
+    "irradiate_intensity",
+    "last_update_time",
+    "msg",
+    "purchase_power",
+    "request_id",
+    "station_id",
+    "wire_power",
+  ]);
+});
+
+test("the summary view exposes the camel-case fields internal callers use", async () => {
+  const stationId = id();
+  const { model: dataModel } = fakeModel([], {
+    leanResult: {
+      _id: id(),
+      station_id: stationId,
+      battery_soc: 55,
+      discharge_power: 120,
+      charge_power: null,
+      last_update_time: new Date("2026-12-03T18:47:10Z"),
+    },
+  });
+  const { model: stationModel } = fakeModel([]);
+
+  const repository = new StationsDataRepository(
+    dataModel,
+    dataModel,
+    stationModel,
+  );
+  const summary = await repository.getLastStationData(oid(stationId));
+
+  assert.equal(summary?.batterySoc, 55);
+  assert.equal(summary?.dischargePower, 120);
+  assert.equal(summary?.chargePower, null);
+  assert.equal(
+    (summary as { battery_soc?: unknown } | null)?.battery_soc,
+    undefined,
+  );
 });

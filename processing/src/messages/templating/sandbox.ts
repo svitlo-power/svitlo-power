@@ -186,12 +186,23 @@ function installConsole(context: QuickJSContext, logger: SandboxLogger): void {
 /**
  * Converts a host value into a guest handle.
  *
- * Objects cross as plain JSON, so a template can read station data but never
- * reach a host object, function or prototype. The JSON is embedded as a
- * *literal* in the evaluated source rather than passed through a host
- * function: a host callback receiving a handle has to read `owner` off its
- * receiver, which is a sharp edge that is easy to get wrong, and data does not
- * need a callback at all.
+ * Plain data crosses as JSON, embedded as a *literal* in the evaluated source
+ * rather than passed through a host function: a host callback receiving a
+ * handle has to read `owner` off its receiver, which is a sharp edge that is
+ * easy to get wrong, and data does not need a callback at all.
+ *
+ * Functions are the exception. The generator binds the six request methods
+ * (`get_average`, `get_ext_grid_state`, …) directly onto each station entry,
+ * and `JSON.stringify` silently drops them — which is what made a template
+ * fail with `TypeError: not a function` even though the host had bound the
+ * method correctly. A bound method is a closure over host state, so it is
+ * installed as a real host function that resolves the request and returns the
+ * value.
+ *
+ * The authority that grants is deliberate and bounded: a bound method closes
+ * over the request context, so it can only resolve the request it was built
+ * for. It exposes no host object, no prototype and no ambient capability, and
+ * the guest still cannot enumerate or construct anything it was not handed.
  */
 export function toHandle(
   context: QuickJSContext,
@@ -202,6 +213,9 @@ export function toHandle(
   if (typeof value === "number") return context.newNumber(value);
   if (typeof value === "boolean") return value ? context.true : context.false;
   if (typeof value === "string") return context.newString(value);
+  if (typeof value === "function") {
+    return toFunctionHandle(context, value as (...args: unknown[]) => unknown);
+  }
 
   const literal = JSON.stringify(JSON.stringify(value));
   const result = context.evalCode(`JSON.parse(${literal})`, "host-value.js");
@@ -210,7 +224,77 @@ export function toHandle(
     result.error.dispose();
     throw new TemplateRenderError(formatError(error), "runtime");
   }
-  return result.value;
+  try {
+    return attachMethods(context, result.value, value);
+  } catch (error) {
+    result.value.dispose();
+    throw error;
+  }
+}
+
+/**
+ * Copies a host object's function properties onto the guest handle.
+ *
+ * `JSON.parse` has already dropped them, so they are re-attached here as host
+ * functions. Only own enumerable function properties are copied: the request
+ * methods the generator binds are own properties, and copying the prototype
+ * chain would hand the guest host behaviour it was never given.
+ */
+function attachMethods(
+  context: QuickJSContext,
+  handle: QuickJSHandle,
+  value: unknown,
+): QuickJSHandle {
+  if (typeof value !== "object" || value === null) return handle;
+
+  for (const key of Object.keys(value as Record<string, unknown>)) {
+    const member = (value as Record<string, unknown>)[key];
+    if (typeof member !== "function") continue;
+
+    const fn = toFunctionHandle(
+      context,
+      member as (...args: unknown[]) => unknown,
+    );
+    context.setProp(handle, key, fn);
+    fn.dispose();
+  }
+  return handle;
+}
+
+/**
+ * Installs a host function as a guest-callable handle.
+ *
+ * The wrapper is an arrow function for the same reason `installConsole` uses
+ * one: quickjs-emscripten reads `owner` off the callback's receiver, so a
+ * detached method reference leaves that receiver undefined.
+ *
+ * The returned handle is disposed by the caller once the guest object holds
+ * its own reference; the guest keeps the function alive for as long as it can
+ * reach it.
+ */
+function toFunctionHandle(
+  context: QuickJSContext,
+  fn: (...args: unknown[]) => unknown,
+): QuickJSHandle {
+  return context.newFunction("__svitloHostCall", (...args: QuickJSHandle[]) => {
+    const values = args.map((arg) => context.dump(arg));
+    return toHandle(context, unwrapResolvedValue(fn(...values)));
+  });
+}
+
+/**
+ * Unwraps the generator's resolved-value wrapper before it crosses.
+ *
+ * `ResolvedValue` exists on the host so a request result can take part in
+ * arithmetic and comparisons; in the guest the value itself has to be the
+ * number, because a host object would stringify as `[object Object]` and turn
+ * `station.get_average(…)` into a silent `NaN` rather than a number.
+ */
+function unwrapResolvedValue(value: unknown): unknown {
+  if (typeof value === "object" && value !== null && "value" in value) {
+    return (value as { value: unknown }).value;
+  }
+  return value;
 }
 
 /** Reads a global function by name, or throws when it is not callable. */

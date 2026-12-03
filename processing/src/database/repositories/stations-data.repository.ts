@@ -9,13 +9,38 @@ import {
 } from "@svitlo-power/shared-typescript/schemas";
 import { Model, Types } from "mongoose";
 
+/**
+ * A measurement as the template sees it.
+ *
+ * The keys are the legacy `StationData.to_dict()` keys, **snake_case and
+ * verbatim**: a template reads `station.current.battery_soc`, so renaming
+ * them to camelCase would silently break every existing message. The
+ * camelCase aliases some callers use internally are added by
+ * {@link toStationDataRecord} consumers, not here.
+ */
 export interface StationDataRecord {
-  /**
-   * Battery state of charge as a percentage.
-   *
-   * The legacy `StationData.battery_soc` is a `float`, so Pydantic renders
-   * `94` as `94.0`. `Number(...)` keeps the same representation on the wire.
-   */
+  /** `stations._id` this measurement belongs to. */
+  id: string | null;
+  /** `stations._id` — the key `_add_methods` reads to bind requests. */
+  station_id: string | null;
+  battery_power: number | null;
+  battery_soc: number | null;
+  charge_power: number | null;
+  code: string | null;
+  consumption_power: number | null;
+  discharge_power: number | null;
+  generation_power: number | null;
+  grid_power: number | null;
+  irradiate_intensity: number | null;
+  last_update_time: Date | null;
+  msg: string | null;
+  purchase_power: number | null;
+  request_id: string | null;
+  wire_power: number | null;
+}
+
+/** Camel-case view of a measurement for internal callers. */
+export interface StationDataSummary {
   batterySoc: number | null;
   chargePower: number | null;
   dischargePower: number | null;
@@ -48,16 +73,21 @@ export class StationsDataRepository {
     private readonly stationModel: Model<StationDocument>,
   ) {}
 
-  /** Latest measurement for a station, or null when it has never reported. */
+  /**
+   * Latest measurement for a station, or null when it has never reported.
+   *
+   * Returns the summary view: internal callers read the camel-case fields, and
+   * only {@link getStationDataTuple} needs the legacy template shape.
+   */
   async getLastStationData(
     stationId: string,
-  ): Promise<StationDataRecord | null> {
+  ): Promise<StationDataSummary | null> {
     const document = await this.stationDataModel
       .findOne({ station_id: toObjectId(stationId) })
       .sort({ last_update_time: -1 })
       .lean<StationDataSchemaClass>()
       .exec();
-    return document ? toStationDataRecord(document) : null;
+    return document ? toStationDataSummary(document) : null;
   }
 
   /**
@@ -122,7 +152,7 @@ export class StationsDataRepository {
       .find({ station_id: station._id })
       .sort({ last_update_time: -1 })
       .limit(2)
-      .lean<StationDataSchemaClass[]>()
+      .lean<(StationDataSchemaClass & { _id?: unknown })[]>()
       .exec();
     if (documents.length === 0) return null;
 
@@ -198,9 +228,44 @@ export class StationsDataRepository {
   }
 }
 
+/**
+ * Maps a measurement document to the legacy `to_dict()` shape.
+ *
+ * Every key the Python `StationData.to_dict()` emitted is present, with the
+ * same name, because a template reads them directly
+ * (`station.current.battery_soc`). `id` and `station_id` are the two the
+ * request binding depends on: `_add_methods` reads
+ * `station_data['current']['station_id']`, so dropping either one leaves the
+ * station without its `get_average`/`get_ext_grid_state`/… methods and the
+ * template fails with `TypeError: not a function`.
+ */
 function toStationDataRecord(
-  document: StationDataSchemaClass,
+  document: StationDataSchemaClass & { _id?: unknown },
 ): StationDataRecord {
+  return {
+    id: toIdString(document._id),
+    station_id: toIdString(document.station_id),
+    battery_power: document.battery_power ?? null,
+    battery_soc: document.battery_soc ?? null,
+    charge_power: document.charge_power ?? null,
+    code: document.code ?? null,
+    consumption_power: document.consumption_power ?? null,
+    discharge_power: document.discharge_power ?? null,
+    generation_power: document.generation_power ?? null,
+    grid_power: document.grid_power ?? null,
+    irradiate_intensity: document.irradiate_intensity ?? null,
+    last_update_time: document.last_update_time ?? null,
+    msg: document.msg ?? null,
+    purchase_power: document.purchase_power ?? null,
+    request_id: document.request_id ?? null,
+    wire_power: document.wire_power ?? null,
+  };
+}
+
+/** Camel-case view of a measurement for internal callers. */
+function toStationDataSummary(
+  document: StationDataSchemaClass,
+): StationDataSummary {
   return {
     batterySoc: document.battery_soc ?? null,
     chargePower: document.charge_power ?? null,
@@ -210,6 +275,12 @@ function toStationDataRecord(
     consumptionPower: document.consumption_power ?? null,
     lastUpdateTime: document.last_update_time ?? null,
   };
+}
+
+/** Renders an ObjectId the way Pydantic rendered `PydanticObjectId`. */
+function toIdString(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  return String(value);
 }
 
 function toObjectId(value: string): Types.ObjectId | string {

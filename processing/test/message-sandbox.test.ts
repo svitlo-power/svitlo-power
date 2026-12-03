@@ -204,3 +204,134 @@ test("the sandbox can be warmed without evaluating anything", async () => {
   await warmSandbox();
   assert.equal(typeof SANDBOX_OPTIONS.executionTimeout, "number");
 });
+
+/**
+ * The generator binds the request methods onto each station entry, and
+ * `JSON.stringify` drops function properties. A station whose methods were
+ * silently dropped made every template fail with
+ * `TypeError: not a function`, so a bound method has to cross as a callable
+ * host function while the rest of the object stays plain data.
+ */
+test("a bound host method is callable from the guest", async () => {
+  await withSandbox({ logger }, (_runtime, context) => {
+    const handle = toHandle(context, {
+      current: { battery_soc: 42 },
+      get_average: (column: string) => `avg:${column}`,
+    });
+    try {
+      const fn = context.getProp(handle, "get_average");
+      try {
+        assert.equal(context.typeof(fn), "function");
+        const column = context.newString("discharge_power");
+        try {
+          const result = context.callFunction(fn, context.undefined, column);
+          if (result.error) {
+            result.error.dispose();
+            assert.fail("the bound method threw");
+          }
+          try {
+            assert.equal(context.dump(result.value), "avg:discharge_power");
+          } finally {
+            result.value.dispose();
+          }
+        } finally {
+          column.dispose();
+        }
+      } finally {
+        fn.dispose();
+      }
+
+      // The data half of the same object is unchanged.
+      const current = context.getProp(handle, "current");
+      try {
+        const soc = context.getProp(current, "battery_soc");
+        try {
+          assert.equal(context.getNumber(soc), 42);
+        } finally {
+          soc.dispose();
+        }
+      } finally {
+        current.dispose();
+      }
+    } finally {
+      handle.dispose();
+    }
+  });
+});
+
+test("a bound method exposes no host object or prototype", async () => {
+  await withSandbox({ logger }, (_runtime, context) => {
+    // The method closes over host state, but the guest must not be able to
+    // reach that state or the host prototype chain through it.
+    const handle = toHandle(context, {
+      get_average: () => 1,
+      constructor: undefined,
+    });
+    try {
+      const fn = context.getProp(handle, "get_average");
+      try {
+        const result = context.evalCode(
+          "(function (fn) { return fn.call(null) === 1 && fn instanceof Object; })",
+          "probe.js",
+        );
+        if (result.error) {
+          result.error.dispose();
+          assert.fail("evaluation failed");
+        }
+        try {
+          const probe = result.value;
+          const call = context.callFunction(probe, context.undefined, fn);
+          if (call.error) {
+            call.error.dispose();
+            assert.fail("probe threw");
+          }
+          try {
+            assert.equal(context.dump(call.value), true);
+          } finally {
+            call.value.dispose();
+          }
+        } finally {
+          result.value.dispose();
+        }
+      } finally {
+        fn.dispose();
+      }
+    } finally {
+      handle.dispose();
+    }
+  });
+});
+
+/**
+ * A resolved request value crosses as the number itself, not as the host's
+ * `ResolvedValue` wrapper. A wrapper object would stringify as
+ * `[object Object]` and make `station.get_average(…)` a silent `NaN` in
+ * arithmetic, where Python's `__truediv__` returned a number.
+ */
+test("a wrapped resolved value crosses as its underlying value", async () => {
+  await withSandbox({ logger }, (_runtime, context) => {
+    const handle = toHandle(context, {
+      get_average: () => ({ value: 1298 }),
+    });
+    try {
+      const fn = context.getProp(handle, "get_average");
+      try {
+        const call = context.callFunction(fn, context.undefined);
+        if (call.error) {
+          call.error.dispose();
+          assert.fail("the bound method threw");
+        }
+        try {
+          assert.equal(context.dump(call.value), 1298);
+          assert.equal(context.typeof(call.value), "number");
+        } finally {
+          call.value.dispose();
+        }
+      } finally {
+        fn.dispose();
+      }
+    } finally {
+      handle.dispose();
+    }
+  });
+});

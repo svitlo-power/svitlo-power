@@ -73,6 +73,32 @@ helpers, and every template evaluated in the same sandbox sees them. They
 `messageTemplate(stations, station, data)`, `shouldSendTemplate(…)` and
 `timeoutTemplate(…)` last and non-configurably.
 
+### The station shape is the legacy `to_dict()` contract
+
+`station`, `data.station` and each `data.stations[]` entry carry the measurement
+pair as `{ previous, current }`, and every key inside `current` / `previous` is
+the **snake_case key the Python `StationData.to_dict()` emitted**, verbatim:
+
+```
+id, station_id, battery_power, battery_soc, charge_power, code,
+consumption_power, discharge_power, generation_power, grid_power,
+irradiate_intensity, last_update_time, msg, purchase_power, request_id,
+wire_power
+```
+
+Two of those keys are load-bearing rather than cosmetic:
+
+- `station_id` — `_add_methods` reads it to bind `get_average`,
+  `get_average_all`, `get_average_minutes`, `get_assumed_state`,
+  `get_estimate_discharge_time` and `get_ext_grid_state` onto the entry.
+- `id` — the document id the discharge-estimate and grid-state requests take.
+
+A station whose newest measurement is missing either key is left **without**
+those methods, and a template that calls one fails with
+`TypeError: not a function` rather than a parse error. The camelCase aliases
+(`batterySoc`, `dischargePower`, …) are an internal summary view only and are
+never handed to a template.
+
 ### Sandbox option set
 
 Pinned in `processing/src/messages/templating/sandbox.ts` and asserted by
