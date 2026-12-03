@@ -7,6 +7,8 @@ import {
   shouldInterruptAfterDeadline,
 } from "quickjs-emscripten";
 
+import { isTemplateRequest } from "../generator/requests.js";
+
 /**
  * Sandboxed evaluation of admin-authored message templates.
  *
@@ -216,6 +218,10 @@ export function toHandle(
   if (typeof value === "function") {
     return toFunctionHandle(context, value as (...args: unknown[]) => unknown);
   }
+  // An unresolved request crosses as `0`, exactly as the Python
+  // `NumericTemplateRequest` dunders did: a template that reads a value during
+  // the Collect pass must not see the request object.
+  if (isTemplateRequest(value)) return context.newNumber(0);
 
   const literal = JSON.stringify(JSON.stringify(value));
   const result = context.evalCode(`JSON.parse(${literal})`, "host-value.js");

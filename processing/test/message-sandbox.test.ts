@@ -8,6 +8,7 @@ import {
   warmSandbox,
   withSandbox,
 } from "../src/messages/templating/sandbox.js";
+import { AverageRequest } from "../src/messages/generator/requests.js";
 
 /**
  * Sandbox posture.
@@ -292,6 +293,41 @@ test("a bound method exposes no host object or prototype", async () => {
           }
         } finally {
           result.value.dispose();
+        }
+      } finally {
+        fn.dispose();
+      }
+    } finally {
+      handle.dispose();
+    }
+  });
+});
+
+/**
+ * A request that has not been resolved yet crosses as `0`, exactly as the
+ * Python `NumericTemplateRequest` dunders did. Without this a template that
+ * read a value during the Collect pass saw the request object — rendered as
+ * `{"value":493.84…}` — where Python produced `0`.
+ */
+test("an unresolved request crosses as zero", async () => {
+  await withSandbox({ logger }, (_runtime, context) => {
+    const handle = toHandle(context, {
+      get_average: () =>
+        new AverageRequest("abc", "discharge_power", new Date(0)),
+    });
+    try {
+      const fn = context.getProp(handle, "get_average");
+      try {
+        const call = context.callFunction(fn, context.undefined);
+        if (call.error) {
+          call.error.dispose();
+          assert.fail("the bound method threw");
+        }
+        try {
+          assert.equal(context.dump(call.value), 0);
+          assert.equal(context.typeof(call.value), "number");
+        } finally {
+          call.value.dispose();
         }
       } finally {
         fn.dispose();

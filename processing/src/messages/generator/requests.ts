@@ -12,24 +12,71 @@ import {
  * the same fields in the same order (so the canonical description matches), and
  * the same resolution against the host repositories.
  *
- * `NumericTemplateRequest` has no separate class here. In Python it existed to
- * give an unresolved request numeric behaviour (`__add__`, `__gt__`, …) so a
- * template could use it before the Resolve pass. A request object in Collect
- * mode is a plain object in JavaScript, so arithmetic on it yields `NaN` — the
- * same observable outcome as the Python dunders returning 0. The value a
- * template is meant to use is the resolved one, which the Resolve pass
- * substitutes.
+ * `NumericTemplateRequest` is ported as {@link NumericTemplateRequest}: in
+ * Python it gave an *unresolved* request numeric behaviour (`__add__`,
+ * `__gt__`, `__str__` → `"0"`, …) so a template could use the value before the
+ * Resolve pass substituted the real one. Without it a Collect-pass value
+ * crossed as the raw request object and a template saw
+ * `{"value":493.84…}` where Python produced `0`.
  */
 
+/**
+ * Port of `NumericTemplateRequest`.
+ *
+ * In Python this base class gave an *unresolved* request numeric behaviour
+ * (`__add__`, `__gt__`, `__str__` → `"0"`, …), so a template that read a value
+ * during the Collect pass saw `0` rather than the request object. The marker
+ * {@link isTemplateRequest} is what lets the sandbox boundary reproduce that:
+ * a request crossing before it is resolved becomes `0`.
+ */
+export class NumericTemplateRequest implements TemplateRequest {
+  readonly name: string = "";
+
+  describe(): string {
+    return "";
+  }
+
+  resolve(context: RequestResolverContext): Promise<unknown> {
+    void context;
+    return Promise.resolve(0);
+  }
+
+  /** The Collect-pass value behaves as `0`, matching the Python dunders. */
+  valueOf(): number {
+    return 0;
+  }
+
+  toString(): string {
+    return "0";
+  }
+}
+
+/**
+ * Whether a value is an unresolved template request.
+ *
+ * Every request class extends {@link NumericTemplateRequest}, so the marker is
+ * inherited and a new request type is covered without touching the boundary.
+ */
+export function isTemplateRequest(
+  value: unknown,
+): value is NumericTemplateRequest {
+  return value instanceof NumericTemplateRequest;
+}
+
 /** Port of `AverageRequest`. */
-export class AverageRequest implements TemplateRequest {
-  readonly name = "get_average";
+export class AverageRequest
+  extends NumericTemplateRequest
+  implements TemplateRequest
+{
+  override readonly name = "get_average";
 
   constructor(
     readonly stationId: string,
     readonly column: string,
     readonly startDate: Date,
-  ) {}
+  ) {
+    super();
+  }
 
   describe(): string {
     return describeRequest(this.name, {
@@ -50,14 +97,19 @@ export class AverageRequest implements TemplateRequest {
 }
 
 /** Port of `AverageAllRequest`. */
-export class AverageAllRequest implements TemplateRequest {
-  readonly name = "get_average_all";
+export class AverageAllRequest
+  extends NumericTemplateRequest
+  implements TemplateRequest
+{
+  override readonly name = "get_average_all";
 
   constructor(
     readonly stationId: string,
     readonly column: string,
     readonly startDate: Date | null = null,
-  ) {}
+  ) {
+    super();
+  }
 
   describe(): string {
     return describeRequest(this.name, {
@@ -78,14 +130,19 @@ export class AverageAllRequest implements TemplateRequest {
 }
 
 /** Port of `AverageMinutesRequest`. */
-export class AverageMinutesRequest implements TemplateRequest {
-  readonly name = "get_average_minutes";
+export class AverageMinutesRequest
+  extends NumericTemplateRequest
+  implements TemplateRequest
+{
+  override readonly name = "get_average_minutes";
 
   constructor(
     readonly stationId: string,
     readonly column: string,
     readonly minutes: number,
-  ) {}
+  ) {
+    super();
+  }
 
   describe(): string {
     return describeRequest(this.name, {
@@ -107,10 +164,15 @@ export class AverageMinutesRequest implements TemplateRequest {
 }
 
 /** Port of `AssumedStateRequest`. */
-export class AssumedStateRequest implements TemplateRequest {
-  readonly name = "get_assumed_state";
+export class AssumedStateRequest
+  extends NumericTemplateRequest
+  implements TemplateRequest
+{
+  override readonly name = "get_assumed_state";
 
-  constructor(readonly stationId: string) {}
+  constructor(readonly stationId: string) {
+    super();
+  }
 
   describe(): string {
     return describeRequest(this.name, { station_id: this.stationId });
@@ -131,15 +193,20 @@ export class AssumedStateRequest implements TemplateRequest {
 }
 
 /** Port of `EstimateDischargeTimeRequest`. */
-export class EstimateDischargeTimeRequest implements TemplateRequest {
-  readonly name = "get_estimate_discharge_time";
+export class EstimateDischargeTimeRequest
+  extends NumericTemplateRequest
+  implements TemplateRequest
+{
+  override readonly name = "get_estimate_discharge_time";
 
   /**
    * Station **document** id (`StationData.station_id`), not the external Deye
    * `station_id`. The asymmetry is load-bearing and preserved from the Python
    * comment on the same field.
    */
-  constructor(readonly stationId: string) {}
+  constructor(readonly stationId: string) {
+    super();
+  }
 
   describe(): string {
     return describeRequest(this.name, { station_id: this.stationId });
