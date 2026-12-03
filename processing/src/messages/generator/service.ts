@@ -161,6 +161,11 @@ export class MessageGeneratorService {
 
       const entry: StationTemplateData = {
         ...measured,
+        // `get_estimate_discharge_time` and `get_ext_grid_state` take the
+        // station *document* id, which `_add_methods` reads off `entry.id`.
+        // The Python `to_dict()` supplied it; without it the request was
+        // bound to `""` and the estimate silently returned "00:00".
+        id: station.id,
         name: stationName,
         grid_interconnection_type: station.gridInterconnectionType,
         connection_status: station.connectionStatus,

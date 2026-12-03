@@ -211,6 +211,62 @@ test("forcing renders a disabled station", async () => {
   assert.equal(result?.message, "Hello");
 });
 
+/**
+ * `get_estimate_discharge_time` and `get_ext_grid_state` take the station
+ * *document* id, which `_add_methods` reads off the station entry's `id`. The
+ * Python `to_dict()` supplied it; the port has to set it explicitly, or the
+ * request is bound to `""` and the estimate silently returns "00:00".
+ */
+test("the station entry carries its document id for the estimate request", async () => {
+  let seen: Record<string, unknown> | null = null;
+  const service = new MessageGeneratorService(
+    templating({
+      generateMessage: async (_template, data) => {
+        seen = data.station as Record<string, unknown>;
+        return "Hello";
+      },
+    }),
+    dependencies({ getStationDataTuple: async () => MEASURED }),
+    "utc",
+  );
+
+  await service.generateMessage(message());
+
+  assert.equal((seen as Record<string, unknown> | null)?.id, STATION_ID);
+});
+
+/**
+ * A station entry without a document id is a wiring bug, not a data
+ * condition: binding the estimate to `""` would resolve against nothing and
+ * return "00:00", which is indistinguishable from a real answer. The
+ * generator sets `id` from the station it was asked to render, so this
+ * asserts the entry the template receives is never missing it.
+ */
+test("a station entry always carries a document id", async () => {
+  let seen: Record<string, unknown> | null = null;
+  const service = new MessageGeneratorService(
+    templating({
+      generateMessage: async (_template, data) => {
+        seen = data.station as Record<string, unknown>;
+        return "Hello";
+      },
+    }),
+    // A measurement with no `id` of its own: the entry's id comes from the
+    // station, not from the measurement.
+    dependencies({
+      getStationDataTuple: async () => ({
+        current: { station_id: 1, battery_soc: 42 },
+        previous: null,
+      }),
+    }),
+    "utc",
+  );
+
+  await service.generateMessage(message());
+
+  assert.equal((seen as Record<string, unknown> | null)?.id, STATION_ID);
+});
+
 test("a render returns message, shouldSend and timeout", async () => {
   const service = new MessageGeneratorService(
     templating(),
