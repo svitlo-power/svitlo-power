@@ -1,6 +1,6 @@
 """Tests for app/services/message_processor/service.py."""
-from datetime import datetime, timezone
-from unittest.mock import AsyncMock, MagicMock
+from datetime import datetime, timedelta, timezone
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from beanie import PydanticObjectId
@@ -9,8 +9,68 @@ from app.services.message_processor.service import MessageProcessorService
 from app.services.interfaces import IMessageGeneratorService, MessageItem
 from app.services.telegram.service import TelegramService
 from app.repositories import IBotsRepository, IChatsRepository, IMessagesRepository
+from app.utils.delivery_id import compute_delivery_id
 from shared.models.message import Message
 from shared.models.bot import Bot
+
+
+def _settings():
+    settings = MagicMock()
+    settings.PROCESSING_API_URL = "http://processing:8100"
+    settings.INTERNAL_API_TOKEN = "token"
+    settings.INTERNAL_API_TIMEOUT_SECONDS = 10.0
+    return settings
+
+
+def _service(
+    messages_repo=None,
+    generator=None,
+    telegram=None,
+    settings=None,
+):
+    events = MagicMock()
+    message_generator = generator or MagicMock(spec=IMessageGeneratorService)
+    telegram_service = telegram or MagicMock(spec=TelegramService)
+    bots_repo = MagicMock(spec=IBotsRepository)
+    chats_repo = MagicMock(spec=IChatsRepository)
+    messages = messages_repo or MagicMock(spec=IMessagesRepository)
+
+    return MessageProcessorService(
+        events,
+        message_generator,
+        telegram_service,
+        bots_repo,
+        chats_repo,
+        messages,
+        settings or _settings(),
+    )
+
+
+def _due_message(name="Test"):
+    bot = Bot(token="token", enabled=True, hook_enabled=True)
+    message = Message(
+        name=name,
+        channel_id="channel",
+        bot=bot,
+        enabled=True,
+        language="en",
+    )
+    # A saved message always has ids; an unsaved one would stringify as "None"
+    # and produce a delivery record every tick would share.
+    message.id = PydanticObjectId()
+    bot.id = PydanticObjectId()
+    return message
+
+
+def _due_item(next_send_time=None):
+    return MessageItem(
+        message="Hello",
+        timeout=300,
+        should_send=True,
+        next_send_time=next_send_time
+        or datetime.now(timezone.utc) - timedelta(seconds=1),
+        data=None,
+    )
 
 
 class TestMessageProcessorServiceInit:
@@ -21,50 +81,7 @@ class TestMessageProcessorServiceInit:
         mock_bots_repo = MagicMock(spec=IBotsRepository)
         mock_chats_repo = MagicMock(spec=IChatsRepository)
         mock_messages_repo = MagicMock(spec=IMessagesRepository)
-
-        service = MessageProcessorService(
-            mock_events, mock_message_generator, mock_telegram, mock_bots_repo, mock_chats_repo, mock_messages_repo
-        )
-        assert service._message_generator is mock_message_generator
-        assert service._telegram is mock_telegram
-        assert service._bots is mock_bots_repo
-        assert service._chats is mock_chats_repo
-        assert service._messages is mock_messages_repo
-
-
-class TestMessageProcessorServicePeriodicSend:
-    @pytest.mark.asyncio
-    async def test_periodic_send_no_messages(self):
-        mock_events = MagicMock()
-        mock_message_generator = MagicMock(spec=IMessageGeneratorService)
-        mock_telegram = MagicMock(spec=TelegramService)
-        mock_bots_repo = MagicMock(spec=IBotsRepository)
-        mock_chats_repo = MagicMock(spec=IChatsRepository)
-        mock_messages_repo = MagicMock(spec=IMessagesRepository)
-
-        mock_messages_repo.get_messages = AsyncMock(return_value=[])
-
-        service = MessageProcessorService(
-            mock_events, mock_message_generator, mock_telegram, mock_bots_repo, mock_chats_repo, mock_messages_repo
-        )
-        await service.periodic_send()
-        mock_message_generator.generate_message.assert_not_called()
-
-    @pytest.mark.asyncio
-    async def test_periodic_send_only_loads_legacy_messages(self):
-        """The legacy sender must not touch messages the Processor owns.
-
-        Without the `migrated=False` filter both senders would be live over
-        different message sets after cutover and could double-send (#227).
-        """
-        mock_events = MagicMock()
-        mock_message_generator = MagicMock(spec=IMessageGeneratorService)
-        mock_telegram = MagicMock(spec=TelegramService)
-        mock_bots_repo = MagicMock(spec=IBotsRepository)
-        mock_chats_repo = MagicMock(spec=IChatsRepository)
-        mock_messages_repo = MagicMock(spec=IMessagesRepository)
-
-        mock_messages_repo.get_messages = AsyncMock(return_value=[])
+        settings = _settings()
 
         service = MessageProcessorService(
             mock_events,
@@ -73,239 +90,340 @@ class TestMessageProcessorServicePeriodicSend:
             mock_bots_repo,
             mock_chats_repo,
             mock_messages_repo,
+            settings,
         )
+        assert service._message_generator is mock_message_generator
+        assert service._telegram is mock_telegram
+        assert service._bots is mock_bots_repo
+        assert service._chats is mock_chats_repo
+        assert service._messages is mock_messages_repo
+        assert service._settings is settings
+
+
+class TestMessageProcessorServicePeriodicSend:
+    @pytest.mark.asyncio
+    async def test_periodic_send_no_messages(self):
+        messages_repo = MagicMock(spec=IMessagesRepository)
+        messages_repo.get_messages = AsyncMock(return_value=[])
+        generator = MagicMock(spec=IMessageGeneratorService)
+
+        service = _service(messages_repo=messages_repo, generator=generator)
         await service.periodic_send()
 
-        mock_messages_repo.get_messages.assert_awaited_once_with(migrated=False)
+        generator.generate_message.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_periodic_send_with_message_should_send(self):
-        mock_events = MagicMock()
-        mock_message_generator = MagicMock(spec=IMessageGeneratorService)
-        mock_telegram = MagicMock(spec=TelegramService)
-        mock_bots_repo = MagicMock(spec=IBotsRepository)
-        mock_chats_repo = MagicMock(spec=IChatsRepository)
-        mock_messages_repo = MagicMock(spec=IMessagesRepository)
+    async def test_periodic_send_only_loads_legacy_messages(self):
+        """The legacy sender must not touch messages the Processor owns.
 
-        bot = Bot(token="token", enabled=True, hook_enabled=True)
-        message = Message(name="Test", channel_id="channel", bot=bot, enabled=True, language="en")
-        mock_messages_repo.get_messages = AsyncMock(return_value=[message])
+        Without the `migrated=False` filter both senders would be live over
+        different message sets after cutover and could double-send (#227).
+        """
+        messages_repo = MagicMock(spec=IMessagesRepository)
+        messages_repo.get_messages = AsyncMock(return_value=[])
 
-        message_item = MessageItem(
-            message="Hello",
-            timeout=300,
-            should_send=True,
-            next_send_time=datetime.now(timezone.utc),
-            data=None,
-        )
-        mock_message_generator.generate_message = AsyncMock(return_value=message_item)
-        mock_telegram.send_message = AsyncMock()
-        mock_messages_repo.set_last_sent = AsyncMock()
-
-        service = MessageProcessorService(
-            mock_events, mock_message_generator, mock_telegram, mock_bots_repo, mock_chats_repo, mock_messages_repo
-        )
+        service = _service(messages_repo=messages_repo)
         await service.periodic_send()
-        mock_telegram.send_message.assert_called_once()
-        mock_messages_repo.set_last_sent.assert_called_once_with(message.id)
+
+        messages_repo.get_messages.assert_awaited_once_with(migrated=False)
+
+    @pytest.mark.asyncio
+    async def test_periodic_send_hands_delivery_to_the_processor(self):
+        messages_repo = MagicMock(spec=IMessagesRepository)
+        message = _due_message()
+        messages_repo.get_messages = AsyncMock(return_value=[message])
+        messages_repo.set_last_sent = AsyncMock()
+
+        generator = MagicMock(spec=IMessageGeneratorService)
+        item = _due_item()
+        generator.generate_message = AsyncMock(return_value=item)
+
+        telegram = MagicMock(spec=TelegramService)
+        telegram.send_message = AsyncMock()
+
+        client = MagicMock()
+        client.post = AsyncMock(return_value={"success": True})
+        client.close = AsyncMock()
+
+        service = _service(
+            messages_repo=messages_repo, generator=generator, telegram=telegram
+        )
+        with patch(
+            "app.services.message_processor.service.build_client",
+            return_value=client,
+        ):
+            await service.periodic_send()
+
+        # The back-end renders and sends only through the endpoint: no
+        # TelegramService call on the delivery path (#227).
+        telegram.send_message.assert_not_called()
+        path, payload = client.post.await_args.args
+        assert path == "/internal/v1/messages/deliver"
+        assert payload["messageId"] == str(message.id)
+        assert payload["botId"] == str(message.bot.id)
+        assert payload["channelId"] == "channel"
+        assert payload["content"] == "Hello"
+        assert payload["scheduledAt"] == item.next_send_time.isoformat()
+        assert payload["deliveryId"] == compute_delivery_id(
+            str(message.id), "channel", item.next_send_time
+        )
+        messages_repo.set_last_sent.assert_awaited_once_with(message.id)
+
+    @pytest.mark.asyncio
+    async def test_periodic_send_stamps_last_sent_only_after_a_2xx(self):
+        messages_repo = MagicMock(spec=IMessagesRepository)
+        message = _due_message()
+        messages_repo.get_messages = AsyncMock(return_value=[message])
+        messages_repo.set_last_sent = AsyncMock()
+
+        generator = MagicMock(spec=IMessageGeneratorService)
+        generator.generate_message = AsyncMock(return_value=_due_item())
+
+        client = MagicMock()
+        client.post = AsyncMock(side_effect=Exception("processor down"))
+        client.close = AsyncMock()
+
+        service = _service(messages_repo=messages_repo, generator=generator)
+        with patch(
+            "app.services.message_processor.service.build_client",
+            return_value=client,
+        ):
+            await service.periodic_send()
+
+        messages_repo.set_last_sent.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_one_rejected_message_does_not_block_the_tick(self):
+        messages_repo = MagicMock(spec=IMessagesRepository)
+        first = _due_message("first")
+        second = _due_message("second")
+        messages_repo.get_messages = AsyncMock(return_value=[first, second])
+        messages_repo.set_last_sent = AsyncMock()
+
+        generator = MagicMock(spec=IMessageGeneratorService)
+        generator.generate_message = AsyncMock(return_value=_due_item())
+
+        client = MagicMock()
+        client.post = AsyncMock(
+            side_effect=[Exception("rejected"), {"success": True}]
+        )
+        client.close = AsyncMock()
+
+        service = _service(messages_repo=messages_repo, generator=generator)
+        with patch(
+            "app.services.message_processor.service.build_client",
+            return_value=client,
+        ):
+            await service.periodic_send()
+
+        assert client.post.await_count == 2
+        messages_repo.set_last_sent.assert_awaited_once_with(second.id)
 
     @pytest.mark.asyncio
     async def test_periodic_send_with_message_should_not_send(self):
-        mock_events = MagicMock()
-        mock_message_generator = MagicMock(spec=IMessageGeneratorService)
-        mock_telegram = MagicMock(spec=TelegramService)
-        mock_bots_repo = MagicMock(spec=IBotsRepository)
-        mock_chats_repo = MagicMock(spec=IChatsRepository)
-        mock_messages_repo = MagicMock(spec=IMessagesRepository)
+        messages_repo = MagicMock(spec=IMessagesRepository)
+        message = _due_message()
+        messages_repo.get_messages = AsyncMock(return_value=[message])
 
-        bot = Bot(token="token", enabled=True, hook_enabled=True)
-        message = Message(name="Test", channel_id="channel", bot=bot, enabled=True, language="en")
-        mock_messages_repo.get_messages = AsyncMock(return_value=[message])
-
-        message_item = MessageItem(
-            message="Hello",
-            timeout=300,
-            should_send=False,
-            next_send_time=datetime.now(timezone.utc),
-            data=None,
+        generator = MagicMock(spec=IMessageGeneratorService)
+        generator.generate_message = AsyncMock(
+            return_value=MessageItem(
+                message="Hello",
+                timeout=300,
+                should_send=False,
+                next_send_time=datetime.now(timezone.utc),
+                data=None,
+            )
         )
-        mock_message_generator.generate_message = AsyncMock(return_value=message_item)
-        mock_telegram.send_message = AsyncMock()
 
-        service = MessageProcessorService(
-            mock_events, mock_message_generator, mock_telegram, mock_bots_repo, mock_chats_repo, mock_messages_repo
+        client = MagicMock()
+        client.post = AsyncMock()
+        client.close = AsyncMock()
+
+        service = _service(messages_repo=messages_repo, generator=generator)
+        with patch(
+            "app.services.message_processor.service.build_client",
+            return_value=client,
+        ):
+            await service.periodic_send()
+
+        client.post.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_periodic_send_with_a_future_next_send_time_waits(self):
+        messages_repo = MagicMock(spec=IMessagesRepository)
+        messages_repo.get_messages = AsyncMock(return_value=[_due_message()])
+
+        generator = MagicMock(spec=IMessageGeneratorService)
+        generator.generate_message = AsyncMock(
+            return_value=_due_item(
+                next_send_time=datetime.now(timezone.utc) + timedelta(seconds=60)
+            )
         )
-        await service.periodic_send()
-        mock_telegram.send_message.assert_not_called()
+
+        client = MagicMock()
+        client.post = AsyncMock()
+        client.close = AsyncMock()
+
+        service = _service(messages_repo=messages_repo, generator=generator)
+        with patch(
+            "app.services.message_processor.service.build_client",
+            return_value=client,
+        ):
+            await service.periodic_send()
+
+        client.post.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_periodic_send_with_none_message_item(self):
-        mock_events = MagicMock()
-        mock_message_generator = MagicMock(spec=IMessageGeneratorService)
-        mock_telegram = MagicMock(spec=TelegramService)
-        mock_bots_repo = MagicMock(spec=IBotsRepository)
-        mock_chats_repo = MagicMock(spec=IChatsRepository)
-        mock_messages_repo = MagicMock(spec=IMessagesRepository)
+        messages_repo = MagicMock(spec=IMessagesRepository)
+        messages_repo.get_messages = AsyncMock(return_value=[_due_message()])
 
-        bot = Bot(token="token", enabled=True, hook_enabled=True)
-        message = Message(name="Test", channel_id="channel", bot=bot, enabled=True, language="en")
-        mock_messages_repo.get_messages = AsyncMock(return_value=[message])
-        mock_message_generator.generate_message = AsyncMock(return_value=None)
+        generator = MagicMock(spec=IMessageGeneratorService)
+        generator.generate_message = AsyncMock(return_value=None)
 
-        service = MessageProcessorService(
-            mock_events, mock_message_generator, mock_telegram, mock_bots_repo, mock_chats_repo, mock_messages_repo
+        client = MagicMock()
+        client.post = AsyncMock()
+        client.close = AsyncMock()
+
+        service = _service(messages_repo=messages_repo, generator=generator)
+        with patch(
+            "app.services.message_processor.service.build_client",
+            return_value=client,
+        ):
+            await service.periodic_send()
+
+        client.post.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_periodic_send_exception_handled(self):
+        messages_repo = MagicMock(spec=IMessagesRepository)
+        messages_repo.get_messages = AsyncMock(return_value=[_due_message()])
+
+        generator = MagicMock(spec=IMessageGeneratorService)
+        generator.generate_message = AsyncMock(
+            side_effect=Exception("Generator error")
         )
-        await service.periodic_send()
-        mock_telegram.send_message.assert_not_called()
+
+        client = MagicMock()
+        client.post = AsyncMock()
+        client.close = AsyncMock()
+
+        service = _service(messages_repo=messages_repo, generator=generator)
+        with patch(
+            "app.services.message_processor.service.build_client",
+            return_value=client,
+        ):
+            await service.periodic_send()
+
+        generator.generate_message.assert_called_once()
+        client.post.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_the_client_is_always_closed(self):
+        messages_repo = MagicMock(spec=IMessagesRepository)
+        messages_repo.get_messages = AsyncMock(return_value=[_due_message()])
+        messages_repo.set_last_sent = AsyncMock()
+
+        generator = MagicMock(spec=IMessageGeneratorService)
+        generator.generate_message = AsyncMock(return_value=_due_item())
+
+        client = MagicMock()
+        client.post = AsyncMock(side_effect=Exception("boom"))
+        client.close = AsyncMock()
+
+        service = _service(messages_repo=messages_repo, generator=generator)
+        with patch(
+            "app.services.message_processor.service.build_client",
+            return_value=client,
+        ):
+            await service.periodic_send()
+
+        client.close.assert_awaited_once()
+
+
+class TestMessageProcessorServiceLegacySend:
+    """The in-process send stays for the rollback path only."""
+
+    @pytest.mark.asyncio
+    async def test_send_message_stamps_last_sent(self):
+        messages_repo = MagicMock(spec=IMessagesRepository)
+        messages_repo.set_last_sent = AsyncMock()
+
+        telegram = MagicMock(spec=TelegramService)
+        telegram.send_message = AsyncMock()
+
+        service = _service(messages_repo=messages_repo, telegram=telegram)
+        message = _due_message()
+
+        await service._send_message(message, "Hello")
+
+        telegram.send_message.assert_awaited_once()
+        messages_repo.set_last_sent.assert_awaited_once_with(message.id)
+
+    @pytest.mark.asyncio
+    async def test_send_message_exception_handled(self):
+        messages_repo = MagicMock(spec=IMessagesRepository)
+        messages_repo.set_last_sent = AsyncMock()
+
+        telegram = MagicMock(spec=TelegramService)
+        telegram.send_message = AsyncMock(side_effect=Exception("Telegram error"))
+
+        service = _service(messages_repo=messages_repo, telegram=telegram)
+
+        await service._send_message(_due_message(), "Hello")
+
+        messages_repo.set_last_sent.assert_not_called()
 
 
 class TestMessageProcessorServiceHandleIncomingMessage:
     @pytest.mark.asyncio
     async def test_handle_incoming_message_hook_disabled(self):
-        mock_events = MagicMock()
-        mock_message_generator = MagicMock(spec=IMessageGeneratorService)
-        mock_telegram = MagicMock(spec=TelegramService)
-        mock_bots_repo = MagicMock(spec=IBotsRepository)
-        mock_chats_repo = MagicMock(spec=IChatsRepository)
-        mock_messages_repo = MagicMock(spec=IMessagesRepository)
+        service = _service()
+        service._bots.get_is_hook_enabled = AsyncMock(return_value=False)
 
-        mock_bots_repo.get_is_hook_enabled = AsyncMock(return_value=False)
-
-        service = MessageProcessorService(
-            mock_events, mock_message_generator, mock_telegram, mock_bots_repo, mock_chats_repo, mock_messages_repo
+        await service.handle_incoming_message(
+            PydanticObjectId(),
+            {"message": {"chat": {"id": "123"}, "text": "hello"}},
         )
-        await service.handle_incoming_message(PydanticObjectId(), {"message": {"chat": {"id": "123"}, "text": "hello"}})
-        mock_telegram.send_message.assert_not_called()
+
+        service._telegram.send_message.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_handle_incoming_message_chat_not_allowed(self):
-        mock_events = MagicMock()
-        mock_message_generator = MagicMock(spec=IMessageGeneratorService)
-        mock_telegram = MagicMock(spec=TelegramService)
-        mock_bots_repo = MagicMock(spec=IBotsRepository)
-        mock_chats_repo = MagicMock(spec=IChatsRepository)
-        mock_messages_repo = MagicMock(spec=IMessagesRepository)
+        service = _service()
+        service._bots.get_is_hook_enabled = AsyncMock(return_value=True)
+        service._chats.get_is_chat_allowed = AsyncMock(return_value=False)
+        service._chats.add_chat_request = AsyncMock()
 
-        mock_bots_repo.get_is_hook_enabled = AsyncMock(return_value=True)
-        mock_chats_repo.get_is_chat_allowed = AsyncMock(return_value=False)
-        mock_chats_repo.add_chat_request = AsyncMock()
-
-        service = MessageProcessorService(
-            mock_events, mock_message_generator, mock_telegram, mock_bots_repo, mock_chats_repo, mock_messages_repo
+        await service.handle_incoming_message(
+            PydanticObjectId(),
+            {"message": {"chat": {"id": "123"}, "text": "hello"}},
         )
-        await service.handle_incoming_message(PydanticObjectId(), {"message": {"chat": {"id": "123"}, "text": "hello"}})
-        mock_chats_repo.add_chat_request.assert_called_once()
-        mock_telegram.send_message.assert_not_called()
+
+        service._chats.add_chat_request.assert_called_once()
+        service._telegram.send_message.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_handle_incoming_message_chat_allowed(self):
-        mock_events = MagicMock()
-        mock_message_generator = MagicMock(spec=IMessageGeneratorService)
-        mock_telegram = MagicMock(spec=TelegramService)
-        mock_bots_repo = MagicMock(spec=IBotsRepository)
-        mock_chats_repo = MagicMock(spec=IChatsRepository)
-        mock_messages_repo = MagicMock(spec=IMessagesRepository)
+        service = _service()
+        service._bots.get_is_hook_enabled = AsyncMock(return_value=True)
+        service._chats.get_is_chat_allowed = AsyncMock(return_value=True)
+        service._telegram.send_message = AsyncMock()
 
-        mock_bots_repo.get_is_hook_enabled = AsyncMock(return_value=True)
-        mock_chats_repo.get_is_chat_allowed = AsyncMock(return_value=True)
-        mock_telegram.send_message = AsyncMock()
-
-        service = MessageProcessorService(
-            mock_events, mock_message_generator, mock_telegram, mock_bots_repo, mock_chats_repo, mock_messages_repo
+        await service.handle_incoming_message(
+            PydanticObjectId(),
+            {"message": {"chat": {"id": "123"}, "text": "hello"}},
         )
-        await service.handle_incoming_message(PydanticObjectId(), {"message": {"chat": {"id": "123"}, "text": "hello"}})
-        mock_telegram.send_message.assert_called_once()
+
+        service._telegram.send_message.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_handle_incoming_message_no_message_key(self):
-        mock_events = MagicMock()
-        mock_message_generator = MagicMock(spec=IMessageGeneratorService)
-        mock_telegram = MagicMock(spec=TelegramService)
-        mock_bots_repo = MagicMock(spec=IBotsRepository)
-        mock_chats_repo = MagicMock(spec=IChatsRepository)
-        mock_messages_repo = MagicMock(spec=IMessagesRepository)
+        service = _service()
 
-        service = MessageProcessorService(
-            mock_events, mock_message_generator, mock_telegram, mock_bots_repo, mock_chats_repo, mock_messages_repo
-        )
-        await service.handle_incoming_message(PydanticObjectId(), {"other": "data"})
-        mock_telegram.send_message.assert_not_called()
-
-    @pytest.mark.asyncio
-    async def test_send_message_exception_handled(self):
-        """Test _send_message handles exceptions."""
-        mock_events = MagicMock()
-        mock_message_generator = MagicMock(spec=IMessageGeneratorService)
-        mock_telegram = MagicMock(spec=TelegramService)
-        mock_bots_repo = MagicMock(spec=IBotsRepository)
-        mock_chats_repo = MagicMock(spec=IChatsRepository)
-        mock_messages_repo = MagicMock(spec=IMessagesRepository)
-
-        mock_telegram.send_message = AsyncMock(side_effect=Exception("Telegram error"))
-        mock_messages_repo.set_last_sent = AsyncMock()
-
-        service = MessageProcessorService(
-            mock_events, mock_message_generator, mock_telegram, mock_bots_repo, mock_chats_repo, mock_messages_repo
+        await service.handle_incoming_message(
+            PydanticObjectId(), {"other": "data"}
         )
 
-        bot = Bot(token="token", enabled=True, hook_enabled=True)
-        message = Message(name="Test", channel_id="channel", bot=bot, enabled=True, language="en")
-
-        # Should not raise exception
-        await service._send_message(message, "Hello")
-        mock_telegram.send_message.assert_called_once()
-        mock_messages_repo.set_last_sent.assert_not_called()  # Not called due to exception
-
-    @pytest.mark.asyncio
-    async def test_periodic_send_exception_handled(self):
-        """Test periodic_send handles exceptions from generate_message."""
-        mock_events = MagicMock()
-        mock_message_generator = MagicMock(spec=IMessageGeneratorService)
-        mock_telegram = MagicMock(spec=TelegramService)
-        mock_bots_repo = MagicMock(spec=IBotsRepository)
-        mock_chats_repo = MagicMock(spec=IChatsRepository)
-        mock_messages_repo = MagicMock(spec=IMessagesRepository)
-
-        bot = Bot(token="token", enabled=True, hook_enabled=True)
-        message = Message(name="Test", channel_id="channel", bot=bot, enabled=True, language="en")
-        mock_messages_repo.get_messages = AsyncMock(return_value=[message])
-        mock_message_generator.generate_message = AsyncMock(side_effect=Exception("Generator error"))
-
-        service = MessageProcessorService(
-            mock_events, mock_message_generator, mock_telegram, mock_bots_repo, mock_chats_repo, mock_messages_repo
-        )
-        await service.periodic_send()
-        mock_message_generator.generate_message.assert_called_once()
-        mock_telegram.send_message.assert_not_called()
-
-    @pytest.mark.asyncio
-    async def test_periodic_send_send_message_exception_handled(self):
-        """Test periodic_send handles exceptions from _send_message."""
-        mock_events = MagicMock()
-        mock_message_generator = MagicMock(spec=IMessageGeneratorService)
-        mock_telegram = MagicMock(spec=TelegramService)
-        mock_bots_repo = MagicMock(spec=IBotsRepository)
-        mock_chats_repo = MagicMock(spec=IChatsRepository)
-        mock_messages_repo = MagicMock(spec=IMessagesRepository)
-
-        bot = Bot(token="token", enabled=True, hook_enabled=True)
-        message = Message(name="Test", channel_id="channel", bot=bot, enabled=True, language="en")
-        mock_messages_repo.get_messages = AsyncMock(return_value=[message])
-
-        message_item = MessageItem(
-            message="Hello",
-            timeout=300,
-            should_send=True,
-            next_send_time=datetime.now(timezone.utc),
-            data=None,
-        )
-        mock_message_generator.generate_message = AsyncMock(return_value=message_item)
-        mock_telegram.send_message = AsyncMock(side_effect=Exception("Send error"))
-        mock_messages_repo.set_last_sent = AsyncMock()
-
-        service = MessageProcessorService(
-            mock_events, mock_message_generator, mock_telegram, mock_bots_repo, mock_chats_repo, mock_messages_repo
-        )
-        await service.periodic_send()
-        mock_telegram.send_message.assert_called_once()
-        mock_messages_repo.set_last_sent.assert_not_called()
+        service._telegram.send_message.assert_not_called()
