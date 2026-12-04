@@ -1,4 +1,4 @@
-import { library } from '@fortawesome/fontawesome-svg-core';
+import { library } from "@fortawesome/fontawesome-svg-core";
 import {
   faRobot,
   faTowerBroadcast,
@@ -69,7 +69,8 @@ import {
   faChevronUp,
   faGear,
   faRotateLeft,
-} from '@fortawesome/free-solid-svg-icons';
+  faWandMagicSparkles,
+} from "@fortawesome/free-solid-svg-icons";
 
 library.add([
   faRobot,
@@ -143,6 +144,7 @@ library.add([
   faChevronUp,
   faGear,
   faRotateLeft,
+  faWandMagicSparkles,
 ]);
 
 export default library;

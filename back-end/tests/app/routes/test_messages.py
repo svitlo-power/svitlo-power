@@ -17,7 +17,6 @@ class TestMessagesRoute:
         assert "/api/messages/messages" in routes
         assert "/api/messages/getChannel" in routes
         assert "/api/messages/message/{message_id}" in routes
-        assert "/api/messages/getPreview" in routes
         assert "/api/messages/{message_id}/state" in routes
         assert "/api/messages" in routes
         assert "/api/messages/{message_id}" in routes
@@ -194,68 +193,6 @@ class TestMessagesRoute:
         client = TestClient(app)
         response = client.get("/api/messages/message/507f1f77bcf86cd799439011")
         assert response.status_code == 200
-
-        app.dependency_overrides.clear()
-
-    def test_get_message_preview_success(self):
-        """Test get_message_preview returns preview."""
-        app = FastAPI()
-        register(app)
-
-        mock_preview = MagicMock()
-        mock_preview.success = True
-        mock_preview.message = "Preview"
-        mock_preview.should_send = True
-        mock_preview.timeout = 300
-        mock_preview.next_send_time = "2024-01-01T00:00:00Z"
-        mock_preview.data = None
-
-        mock_messages = MagicMock()
-        mock_messages.get_message_preview = AsyncMock(return_value=mock_preview)
-
-        mock_injector = MagicMock()
-        mock_injector.get = MagicMock(return_value=mock_messages)
-        app.state.injector = mock_injector
-
-        app.dependency_overrides[jwt_required] = lambda: {"sub": "testuser"}
-
-        client = TestClient(app)
-        response = client.post("/api/messages/getPreview", json={
-            "id": "507f1f77bcf86cd799439011",
-            "name": "Test",
-            "messageTemplate": "Hello",
-            "timeoutTemplate": "300",
-            "stations": [],
-            "language": "en",
-        })
-        assert response.status_code == 200
-
-        app.dependency_overrides.clear()
-
-    def test_get_message_preview_exception_returns_500(self):
-        """Test get_message_preview returns 500 on exception."""
-        app = FastAPI()
-        register(app)
-
-        mock_messages = MagicMock()
-        mock_messages.get_message_preview = AsyncMock(side_effect=Exception("Preview error"))
-
-        mock_injector = MagicMock()
-        mock_injector.get = MagicMock(return_value=mock_messages)
-        app.state.injector = mock_injector
-
-        app.dependency_overrides[jwt_required] = lambda: {"sub": "testuser"}
-
-        client = TestClient(app)
-        response = client.post("/api/messages/getPreview", json={
-            "id": "507f1f77bcf86cd799439011",
-            "name": "Test",
-            "messageTemplate": "Hello",
-            "timeoutTemplate": "300",
-            "stations": [],
-            "language": "en",
-        })
-        assert response.status_code == 500
 
         app.dependency_overrides.clear()
 

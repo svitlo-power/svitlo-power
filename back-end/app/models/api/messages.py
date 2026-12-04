@@ -12,6 +12,9 @@ class MessageListResponseModel(BaseModel):
     bot_name: str = Field(alias="botName")
     last_sent_time: Optional[datetime] = Field(None, alias="lastSentTime")
     enabled: bool
+    # Phase 6.1 delivery gate, surfaced so the admin UI can show which engine
+    # owns the message.
+    migrated: bool = False
 
     model_config = {
         "populate_by_name": True,
@@ -34,6 +37,9 @@ class MessageEditResponseModel(BaseModel):
     timeout_template: str = Field(alias="timeoutTemplate")
     enabled: bool
     language: str
+    # Phase 6.1 delivery gate, surfaced so the admin UI can show which engine
+    # owns the message.
+    migrated: bool = False
 
     model_config = {
         "populate_by_name": True,
@@ -75,6 +81,11 @@ class MessagePreviewRequest(BaseModel):
     template_macros: Optional[str] = Field(None, alias="templateMacros")
     stations: List[PydanticObjectId]
     language: str
+    # Whether the sender authors this content as JavaScript. The admin UI sets
+    # it for a legacy message it is rewriting, which the stored `migrated` flag
+    # cannot express: the message is not migrated until it is saved error-free,
+    # but its preview must already render as JavaScript.
+    migrated: Optional[bool] = Field(None)
 
     model_config = {
         "populate_by_name": True,

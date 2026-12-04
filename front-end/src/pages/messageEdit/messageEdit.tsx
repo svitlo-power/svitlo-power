@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useHeaderContent } from "../../providers";
 import { useAppDispatch, useAppSelector } from "../../stores/store";
 import {
@@ -74,6 +74,14 @@ export const MessageEditPage: FC<ComponentOwnProps> = ({ isEdit }) => {
   }, [message]);
 
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  /**
+   * Set by the Migrate button on the list page.
+   *
+   * A legacy message opened this way is authored as JavaScript from the first
+   * keystroke, which is what the save will re-evaluate it as.
+   */
+  const migrate = searchParams.get("migrate");
   const editOrCreateMessage = useCallback(
     () => dispatch(isEdit ? editMessage(messageId!) : startCreatingMessage()),
     [dispatch, isEdit, messageId],
@@ -355,6 +363,24 @@ export const MessageEditPage: FC<ComponentOwnProps> = ({ isEdit }) => {
 
   const [livePreviewLoading, setLivePreviewLoading] = useState(false);
 
+  /**
+   * Whether the template fields are authored as JavaScript.
+   *
+   * A message is *migrated* once it has been saved error-free under the
+   * Processor, so `migrated` on the stored message is the normal signal. The
+   * `migrate` query parameter is the explicit request to rewrite a legacy
+   * message: the Migrate button on the list page opens the editor with it, and
+   * the content is authored as JavaScript from the first keystroke.
+   *
+   * Editing alone does not switch the mode. A legacy message is still Jinja2
+   * until it is migrated deliberately, and silently rendering it as JavaScript
+   * would turn a small edit into a rewrite.
+   */
+  const isJavaScript = useMemo(() => {
+    if (migrate === "true") return true;
+    return message?.migrated === true;
+  }, [migrate, message?.migrated]);
+
   const refreshLivePreview = useCallback(() => {
     const name = getControlValue("name") as string;
     const stations = getControlValue("stations") as ObjectId[];
@@ -375,12 +401,13 @@ export const MessageEditPage: FC<ComponentOwnProps> = ({ isEdit }) => {
         timeoutTemplate,
         messageTemplate,
         language,
+        migrated: isJavaScript,
       }),
     ).then(() => {
       setLivePreviewLoading(false);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dispatch, isEdit, messageId]);
+  }, [dispatch, isEdit, messageId, isJavaScript]);
 
   const debouncedRefreshLivePreview = useDebounce(refreshLivePreview, 500);
 
@@ -412,11 +439,12 @@ export const MessageEditPage: FC<ComponentOwnProps> = ({ isEdit }) => {
             control={control}
             trigger={trigger}
             onChange={handleTemplateChange}
+            javascript={isJavaScript}
           />
         </Tabs.Panel>
       );
     },
-    [control, trigger, handleTemplateChange],
+    [control, trigger, handleTemplateChange, isJavaScript],
   );
 
   const tabs = useMemo(

@@ -23,6 +23,12 @@ class Message(Document, LookupModel):
     enabled: Optional[bool] = True
     language: Optional[str] = None
 
+    # Phase 6.1 delivery gate: the Processor delivers only `True`, the legacy
+    # `periodic_send` only `False`. Set on save after an error-free evaluation
+    # under the new engine, so the cutover is per message rather than per
+    # deployment. Absent means legacy.
+    migrated: bool = False
+
     stations: List[Link[Station]] = Field(default_factory=list)
 
     class Settings:
@@ -34,7 +40,7 @@ class Message(Document, LookupModel):
             f"Message(id={self.id}, channel_id='{self.channel_id}', "
             f"name='{self.name}', stations={station_ids}, "
             f"last_sent_time={self.last_sent_time}, enabled={self.enabled}, "
-            f"language={self.language})"
+            f"language={self.language}, migrated={self.migrated})"
         )
 
     @classmethod

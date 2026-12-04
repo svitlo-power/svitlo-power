@@ -37,6 +37,33 @@ class TestMessageListResponseModel:
         assert resp.last_sent_time == now
         assert resp.enabled is True
 
+    def test_migrated_defaults_false(self):
+        # An existing message document has no such field; it must read as
+        # legacy so the Python generator stays authoritative for it.
+        oid = PydanticObjectId()
+        resp = MessageListResponseModel(
+            id=oid,
+            name="Test",
+            channelName="Channel",
+            stations=[],
+            botName="Bot",
+            enabled=True,
+        )
+        assert resp.migrated is False
+
+    def test_migrated_true(self):
+        oid = PydanticObjectId()
+        resp = MessageListResponseModel(
+            id=oid,
+            name="Test",
+            channelName="Channel",
+            stations=[],
+            botName="Bot",
+            enabled=True,
+            migrated=True,
+        )
+        assert resp.migrated is True
+
     def test_without_last_sent_time(self):
         oid = PydanticObjectId()
         resp = MessageListResponseModel(
@@ -77,6 +104,45 @@ class TestMessageEditResponseModel:
         assert resp.should_send_template == "True"
         assert resp.timeout_template == "300"
         assert resp.language == "en"
+
+    def test_migrated_defaults_false(self):
+        oid = PydanticObjectId()
+        resp = MessageEditResponseModel(
+            id=oid,
+            name="Test",
+            channelId="channel123",
+            channelName="Test Channel",
+            stations=[],
+            botId=oid,
+            botName="Test Bot",
+            templateMacros=None,
+            messageTemplate="Hello",
+            shouldSendTemplate="True",
+            timeoutTemplate="300",
+            enabled=True,
+            language="en",
+        )
+        assert resp.migrated is False
+
+    def test_migrated_true(self):
+        oid = PydanticObjectId()
+        resp = MessageEditResponseModel(
+            id=oid,
+            name="Test",
+            channelId="channel123",
+            channelName="Test Channel",
+            stations=[],
+            botId=oid,
+            botName="Test Bot",
+            templateMacros=None,
+            messageTemplate="Hello",
+            shouldSendTemplate="True",
+            timeoutTemplate="300",
+            enabled=True,
+            language="en",
+            migrated=True,
+        )
+        assert resp.migrated is True
 
 
 class TestMessageCreateRequest:

@@ -16,6 +16,9 @@ from app.models.api import (
     MessageUpdateRequest,
 )
 from app.repositories import IMessagesRepository, IStationsRepository
+from app.clients import build_client
+from app.settings import Settings
+from shared.features import FeatureFlag, feature_flags
 from shared.models.message import Message
 from shared.services.events.service import EventsService
 from ..telegram import TelegramService
@@ -35,12 +38,14 @@ class MessagesService(BaseService):
         stations: IStationsRepository,
         message_generator: IMessageGeneratorService,
         telegram: TelegramService,
+        settings: Settings,
     ):
         super().__init__(events)
         self._messages = messages
         self._stations = stations
         self._telegram = telegram
         self._message_generator = message_generator
+        self._settings = settings
 
 
     async def _get_bot_name(self, bot_id: str):
@@ -73,6 +78,7 @@ class MessagesService(BaseService):
             bot_name       = bot_name,
             last_sent_time = message.last_sent_time,
             enabled        = message.enabled,
+            migrated       = message.migrated,
         )
 
 
@@ -85,6 +91,20 @@ class MessagesService(BaseService):
         ]
 
         return await asyncio.gather(*tasks)
+
+
+    async def is_migrated(self, message_id: PydanticObjectId) -> bool:
+        """Whether a stored message is owned by the Processor.
+
+        A message is `migrated` once it has been saved error-free under the
+        Processor. An unknown id is reported as not migrated: the legacy
+        generator is the safe default, and a draft that does not exist yet has
+        no content the Processor could render.
+        """
+        if message_id is None:
+            return False
+        message = await self._messages.get_message(message_id)
+        return message is not None and message.migrated
 
 
     async def get_message(self, message_id: PydanticObjectId) -> MessageEditResponseModel:
@@ -107,7 +127,8 @@ class MessagesService(BaseService):
             bot_name             = bot_name,
             channel_name         = channel_name,
             channel_id           = message.channel_id,
-            language             = message.language
+            language             = message.language,
+            migrated             = message.migrated,
         )
 
 
@@ -117,15 +138,58 @@ class MessagesService(BaseService):
 
 
     async def create_message(self, dto: MessageCreateRequest):
-        message = await self._messages.create(dto.model_dump())
+        migrated = await self._evaluate_migrated(dto)
+        data = dto.model_dump()
+        data["migrated"] = migrated
+        message = await self._messages.create(data)
         await self.broadcast_private("messages_updated")
         return message.id
 
 
     async def update_message(self, id: PydanticObjectId, dto: MessageUpdateRequest):
-        message = await self._messages.update(id, dto.model_dump())
+        migrated = await self._evaluate_migrated(dto)
+        data = dto.model_dump()
+        data["migrated"] = migrated
+        message = await self._messages.update(id, data)
         await self.broadcast_private("messages_updated")
         return message.id
+
+
+    async def _evaluate_migrated(self, dto) -> bool:
+        """Whether the candidate content evaluates cleanly under the Processor.
+
+        A message is only marked `migrated` after an **error-free** evaluation,
+        so a broken template can never be silently handed to the Processor. Any
+        evaluation error leaves the flag false and surfaces to the admin through
+        the save response.
+
+        The flag is off by default and the whole check is skipped when
+        `FEATURE_MESSAGE_PREVIEW_PROCESSING` is off: the Python generator stays
+        authoritative, so there is nothing to validate against.
+        """
+        if not feature_flags.is_enabled(FeatureFlag.MESSAGE_PREVIEW_PROCESSING):
+            return False
+
+        client = build_client(self._settings)
+        try:
+            payload = {
+                "name": dto.name,
+                "messageTemplate": dto.message_template,
+                "timeoutTemplate": dto.timeout_template,
+                "shouldSendTemplate": dto.should_send_template,
+                "templateMacros": dto.template_macros,
+                "stations": [str(station) for station in dto.stations],
+                "language": dto.language,
+            }
+            await client.post("/internal/v1/messages/preview", payload)
+            return True
+        except Exception as e:
+            # A render failure leaves the flag false; the admin sees the error
+            # through the save response rather than a silent downgrade.
+            logger.warning("Message '%s' is not migrated: %s", dto.name, e)
+            return False
+        finally:
+            await client.close()
     
     async def get_message_preview(self, message_preview: MessagePreviewRequest) -> MessagePreviewResponse:
         server_stations = await self._stations.get_stations(True)

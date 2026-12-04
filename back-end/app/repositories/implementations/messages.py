@@ -18,8 +18,13 @@ class MessagesRepository(IMessagesRepository):
     async def _get_message(self, message_id: PydanticObjectId, with_links: bool) -> Message:
         return await Message.find_one(Message.id == message_id, fetch_links=True)
 
-    async def get_messages(self, all: bool = False) -> List[Message]:
-        query = {} if all else {"enabled": True}
+    async def get_messages(self, all: bool = False, migrated: bool | None = None) -> List[Message]:
+        query: dict = {} if all else {"enabled": True}
+        if migrated is not None:
+            # Phase 6.1 delivery gate: the Processor delivers `migrated=True`,
+            # the legacy `periodic_send` only `migrated=False`, so exactly one
+            # sender is live for any given message. See #227.
+            query["migrated"] = migrated
         return await Message.find(query, fetch_links=True).to_list()
 
     async def get_message(self, message_id: PydanticObjectId) -> Message:

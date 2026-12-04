@@ -6,12 +6,17 @@ import { InternalTokenGuard } from "./internal-token.guard.js";
 import { InternalReadController } from "./internal-read.controller.js";
 import { BotsRepository } from "../database/repositories/bots.repository.js";
 import { ChatsRepository } from "../database/repositories/chats.repository.js";
+import { DashboardRepository } from "../database/repositories/dashboard.repository.js";
 import { ExtDevicesRepository } from "../database/repositories/ext-devices.repository.js";
 import { LoginHistoryRepository } from "../database/repositories/login-history.repository.js";
 import { MessagesRepository } from "../database/repositories/messages.repository.js";
 import { PushTopicsRepository } from "../database/repositories/push-topics.repository.js";
+import { SettingsRepository } from "../database/repositories/settings.repository.js";
 import { StationConnectionsRepository } from "../database/repositories/station-connections.repository.js";
+import { StationsDataRepository } from "../database/repositories/stations-data.repository.js";
 import { UsersRepository } from "../database/repositories/users.repository.js";
+import { MessagePreviewController } from "./message-preview.controller.js";
+import { MessagePreviewService } from "./message-preview.service.js";
 
 /**
  * Declares the `/internal/v1` surface **without** the infrastructure modules.
@@ -19,7 +24,7 @@ import { UsersRepository } from "../database/repositories/users.repository.js";
  * `AppModule` imports `DatabaseModule` and `RedisModule` transitively, whose
  * factories open real Mongo and Redis connections during `NestFactory.create`.
  * Generating the OpenAPI document must not need either, so the contract
- * exporter composes this module instead: the same controller and the same
+ * exporter composes this module instead: the same controllers and the same
  * `InternalTokenGuard`, with the repositories replaced by inert providers.
  *
  * The guard is part of the contract — it is what makes every route answer
@@ -27,16 +32,20 @@ import { UsersRepository } from "../database/repositories/users.repository.js";
  */
 @Module({
   imports: [ConfigModule.forRoot({ isGlobal: true, load: [processingConfig] })],
-  controllers: [InternalReadController],
+  controllers: [InternalReadController, MessagePreviewController],
   providers: [
     { provide: BotsRepository, useValue: {} },
     { provide: ChatsRepository, useValue: {} },
+    { provide: DashboardRepository, useValue: {} },
     { provide: ExtDevicesRepository, useValue: {} },
     { provide: LoginHistoryRepository, useValue: {} },
     { provide: MessagesRepository, useValue: {} },
     { provide: PushTopicsRepository, useValue: {} },
+    { provide: SettingsRepository, useValue: {} },
     { provide: StationConnectionsRepository, useValue: {} },
+    { provide: StationsDataRepository, useValue: {} },
     { provide: UsersRepository, useValue: {} },
+    { provide: MessagePreviewService, useValue: {} },
     { provide: APP_GUARD, useClass: InternalTokenGuard },
   ],
 })

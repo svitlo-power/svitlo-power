@@ -540,6 +540,54 @@
         "summary": "Single Deye connection, or `null` when absent.",
         "tags": ["internal-v1"]
       }
+    },
+    "/internal/v1/messages/preview": {
+      "post": {
+        "operationId": "MessagePreviewController_preview",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MessagePreviewRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessagePreviewResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong or unconfigured internal token. The Processor fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Render failure. The body carries the same `Error in '…' template: …` detail the legacy route returned."
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Render a message preview with QuickJS. Never sends, queues or persists.",
+        "tags": ["internal-v1"]
+      }
     }
   },
   "components": {
@@ -875,6 +923,94 @@
           "email",
           "password",
           "syncStationsOnPoll"
+        ]
+      },
+      "MessagePreviewRequestDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Existing message id. Only used to read `last_sent_time`; nothing is persisted."
+          },
+          "name": {
+            "type": "string",
+            "description": "Message name, for logging only."
+          },
+          "messageTemplate": {
+            "type": "string",
+            "description": "Body of `messageTemplate(stations, station, data)`."
+          },
+          "timeoutTemplate": {
+            "type": "string",
+            "description": "Body of `timeoutTemplate(stations, station, data)`."
+          },
+          "shouldSendTemplate": {
+            "type": "string",
+            "description": "Body of `shouldSendTemplate(stations, station, data)`. A missing template sends."
+          },
+          "templateMacros": {
+            "type": "string",
+            "description": "Plain code (function/const declarations) prepended to every render."
+          },
+          "stations": {
+            "description": "Station document ids to render.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "language": {
+            "type": "string",
+            "description": "Culture code, e.g. `en` or `uk`."
+          },
+          "migrated": {
+            "type": "boolean",
+            "description": "Sender's declaration that this content is JavaScript."
+          }
+        },
+        "required": [
+          "name",
+          "messageTemplate",
+          "timeoutTemplate",
+          "stations",
+          "language"
+        ]
+      },
+      "MessagePreviewResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "description": "Always true: a render failure is an error response."
+          },
+          "message": {
+            "type": "string",
+            "description": "Rendered message body."
+          },
+          "shouldSend": {
+            "type": "boolean",
+            "description": "Whether the message should be sent."
+          },
+          "timeout": {
+            "type": "number",
+            "description": "Send timeout in seconds."
+          },
+          "nextSendTime": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Next send time."
+          },
+          "data": {
+            "type": "object",
+            "description": "Collected template data and requests. Null when nothing was collected."
+          }
+        },
+        "required": [
+          "success",
+          "message",
+          "shouldSend",
+          "timeout",
+          "nextSendTime"
         ]
       }
     }

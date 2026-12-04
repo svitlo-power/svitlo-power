@@ -42,7 +42,10 @@ class MessageProcessorService(BaseService):
 
 
     async def periodic_send(self):
-        messages = await self._messages.get_messages()
+        # Only the messages the Processor does not own. Without this the two
+        # senders would be live over different message sets after cutover and
+        # could send the same message twice (#227).
+        messages = await self._messages.get_messages(migrated=False)
 
         for message in messages:
             try:

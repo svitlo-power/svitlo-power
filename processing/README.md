@@ -19,40 +19,167 @@ Python producer, which stays authoritative.
 
 ## Configuration
 
-| Variable | Default | Purpose |
-|---|---|---|
-| `PORT` | `8100` | HTTP port (health + refresh trigger) |
-| `METRICS_PORT` | `9095` | Prometheus scrape port |
-| `MONGO_URI` | `mongodb://127.0.0.1:27017` | MongoDB connection string |
-| `MONGO_DB` | `svitlo-power` | MongoDB database name |
-| `REDIS_URI` | `redis://svitlo-power-rds:6379/0` | Redis connection string |
-| `INTERNAL_API_TOKEN` | *(unset)* | Shared bearer token required on every `/internal/**` route. **Unset fails closed with `401`, never open.** The same value is used by `app-back-end` and, from Phase 6, by the Python back-end's Processing proxy client. |
-| `FEATURE_PROCESSING_SHADOW_MODE` | `false` | Enables the shadow snapshot flow |
-| `FEATURE_PROCESSING_PUBLISH_ENABLED` | `false` | Phase 5 cutover: publish to the production snapshot keys instead of `shadow:` keys (requires shadow mode) |
-| `PROCESSING_RECONCILIATION_INTERVAL_SECONDS` | `300` | Safety-net reconciliation cadence |
-| `PROCESSING_REFRESH_COALESCE_MS` | `500` | Refresh debounce window |
-| `PROCESSING_COMPARISON_MAX_SKEW_SECONDS` | `120` | Maximum tolerated age gap between the compared snapshots |
-| `PROCESSING_LEASE_TTL_SECONDS` | `30` | Shadow lease TTL |
-| `PROCESSING_LEASE_RENEW_INTERVAL_SECONDS` | `10` | Shadow lease renewal cadence |
-| `DEYE_REPORT_INTERVAL` | `300` | Reporter cadence used for the assumed-offline threshold |
-| `DEYE_ASSUMED_OFFLINE_REPORTS` | `2` | Missed reports before a station counts as offline |
-| `PROCESSING_LOG_LEVEL` | `info` | Pino log level |
+| Variable                                     | Default                           | Purpose                                                                                                                                                                                                                  |
+| -------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `PORT`                                       | `8100`                            | HTTP port (health + refresh trigger)                                                                                                                                                                                     |
+| `METRICS_PORT`                               | `9095`                            | Prometheus scrape port                                                                                                                                                                                                   |
+| `MONGO_URI`                                  | `mongodb://127.0.0.1:27017`       | MongoDB connection string                                                                                                                                                                                                |
+| `MONGO_DB`                                   | `svitlo-power`                    | MongoDB database name                                                                                                                                                                                                    |
+| `REDIS_URI`                                  | `redis://svitlo-power-rds:6379/0` | Redis connection string                                                                                                                                                                                                  |
+| `INTERNAL_API_TOKEN`                         | _(unset)_                         | Shared bearer token required on every `/internal/**` route. **Unset fails closed with `401`, never open.** The same value is used by `app-back-end` and, from Phase 6, by the Python back-end's Processing proxy client. |
+| `FEATURE_PROCESSING_SHADOW_MODE`             | `false`                           | Enables the shadow snapshot flow                                                                                                                                                                                         |
+| `FEATURE_PROCESSING_PUBLISH_ENABLED`         | `false`                           | Phase 5 cutover: publish to the production snapshot keys instead of `shadow:` keys (requires shadow mode)                                                                                                                |
+| `PROCESSING_RECONCILIATION_INTERVAL_SECONDS` | `300`                             | Safety-net reconciliation cadence                                                                                                                                                                                        |
+| `PROCESSING_REFRESH_COALESCE_MS`             | `500`                             | Refresh debounce window                                                                                                                                                                                                  |
+| `PROCESSING_COMPARISON_MAX_SKEW_SECONDS`     | `120`                             | Maximum tolerated age gap between the compared snapshots                                                                                                                                                                 |
+| `PROCESSING_LEASE_TTL_SECONDS`               | `30`                              | Shadow lease TTL                                                                                                                                                                                                         |
+| `PROCESSING_LEASE_RENEW_INTERVAL_SECONDS`    | `10`                              | Shadow lease renewal cadence                                                                                                                                                                                             |
+| `DEYE_REPORT_INTERVAL`                       | `300`                             | Reporter cadence used for the assumed-offline threshold                                                                                                                                                                  |
+| `DEYE_ASSUMED_OFFLINE_REPORTS`               | `2`                               | Missed reports before a station counts as offline                                                                                                                                                                        |
+| `PROCESSING_LOG_LEVEL`                       | `info`                            | Pino log level                                                                                                                                                                                                           |
+| `BOT_TIMEZONE`                               | `utc`                             | Timezone the message templates render in, mirroring the back-end's `BOT_TIMEZONE`. An unknown value falls back to UTC.                                                                                                   |
+
+## Message templates (Phase 6.1)
+
+A message's `message_template`, `should_send_template`, `timeout_template` and
+`template_macros` fields are **JavaScript source**, evaluated by the Processor
+with [QuickJS](https://github.com/fastly/quickjs-emscripten) for every preview
+and every delivery tick. They are admin-authored and therefore untrusted code.
+
+### `template_macros`
+
+`template_macros` is plain code (function/const declarations) prepended to every
+render, so a message supplies only the three bodies:
+
+```js
+// template_macros
+function label(name) {
+  return `[${name}]`;
+}
+
+// should_send_template
+return data.station.current.battery_soc < 20;
+
+// timeout_template
+return 300;
+
+// message_template
+return `${label(data.station.name)}: ${data.station.current.battery_soc}%`;
+```
+
+Macros are code rather than data, so they can declare functions, constants and
+helpers, and every template evaluated in the same sandbox sees them. They
+**cannot** shadow the generated function signatures: the host installs
+`messageTemplate(stations, station, data)`, `shouldSendTemplate(…)` and
+`timeoutTemplate(…)` last and non-configurably.
+
+### The station shape is the legacy `to_dict()` contract
+
+`station`, `data.station` and each `data.stations[]` entry carry the measurement
+pair as `{ previous, current }`, and every key inside `current` / `previous` is
+the **snake_case key the Python `StationData.to_dict()` emitted**, verbatim:
+
+```
+id, station_id, battery_power, battery_soc, charge_power, code,
+consumption_power, discharge_power, generation_power, grid_power,
+irradiate_intensity, last_update_time, msg, purchase_power, request_id,
+wire_power
+```
+
+Two of those keys are load-bearing rather than cosmetic:
+
+- `station_id` — `_add_methods` reads it to bind `get_average`,
+  `get_average_all`, `get_average_minutes`, `get_assumed_state`,
+  `get_estimate_discharge_time` and `get_ext_grid_state` onto the entry.
+- `id` — the document id the discharge-estimate and grid-state requests take.
+
+A station whose newest measurement is missing either key is left **without**
+those methods, and a template that calls one fails with
+`TypeError: not a function` rather than a parse error. The camelCase aliases
+(`batterySoc`, `dischargePower`, …) are an internal summary view only and are
+never handed to a template.
+
+### Sandbox option set
+
+Pinned in `processing/src/messages/templating/sandbox.ts` and asserted by
+`test/message-sandbox.test.ts`. These are the security posture, not tuning
+knobs:
+
+| Option             | Value      | Effect                       |
+| ------------------ | ---------- | ---------------------------- |
+| `allowFs`          | `false`    | No filesystem access         |
+| `allowFetch`       | `false`    | No network access            |
+| `env`              | `{}`       | No environment variables     |
+| `mountFs`          | `{}`       | No external files            |
+| `nodeModules`      | `{}`       | No custom modules            |
+| `executionTimeout` | `2000`     | Hard deadline per evaluation |
+| `memoryLimit`      | `33554432` | 32 MiB heap                  |
+| `maxStackSize`     | `1048576`  | 1 MiB stack                  |
+| `maxTimeoutCount`  | `0`        | No timers installed          |
+| `maxIntervalCount` | `0`        | No timers installed          |
+
+Every evaluation runs in a **fresh runtime**, so nothing a template does
+survives into the next evaluation or the next message. `console.log` / `warn` /
+`error` are the only host functions installed and they only forward to the
+service logger.
+
+`executionTimeout` alone is not sufficient: a synchronous `while (true)` never
+yields to the microtask queue. The runtime therefore also installs
+`shouldInterruptAfterDeadline`, which QuickJS calls while the interpreter runs.
+
+### Behaviour preserved from the Python generator
+
+| Field                  | Behaviour                                                                                                    |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `timeout_template`     | Truncated toward zero like Python's `int()`                                                                  |
+| `should_send_template` | Missing template sends; otherwise compared case-insensitively against `true`, so a legacy `True` still sends |
+| `message_template`     | Rendered as a string                                                                                         |
+
+Failures raise with the same `Error in 'Message' template: …` /
+`Error in 'Should send' template: …` / `Error in 'Send timeout' template: …`
+prefix the legacy route returned as a 500.
+
+## Generator (Phase 6.1)
+
+`processing/src/messages/generator/` ports
+`back-end/app/services/message_generator/`:
+
+| File          | Port of                                         |
+| ------------- | ----------------------------------------------- |
+| `context.ts`  | `context.py`, `models.py`, `template_method.py` |
+| `requests.ts` | `requests/` — the six request types             |
+| `service.ts`  | `service.py`                                    |
+
+The **Collect/Resolve two-pass flow** is preserved: render in Collect mode (which
+records the requests a template makes), resolve them on the host, re-bind in
+Resolve mode, render again. The control context (should-send and timeout) and the
+content context (message body) are separate, so a request made only by the body
+is not resolved for the control pass.
+
+Requests cross the sandbox boundary as plain JSON, so the frozen-dataclass
+hashing that deduplicated them in Python is replaced by an explicit key: the
+canonical description (`get_average(station_id=1, column=…, start_date=…)`).
+
+`get_station_data_tuple`, the `station_name` / `station_alias` localized
+handling and the Deye `station_id` vs. `StationData.station_id` asymmetry in
+`EstimateDischargeTimeRequest` are preserved as they are.
 
 ## Endpoints
 
-| Route | Purpose |
-|---|---|
-| `GET /health/live` | Liveness probe |
-| `GET /health/ready` | Readiness probe (Redis + last build) |
-| `GET /health` | Detailed health report |
-| `POST /internal/v1/snapshots/refresh` | Coalesced refresh trigger |
-| `GET /internal/v1/bots[/{id}]` | Bots (Phase 6.0 read surface) |
-| `GET /internal/v1/allowed-chats`, `/chat-requests` | Chats (Phase 6.0) |
-| `GET /internal/v1/messages[/{id}]` | Messages (Phase 6.0) |
-| `GET /internal/v1/ext-devices` | Reporting devices (Phase 6.0) |
-| `GET /internal/v1/users[/{id}]`, `/users/{id}/login-history` | Domain users (Phase 6.0) |
-| `GET /internal/v1/push-topics` | Push topics (Phase 6.0) |
-| `GET /internal/v1/station-connections[/{id}]` | Deye connections (Phase 6.0) |
+| Route                                                        | Purpose                                                                             |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| `GET /health/live`                                           | Liveness probe                                                                      |
+| `GET /health/ready`                                          | Readiness probe (Redis + last build)                                                |
+| `GET /health`                                                | Detailed health report                                                              |
+| `POST /internal/v1/snapshots/refresh`                        | Coalesced refresh trigger                                                           |
+| `GET /internal/v1/bots[/{id}]`                               | Bots (Phase 6.0 read surface)                                                       |
+| `GET /internal/v1/allowed-chats`, `/chat-requests`           | Chats (Phase 6.0)                                                                   |
+| `GET /internal/v1/messages[/{id}]`                           | Messages (Phase 6.0)                                                                |
+| `POST /internal/v1/messages/preview`                         | Render a message preview with QuickJS (Phase 6.1). Never sends, queues or persists. |
+| `GET /internal/v1/ext-devices`                               | Reporting devices (Phase 6.0)                                                       |
+| `GET /internal/v1/users[/{id}]`, `/users/{id}/login-history` | Domain users (Phase 6.0)                                                            |
+| `GET /internal/v1/push-topics`                               | Push topics (Phase 6.0)                                                             |
+| `GET /internal/v1/station-connections[/{id}]`                | Deye connections (Phase 6.0)                                                        |
 
 The full surface is published in
 [`contracts/processing-api.v1.openapi.json`](./contracts/processing-api.v1.openapi.json).
@@ -62,11 +189,11 @@ The full surface is published in
 Snapshots are rebuilt from three sources, all of which fold into one build
 through `RefreshCoordinator`:
 
-| Source | Mechanism |
-|---|---|
-| BFF cache miss / admin action | `POST /internal/v1/snapshots/refresh` |
-| Legacy back-end mutation | Redis pub/sub on `processing:triggers:snapshot-refresh` |
-| Safety net | Reconciliation cron (`PROCESSING_RECONCILIATION_INTERVAL_SECONDS`) |
+| Source                        | Mechanism                                                          |
+| ----------------------------- | ------------------------------------------------------------------ |
+| BFF cache miss / admin action | `POST /internal/v1/snapshots/refresh`                              |
+| Legacy back-end mutation      | Redis pub/sub on `processing:triggers:snapshot-refresh`            |
+| Safety net                    | Reconciliation cron (`PROCESSING_RECONCILIATION_INTERVAL_SECONDS`) |
 
 The pub/sub path exists because the legacy back-end used to call
 `refresh_and_publish()` inline from about a dozen in-process sites; after the
@@ -140,23 +267,23 @@ with the legacy Python producer, so every panel and alert must filter on
 `job="svitlo-power-processing"` until the cutover. The shadow-only metrics carry
 a `processing_shadow_` prefix and never collide:
 
-| Metric | Type | Purpose |
-|---|---|---|
-| `processing_shadow_parity_rate` | Gauge | Field-level parity vs production |
-| `processing_shadow_mismatch_total` | Counter | Mismatches by `section`/`field` |
-| `processing_shadow_comparisons_total` | Counter | Comparisons by outcome |
-| `processing_shadow_comparison_skew_seconds` | Gauge | Age gap between the compared snapshots |
-| `processing_shadow_last_comparison_timestamp_seconds` | Gauge | Unix time of the last completed comparison, or of process start while shadow mode is on |
-| `processing_shadow_mode_enabled` | Gauge | 1 when shadow mode is on for this instance |
-| `processing_shadow_lease_held` | Gauge | 1 while this instance holds the shadow lease |
-| `processing_publish_enabled` | Gauge | 1 when this instance publishes to the production snapshot keys |
-| `processing_refresh_notifications_total` | Counter | "Data changed" notifications received, by `reason` |
-| `processing_refresh_notification_errors_total` | Counter | Notifications whose rebuild failed, by `reason` |
-| `processing_refresh_acknowledged_version` | Gauge | Snapshot version that acknowledged the last notification |
-| `processing_refresh_acknowledged_timestamp_seconds` | Gauge | Unix time of the last acknowledged notification |
-| `processing_lease_acquired_total` | Counter | Lease acquisitions |
-| `processing_lease_lost_total` | Counter | Lease losses |
-| `processing_job_executions_total` | Counter | Scheduled job outcomes |
+| Metric                                                | Type    | Purpose                                                                                 |
+| ----------------------------------------------------- | ------- | --------------------------------------------------------------------------------------- |
+| `processing_shadow_parity_rate`                       | Gauge   | Field-level parity vs production                                                        |
+| `processing_shadow_mismatch_total`                    | Counter | Mismatches by `section`/`field`                                                         |
+| `processing_shadow_comparisons_total`                 | Counter | Comparisons by outcome                                                                  |
+| `processing_shadow_comparison_skew_seconds`           | Gauge   | Age gap between the compared snapshots                                                  |
+| `processing_shadow_last_comparison_timestamp_seconds` | Gauge   | Unix time of the last completed comparison, or of process start while shadow mode is on |
+| `processing_shadow_mode_enabled`                      | Gauge   | 1 when shadow mode is on for this instance                                              |
+| `processing_shadow_lease_held`                        | Gauge   | 1 while this instance holds the shadow lease                                            |
+| `processing_publish_enabled`                          | Gauge   | 1 when this instance publishes to the production snapshot keys                          |
+| `processing_refresh_notifications_total`              | Counter | "Data changed" notifications received, by `reason`                                      |
+| `processing_refresh_notification_errors_total`        | Counter | Notifications whose rebuild failed, by `reason`                                         |
+| `processing_refresh_acknowledged_version`             | Gauge   | Snapshot version that acknowledged the last notification                                |
+| `processing_refresh_acknowledged_timestamp_seconds`   | Gauge   | Unix time of the last acknowledged notification                                         |
+| `processing_lease_acquired_total`                     | Counter | Lease acquisitions                                                                      |
+| `processing_lease_lost_total`                         | Counter | Lease losses                                                                            |
+| `processing_job_executions_total`                     | Counter | Scheduled job outcomes                                                                  |
 
 `processing_shadow_parity_rate` has no numeric value until the first comparison
 completes, and is set back to `NaN` whenever a comparison is skipped (no
@@ -184,16 +311,16 @@ below replaces a legacy back-end route, and no scheduled job changes owner.
 
 ### What 6.0 adds
 
-| Area | Location |
-|---|---|
-| Mongoose schemas for every Phase 6 collection | `shared/typescript/src/schemas` |
-| Beanie `Link` / `PydanticObjectId` relation types | `shared/typescript/src/schemas/relations.ts` |
-| `resolveLinkId` / `resolveLinkIds` for Beanie `Link` fields | `shared/typescript/src/link-id.ts` |
-| `SecretCipher`, Fernet-compatible with the Python back-end | `shared/typescript/src/secret-cipher.ts` |
-| Paging/sorting/filter DTOs and the legacy query builder | `shared/typescript/src/query.ts`, `query-builder.ts` |
-| Repositories mirroring the Python interfaces | `src/database/repositories` |
-| Phase 6 capability flags | `src/config/processing.config.ts` |
-| Published internal contract | `contracts/processing-api.v1.openapi.json` |
+| Area                                                        | Location                                             |
+| ----------------------------------------------------------- | ---------------------------------------------------- |
+| Mongoose schemas for every Phase 6 collection               | `shared/typescript/src/schemas`                      |
+| Beanie `Link` / `PydanticObjectId` relation types           | `shared/typescript/src/schemas/relations.ts`         |
+| `resolveLinkId` / `resolveLinkIds` for Beanie `Link` fields | `shared/typescript/src/link-id.ts`                   |
+| `SecretCipher`, Fernet-compatible with the Python back-end  | `shared/typescript/src/secret-cipher.ts`             |
+| Paging/sorting/filter DTOs and the legacy query builder     | `shared/typescript/src/query.ts`, `query-builder.ts` |
+| Repositories mirroring the Python interfaces                | `src/database/repositories`                          |
+| Phase 6 capability flags                                    | `src/config/processing.config.ts`                    |
+| Published internal contract                                 | `contracts/processing-api.v1.openapi.json`           |
 
 ### `INTERNAL_API_TOKEN`
 
@@ -204,7 +331,7 @@ same shared value is used by `app-back-end` and by the Python back-end's
 
 Note the asymmetry the proxy client must preserve: this service answers `401`
 for a missing token, while the Python back-end's own
-`require_internal_token` answers **`503`** when *it* has no token configured.
+`require_internal_token` answers **`503`** when _it_ has no token configured.
 `ProcessingClient` raises distinct errors for the two so a misconfiguration is
 not reported as an authentication failure.
 
@@ -215,28 +342,32 @@ deployment-wide value with no per-service override. Polarity is deliberately
 **not** uniform, and `readCapabilityFlags` encodes it rather than assuming one
 convention:
 
-| Flag | Processor takes ownership when |
-|---|---|
-| `FEATURE_MESSAGE_PREVIEW_PROCESSING` | on (preview is request-driven) |
-| `FEATURE_ADMIN_CRUD_PROCESSING` | on |
-| `FEATURE_DEYE_POLLING_PROCESSING` | on |
-| `FEATURE_PING_CHECK_PROCESSING` | on |
-| `FEATURE_CLEANUP_PROCESSING` | **off** (the legacy job is inverted) |
+| Flag                                  | Processor takes ownership when       |
+| ------------------------------------- | ------------------------------------ |
+| `FEATURE_MESSAGE_PREVIEW_PROCESSING`  | on (preview is request-driven)       |
+| `FEATURE_ADMIN_CRUD_PROCESSING`       | on                                   |
+| `FEATURE_DEYE_POLLING_PROCESSING`     | on                                   |
+| `FEATURE_PING_CHECK_PROCESSING`       | on                                   |
+| `FEATURE_CLEANUP_PROCESSING`          | **off** (the legacy job is inverted) |
 | `FEATURE_MESSAGE_DELIVERY_PROCESSING` | **off** (the legacy job is inverted) |
 
 The two inverted gates are corrected in the Python jobs by 6.4 and 6.6. Until
 then "flag off" does **not** restore the legacy cleanup or delivery job, so the
 rollback for those capabilities is a redeploy, not a flag change.
 
+`FEATURE_MESSAGE_PREVIEW_PROCESSING` gates the back-end preview proxy only. The
+legacy generator is request-driven and has no job to disable, so a flag flip is
+a complete rollback with no deploy.
+
 ### Model relations
 
 The Beanie models distinguish two kinds of cross-collection reference, and the
 distinction is load-bearing:
 
-| Python | Stored as | Resolved? |
-|---|---|---|
-| `Link[Model]` | DBRef (`{ $ref, $id }`), or a bare ObjectId after `fetch_links=True` | yes, by Beanie |
-| `PydanticObjectId` | bare ObjectId | never |
+| Python             | Stored as                                                            | Resolved?      |
+| ------------------ | -------------------------------------------------------------------- | -------------- |
+| `Link[Model]`      | DBRef (`{ $ref, $id }`), or a bare ObjectId after `fetch_links=True` | yes, by Beanie |
+| `PydanticObjectId` | bare ObjectId                                                        | never          |
 
 Both are typed in `relations.ts` — `BeanieLink<T, Collection>` carries the target
 collection in the type, and `ObjectIdRef` is a plain id. `resolveLinkId` accepts

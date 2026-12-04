@@ -9,8 +9,6 @@ from app.models.api import (
     MessageEditResponseModel,
     MessageUpdateRequest,
     MessageCreateRequest,
-    MessagePreviewRequest,
-    MessagePreviewResponse,
     SaveMessageStateRequest,
 )
 from app.services import (
@@ -62,18 +60,6 @@ def register(app: FastAPI):
         messages = Injected(MessagesService)
     ) -> MessageEditResponseModel:
         return await messages.get_message(message_id)
-
-
-    @app.post("/api/messages/getPreview")
-    async def get_message_preview(
-        body: MessagePreviewRequest,
-        _ = Depends(jwt_required),
-        messages = Injected(MessagesService)
-    ) -> MessagePreviewResponse:
-        try:
-            return await messages.get_message_preview(body)
-        except Exception as e:
-            raise HTTPException(status_code=500, detail=str(e))
 
 
     @app.patch("/api/messages/{message_id}/state")

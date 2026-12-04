@@ -5,6 +5,7 @@ import { ServerMessageListItem } from "../../stores/types";
 import { useNavigate } from "react-router-dom";
 import { PageHeaderButton, useHeaderContent } from "../../providers";
 import { usePageTranslation } from "../../utils";
+import { Badge, Group, Text } from "@mantine/core";
 import { DataTable, ErrorMessage, Page } from "../../components";
 import { ColumnDataType, EventType, LookupSchema } from "../../types";
 import { selectMessagesChanged } from "../../stores/selectors";
@@ -57,6 +58,22 @@ export const MessagesPage: FC = () => {
       showUnsavedChangesModal(edit);
     } else {
       navigate(`/messages/edit/${messageId}`);
+    }
+  };
+
+  /**
+   * Opens a legacy message in the editor as JavaScript.
+   *
+   * `migrated` is only set once the content has been saved error-free under
+   * the Processor, so the flag alone cannot be used to author the migration —
+   * the editor has to be told. The query parameter is that instruction.
+   */
+  const onMigrateClick = (messageId: ObjectId) => {
+    const migrate = () => navigate(`/messages/edit/${messageId}?migrate=true`);
+    if (dataChanged) {
+      showUnsavedChangesModal(migrate);
+    } else {
+      migrate();
     }
   };
 
@@ -133,6 +150,19 @@ export const MessagesPage: FC = () => {
             header: t("columns.name"),
             accessorKey: "name",
             enableSorting: true,
+            cell: ({ row }) => (
+              <Group gap="xs" wrap="nowrap">
+                <Text>{row.original.name}</Text>
+                <Badge
+                  color={row.original.migrated ? "teal" : "gray"}
+                  variant="light"
+                >
+                  {row.original.migrated
+                    ? t("migrated.processor")
+                    : t("migrated.legacy")}
+                </Badge>
+              </Group>
+            ),
           },
           {
             id: "channel",
@@ -209,6 +239,16 @@ export const MessagesPage: FC = () => {
                   icon: "edit",
                   color: "teal",
                   clickHandler: (row) => onEditClick(row.id!),
+                },
+                {
+                  // Only a legacy message can be migrated: once `migrated` is
+                  // true the Processor owns it and there is nothing to rewrite.
+                  text: t("actions.migrate") ?? "Migrate",
+                  onlyIcon: true,
+                  icon: "wand-magic-sparkles",
+                  color: "grape",
+                  clickHandler: (row) => onMigrateClick(row.id!),
+                  visible: (row) => !row.migrated,
                 },
               ],
             },
