@@ -31,9 +31,8 @@ vi.mock("../../utils/apiClient", () => ({
 }));
 
 vi.mock("../../hooks", async () => {
-  const actual = await vi.importActual<typeof import("../../hooks")>(
-    "../../hooks",
-  );
+  const actual =
+    await vi.importActual<typeof import("../../hooks")>("../../hooks");
   return {
     ...actual,
     useDebounce: (func: () => void) => func,
@@ -81,9 +80,8 @@ vi.mock("../../providers", () => ({
 }));
 
 vi.mock("../../utils", async () => {
-  const actual = await vi.importActual<typeof import("../../utils")>(
-    "../../utils",
-  );
+  const actual =
+    await vi.importActual<typeof import("../../utils")>("../../utils");
   const translations: Record<string, string> = {
     "button.preview": "Preview",
     "button.refresh": "Refresh",
@@ -111,7 +109,11 @@ vi.mock("./components", () => ({
     createElement("div", { "data-testid": `template-editor-${name}` }),
   LivePreviewPanel: ({ onRefresh }: { onRefresh?: () => void }) =>
     createElement("div", { "data-testid": "live-preview-panel" }, [
-      createElement("button", { onClick: onRefresh, "data-testid": "live-preview-refresh" }, "Refresh"),
+      createElement(
+        "button",
+        { onClick: onRefresh, "data-testid": "live-preview-refresh" },
+        "Refresh",
+      ),
     ]),
 }));
 
@@ -130,7 +132,7 @@ const defaultMessage: MessageEdit = {
   language: "en",
 };
 
-const renderPage = (message = defaultMessage) => {
+const renderPage = (message = defaultMessage, route = "/messages/edit/1") => {
   const store = createTestStore({
     messages: {
       messages: [],
@@ -149,7 +151,7 @@ const renderPage = (message = defaultMessage) => {
   render(
     <Provider store={store}>
       <MantineProvider>
-        <MemoryRouter>
+        <MemoryRouter initialEntries={[route]}>
           <MessageEditPage isEdit />
         </MemoryRouter>
       </MantineProvider>
@@ -182,10 +184,18 @@ describe("MessageEditPage live preview", () => {
   it("renders template editors", () => {
     renderPage();
 
-    expect(screen.getByTestId("template-editor-messageTemplate")).toBeInTheDocument();
-    expect(screen.getByTestId("template-editor-shouldSendTemplate")).toBeInTheDocument();
-    expect(screen.getByTestId("template-editor-timeoutTemplate")).toBeInTheDocument();
-    expect(screen.getByTestId("template-editor-templateMacros")).toBeInTheDocument();
+    expect(
+      screen.getByTestId("template-editor-messageTemplate"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByTestId("template-editor-shouldSendTemplate"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByTestId("template-editor-timeoutTemplate"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByTestId("template-editor-templateMacros"),
+    ).toBeInTheDocument();
   });
 
   it("renders live preview panel", () => {
@@ -209,5 +219,48 @@ describe("MessageEditPage live preview", () => {
     fireEvent.click(screen.getByTestId("live-preview-refresh"));
 
     await waitFor(() => expect(mockPost).toHaveBeenCalled());
+  });
+});
+
+/**
+ * The `migrate` query parameter is what makes a migration authorable.
+ *
+ * `migrated` is only set once the content has been saved error-free under the
+ * Processor, so a legacy message cannot be switched by editing alone — the list
+ * page's Migrate button opens the editor with `?migrate=true`, and the preview
+ * is requested as JavaScript from the first render.
+ */
+describe("MessageEditPage migrate mode", () => {
+  /** The `getPreview` call, ignoring the station and bot lookups. */
+  const previewCall = () =>
+    mockPost.mock.calls.find(([url]) => url === "/messages/getPreview");
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockPost.mockResolvedValue({ data: { success: true } });
+  });
+
+  it("declares the content as JavaScript when the flag is set", async () => {
+    renderPage(
+      { ...defaultMessage, migrated: false },
+      "/messages/edit/1?migrate=true",
+    );
+
+    await waitFor(() => expect(previewCall()).toBeDefined());
+    expect(previewCall()?.[1]).toMatchObject({ migrated: true });
+  });
+
+  it("leaves a legacy message as Jinja2 without the flag", async () => {
+    renderPage({ ...defaultMessage, migrated: false });
+
+    await waitFor(() => expect(previewCall()).toBeDefined());
+    expect(previewCall()?.[1]).toMatchObject({ migrated: false });
+  });
+
+  it("declares a migrated message as JavaScript without the flag", async () => {
+    renderPage({ ...defaultMessage, migrated: true });
+
+    await waitFor(() => expect(previewCall()).toBeDefined());
+    expect(previewCall()?.[1]).toMatchObject({ migrated: true });
   });
 });

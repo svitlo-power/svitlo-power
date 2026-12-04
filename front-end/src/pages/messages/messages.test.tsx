@@ -97,3 +97,26 @@ describe("MessagesPage renderer badge", () => {
     expect(screen.queryByText("Processing")).toBeNull();
   });
 });
+
+/**
+ * The Migrate button is the only way to author a migration.
+ *
+ * `migrated` is set on save, so it cannot be used to open a legacy message as
+ * JavaScript — the list page has to offer the action explicitly.
+ */
+describe("MessagesPage migrate action", () => {
+  const migrateButtons = () =>
+    screen.queryAllByRole("button", { name: /migrate/i });
+
+  it("offers Migrate for a legacy message", () => {
+    renderPage([message({ migrated: false })]);
+
+    expect(migrateButtons()).toHaveLength(1);
+  });
+
+  it("does not offer Migrate for a migrated message", () => {
+    renderPage([message({ migrated: true })]);
+
+    expect(migrateButtons()).toHaveLength(0);
+  });
+});

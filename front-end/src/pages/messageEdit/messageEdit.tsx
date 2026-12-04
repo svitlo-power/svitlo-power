@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useHeaderContent } from "../../providers";
 import { useAppDispatch, useAppSelector } from "../../stores/store";
 import {
@@ -64,7 +64,6 @@ export const MessageEditPage: FC<ComponentOwnProps> = ({ isEdit }) => {
   const previewError = useAppSelector((state) => state.messages.previewError);
   const loading = useAppSelector(selectMessageEditLoading);
   const stationsLoading = useAppSelector((state) => state.stations.loading);
-  const changed = useAppSelector((state) => state.messages.changed);
   const dispatch = useAppDispatch();
   const t = usePageTranslation("messages");
   const { messageId } = useParams();
@@ -75,6 +74,14 @@ export const MessageEditPage: FC<ComponentOwnProps> = ({ isEdit }) => {
   }, [message]);
 
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  /**
+   * Set by the Migrate button on the list page.
+   *
+   * A legacy message opened this way is authored as JavaScript from the first
+   * keystroke, which is what the save will re-evaluate it as.
+   */
+  const migrate = searchParams.get("migrate");
   const editOrCreateMessage = useCallback(
     () => dispatch(isEdit ? editMessage(messageId!) : startCreatingMessage()),
     [dispatch, isEdit, messageId],
@@ -360,15 +367,19 @@ export const MessageEditPage: FC<ComponentOwnProps> = ({ isEdit }) => {
    * Whether the template fields are authored as JavaScript.
    *
    * A message is *migrated* once it has been saved error-free under the
-   * Processor. A legacy message becomes JavaScript the moment the admin edits
-   * a template, because that edit is what the save will re-evaluate — so the
-   * editor switches to the language the content is about to be written in,
-   * rather than waiting for a successful save to catch up.
+   * Processor, so `migrated` on the stored message is the normal signal. The
+   * `migrate` query parameter is the explicit request to rewrite a legacy
+   * message: the Migrate button on the list page opens the editor with it, and
+   * the content is authored as JavaScript from the first keystroke.
+   *
+   * Editing alone does not switch the mode. A legacy message is still Jinja2
+   * until it is migrated deliberately, and silently rendering it as JavaScript
+   * would turn a small edit into a rewrite.
    */
   const isJavaScript = useMemo(() => {
-    if (message?.migrated) return true;
-    return changed;
-  }, [message?.migrated, changed]);
+    if (migrate === "true") return true;
+    return message?.migrated === true;
+  }, [migrate, message?.migrated]);
 
   const refreshLivePreview = useCallback(() => {
     const name = getControlValue("name") as string;

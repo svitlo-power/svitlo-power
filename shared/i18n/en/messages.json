@@ -19,7 +19,8 @@
     "legacy": "Legacy"
   },
   "actions": {
-    "edit": "Edit"
+    "edit": "Edit",
+    "migrate": "Migrate to Processing"
   },
   "header": {
     "creating": "Creating message",
