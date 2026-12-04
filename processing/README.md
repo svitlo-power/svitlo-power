@@ -176,6 +176,7 @@ handling and the Deye `station_id` vs. `StationData.station_id` asymmetry in
 | `GET /internal/v1/allowed-chats`, `/chat-requests`           | Chats (Phase 6.0)                                                                   |
 | `GET /internal/v1/messages[/{id}]`                           | Messages (Phase 6.0)                                                                |
 | `POST /internal/v1/messages/preview`                         | Render a message preview with QuickJS (Phase 6.1). Never sends, queues or persists. |
+| `POST /internal/v1/messages/deliver`                         | Send an already-rendered message once (Phase 6.6). Idempotent per `deliveryId`.     |
 | `GET /internal/v1/ext-devices`                               | Reporting devices (Phase 6.0)                                                       |
 | `GET /internal/v1/users[/{id}]`, `/users/{id}/login-history` | Domain users (Phase 6.0)                                                            |
 | `GET /internal/v1/push-topics`                               | Push topics (Phase 6.0)                                                             |
@@ -267,23 +268,26 @@ with the legacy Python producer, so every panel and alert must filter on
 `job="svitlo-power-processing"` until the cutover. The shadow-only metrics carry
 a `processing_shadow_` prefix and never collide:
 
-| Metric                                                | Type    | Purpose                                                                                 |
-| ----------------------------------------------------- | ------- | --------------------------------------------------------------------------------------- |
-| `processing_shadow_parity_rate`                       | Gauge   | Field-level parity vs production                                                        |
-| `processing_shadow_mismatch_total`                    | Counter | Mismatches by `section`/`field`                                                         |
-| `processing_shadow_comparisons_total`                 | Counter | Comparisons by outcome                                                                  |
-| `processing_shadow_comparison_skew_seconds`           | Gauge   | Age gap between the compared snapshots                                                  |
-| `processing_shadow_last_comparison_timestamp_seconds` | Gauge   | Unix time of the last completed comparison, or of process start while shadow mode is on |
-| `processing_shadow_mode_enabled`                      | Gauge   | 1 when shadow mode is on for this instance                                              |
-| `processing_shadow_lease_held`                        | Gauge   | 1 while this instance holds the shadow lease                                            |
-| `processing_publish_enabled`                          | Gauge   | 1 when this instance publishes to the production snapshot keys                          |
-| `processing_refresh_notifications_total`              | Counter | "Data changed" notifications received, by `reason`                                      |
-| `processing_refresh_notification_errors_total`        | Counter | Notifications whose rebuild failed, by `reason`                                         |
-| `processing_refresh_acknowledged_version`             | Gauge   | Snapshot version that acknowledged the last notification                                |
-| `processing_refresh_acknowledged_timestamp_seconds`   | Gauge   | Unix time of the last acknowledged notification                                         |
-| `processing_lease_acquired_total`                     | Counter | Lease acquisitions                                                                      |
-| `processing_lease_lost_total`                         | Counter | Lease losses                                                                            |
-| `processing_job_executions_total`                     | Counter | Scheduled job outcomes                                                                  |
+| Metric                                                   | Type      | Purpose                                                                                 |
+| -------------------------------------------------------- | --------- | --------------------------------------------------------------------------------------- |
+| `processing_shadow_parity_rate`                          | Gauge     | Field-level parity vs production                                                        |
+| `processing_shadow_mismatch_total`                       | Counter   | Mismatches by `section`/`field`                                                         |
+| `processing_shadow_comparisons_total`                    | Counter   | Comparisons by outcome                                                                  |
+| `processing_shadow_comparison_skew_seconds`              | Gauge     | Age gap between the compared snapshots                                                  |
+| `processing_shadow_last_comparison_timestamp_seconds`    | Gauge     | Unix time of the last completed comparison, or of process start while shadow mode is on |
+| `processing_shadow_mode_enabled`                         | Gauge     | 1 when shadow mode is on for this instance                                              |
+| `processing_shadow_lease_held`                           | Gauge     | 1 while this instance holds the shadow lease                                            |
+| `processing_publish_enabled`                             | Gauge     | 1 when this instance publishes to the production snapshot keys                          |
+| `processing_refresh_notifications_total`                 | Counter   | "Data changed" notifications received, by `reason`                                      |
+| `processing_refresh_notification_errors_total`           | Counter   | Notifications whose rebuild failed, by `reason`                                         |
+| `processing_refresh_acknowledged_version`                | Gauge     | Snapshot version that acknowledged the last notification                                |
+| `processing_refresh_acknowledged_timestamp_seconds`      | Gauge     | Unix time of the last acknowledged notification                                         |
+| `processing_lease_acquired_total`                        | Counter   | Lease acquisitions                                                                      |
+| `processing_lease_lost_total`                            | Counter   | Lease losses                                                                            |
+| `processing_job_executions_total`                        | Counter   | Scheduled job outcomes                                                                  |
+| `processor_capability_message_delivery_total`            | Counter   | Deliveries by `sent`/`failed`/`duplicate`                                               |
+| `processor_capability_message_delivery_duration_seconds` | Histogram | Time spent handling one delivery request                                                |
+| `processor_capability_message_delivery_cutover_status`   | Gauge     | 1 when the Processor owns delivery, 0 while the legacy job does                         |
 
 `processing_shadow_parity_rate` has no numeric value until the first comparison
 completes, and is set back to `NaN` whenever a comparison is skipped (no
@@ -358,6 +362,28 @@ rollback for those capabilities is a redeploy, not a flag change.
 `FEATURE_MESSAGE_PREVIEW_PROCESSING` gates the back-end preview proxy only. The
 legacy generator is request-driven and has no job to disable, so a flag flip is
 a complete rollback with no deploy.
+
+### Message delivery (6.6)
+
+`FEATURE_MESSAGE_DELIVERY_PROCESSING` is inverted on both sides, so exactly one
+sender is live for any flag value:
+
+| Flag | Legacy `periodic_send_message` | Processor     |
+| ---- | ------------------------------ | ------------- |
+| off  | runs (renders + sends)         | idle          |
+| on   | does not run                   | owns delivery |
+
+The back-end still renders on the Processor path: it calls the legacy Jinja2
+generator and posts the result to `POST /internal/v1/messages/deliver`, which
+claims a `delivery_id`, sends and records. Nothing is rendered in the Processor
+on that path, so preview (6.1) and delivery cannot diverge.
+
+`message_deliveries` is the dedup ledger and `delivery_id` is computed by the
+back-end from the message identity plus the scheduled tick — never from the
+rendered content, so a re-render of the same tick dedups. A forced retry answers
+`200` with `status: duplicate` instead of sending again, and the record survives
+a Redis flush. `last_sent_time` is stamped on a successful send only, so a
+rollback to the legacy in-process send does not re-send the same tick.
 
 ### Model relations
 

@@ -8,8 +8,11 @@ from shared.features import feature_flags, FeatureFlag
 def register(_: Settings, injector: Injector):
 
     async def periodic_send_message():
-        # Only process messages if message delivery migration is enabled
-        if feature_flags.is_enabled(FeatureFlag.MESSAGE_DELIVERY_PROCESSING):
+        # Inverted gate: the legacy in-process send runs while the migration
+        # flag is **off**, and the back-end hands delivery to the Processor
+        # once it is on. Until this shipped, the rollback for the capability
+        # was a redeploy rather than a flag change (#227).
+        if not feature_flags.is_enabled(FeatureFlag.MESSAGE_DELIVERY_PROCESSING):
             message_processor: MessageProcessorService = injector.get(MessageProcessorService)
             await message_processor.periodic_send()
 
