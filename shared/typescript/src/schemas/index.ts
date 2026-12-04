@@ -6,6 +6,7 @@ export * from "./ext-data.schema.js";
 export * from "./ext-device.schema.js";
 export * from "./login-history.schema.js";
 export * from "./message.schema.js";
+export * from "./message-delivery.schema.js";
 export * from "./outages-schedule.schema.js";
 export * from "./push-device.schema.js";
 export * from "./push-topic.schema.js";

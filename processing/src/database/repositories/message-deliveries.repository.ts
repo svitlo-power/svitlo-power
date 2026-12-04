@@ -1,0 +1,142 @@
+import { Injectable } from "@nestjs/common";
+import { InjectModel } from "@nestjs/mongoose";
+import {
+  MessageDeliveryDocument,
+  MessageDeliverySchemaClass,
+} from "@svitlo-power/shared-typescript/schemas";
+import { Model } from "mongoose";
+import { documentId, LeanDocument } from "./repository.utils.js";
+
+/** Lifecycle of one delivery attempt, mirroring `MessageDeliveryStatus`. */
+export type MessageDeliveryStatus = "pending" | "sent" | "failed" | "retrying";
+
+/** `MessageDelivery` view returned to callers. */
+export interface MessageDeliveryRecord {
+  id: string;
+  deliveryId: string;
+  messageId: string;
+  channelId: string | null;
+  status: MessageDeliveryStatus;
+  scheduledAt: Date;
+  createdAt: Date;
+  sentAt: Date | null;
+  error: string | null;
+}
+
+/** Outcome of a claim attempt. */
+export type ClaimResult =
+  | { claimed: true; delivery: MessageDeliveryRecord }
+  | { claimed: false; delivery: MessageDeliveryRecord };
+
+/**
+ * Access to `message_deliveries`.
+ *
+ * The collection and its **unique `delivery_id` index** belong to the Python
+ * back-end (index management stays there until Phase 9), so this repository
+ * never creates or declares the index — it only relies on it. `claim` is the
+ * whole point: a duplicate-key error is read as "already sent", not as a
+ * failure, and the record survives a Redis flush (#227).
+ */
+@Injectable()
+export class MessageDeliveriesRepository {
+  constructor(
+    @InjectModel("MessageDelivery")
+    private readonly model: Model<MessageDeliveryDocument>,
+  ) {}
+
+  /**
+   * Claims `deliveryId` by inserting a `pending` row.
+   *
+   * Returns `claimed: false` with the existing row when the unique index
+   * rejects the insert, which is the duplicate path the endpoint answers with
+   * `200 status: duplicate`.
+   */
+  async claim(data: {
+    deliveryId: string;
+    messageId: string;
+    channelId: string | null;
+    scheduledAt: Date;
+  }): Promise<ClaimResult> {
+    try {
+      const created = await this.model.create({
+        delivery_id: data.deliveryId,
+        message_id: data.messageId,
+        channel_id: data.channelId,
+        status: "pending",
+        scheduled_at: data.scheduledAt,
+        created_at: new Date(),
+      });
+      return {
+        claimed: true,
+        delivery: toMessageDeliveryRecord(
+          created.toObject() as LeanDocument<MessageDeliverySchemaClass>,
+        ),
+      };
+    } catch (error) {
+      if (!isDuplicateKeyError(error)) throw error;
+      const existing = await this.getByDeliveryId(data.deliveryId);
+      if (existing === null) {
+        // The index rejected the insert but the row is unreadable: report the
+        // original failure rather than claiming a duplicate that cannot be
+        // shown to exist.
+        throw error;
+      }
+      return { claimed: false, delivery: existing };
+    }
+  }
+
+  async getByDeliveryId(
+    deliveryId: string,
+  ): Promise<MessageDeliveryRecord | null> {
+    const document = await this.model
+      .findOne({ delivery_id: deliveryId })
+      .lean<LeanDocument<MessageDeliverySchemaClass> | null>()
+      .exec();
+    return document === null ? null : toMessageDeliveryRecord(document);
+  }
+
+  /** Marks a claimed row as sent. */
+  async markSent(deliveryId: string, sentAt: Date): Promise<void> {
+    await this.model.updateOne(
+      { delivery_id: deliveryId },
+      { $set: { status: "sent", sent_at: sentAt, error: null } },
+    );
+  }
+
+  /** Marks a claimed row as failed, keeping the reason for the operator. */
+  async markFailed(deliveryId: string, error: string): Promise<void> {
+    await this.model.updateOne(
+      { delivery_id: deliveryId },
+      { $set: { status: "failed", error } },
+    );
+  }
+}
+
+/**
+ * Whether Mongo reported a duplicate key.
+ *
+ * The driver surfaces code `11000`; the check is on the code rather than the
+ * message text, which is localised and can carry the index name.
+ */
+function isDuplicateKeyError(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  return code === 11000 || code === 11001;
+}
+
+function toMessageDeliveryRecord(
+  document: LeanDocument<MessageDeliverySchemaClass>,
+): MessageDeliveryRecord {
+  return {
+    id: documentId(document),
+    deliveryId: document.delivery_id,
+    // `message_id` is a bare ObjectId on the Python side, never a `Link`, so
+    // it is stringified rather than resolved.
+    messageId: String(document.message_id),
+    channelId: document.channel_id ?? null,
+    status: document.status ?? "pending",
+    scheduledAt: document.scheduled_at as Date,
+    createdAt: document.created_at as Date,
+    sentAt: document.sent_at ?? null,
+    error: document.error ?? null,
+  };
+}
