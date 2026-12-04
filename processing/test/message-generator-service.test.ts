@@ -147,6 +147,7 @@ function dependencies(
   overrides: Partial<{
     getStationDataTuple: (
       stationId: number,
+      timeZone: string,
     ) => Promise<Record<string, unknown> | null>;
     resolve: RequestResolverContext;
   }> = {},
@@ -462,7 +463,8 @@ test("last_sent_time is exposed in the message timezone", async () => {
   const lastSent = new Date("2026-01-01T12:00:00Z");
   await service.generateMessage(message({ lastSentTime: lastSent }));
 
-  assert.equal(seen[0], lastSent.toISOString());
+  // Kyiv is UTC+02:00 in January, so the value is rendered with that offset.
+  assert.equal(seen[0], "2026-01-01T14:00:00.000+02:00");
 });
 
 test("the timeout is exposed to the body", async () => {

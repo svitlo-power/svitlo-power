@@ -400,7 +400,7 @@ test("a measurement keeps the legacy snake_case to_dict shape", async () => {
     dataModel,
     stationModel,
   );
-  const tuple = await repository.getStationDataTuple(61184285);
+  const tuple = await repository.getStationDataTuple(61184285, "UTC");
   const current = tuple?.current as StationDataRecord | undefined;
 
   // The two ids the request binding depends on must survive the mapping.
@@ -413,6 +413,8 @@ test("a measurement keeps the legacy snake_case to_dict shape", async () => {
   assert.equal(current?.grid_power, null);
   assert.equal(current?.wire_power, 1826);
   assert.equal(current?.request_id, "15016c3d1110846c");
+  // `last_update_time` is rendered in the message timezone with its offset.
+  assert.equal(current?.last_update_time, "2026-12-03T18:47:10.000+00:00");
   assert.deepEqual(Object.keys(current ?? {}).sort(), [
     "battery_power",
     "battery_soc",

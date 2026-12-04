@@ -6,6 +6,7 @@ import {
   type TemplateRequest,
 } from "./context.js";
 import { REQUEST_PARAM_NAMES, createRequest } from "./requests.js";
+import { formatInTimeZone, toIsoInTimeZone } from "../../utils/messageTime.js";
 
 /**
  * Port of `back-end/app/services/message_generator/service.py`.
@@ -79,9 +80,13 @@ export interface GeneratorMessageItem {
 
 /** Host data access the generator needs, beyond the request resolvers. */
 export interface GeneratorDependencies {
-  /** Loads the previous/current measurement pair for a station. */
+  /**
+   * Loads the previous/current measurement pair for a station, with each
+   * `last_update_time` rendered in `timeZone` (the message timezone).
+   */
   getStationDataTuple(
     stationId: number,
+    timeZone: string,
   ): Promise<Record<string, unknown> | null>;
   /** Resolves the requests collected during a pass. */
   resolve: RequestResolverContext;
@@ -142,8 +147,12 @@ export class MessageGeneratorService {
     const stations = [...message.stations].sort((a, b) => a.order - b.order);
     const data: GeneratorTemplateData = {
       stations: [],
-      now: new Date().toISOString(),
-      last_sent_time: toIso(message.lastSentTime),
+      // `now` and `last_sent_time` are rendered in the message timezone, as
+      // the Python generator did with `datetime.now(self._message_timezone)`
+      // and `last_sent_time.astimezone(self._message_timezone)`. Emitting UTC
+      // here would make a migrated template format the wrong local time.
+      now: toIsoInTimeZone(new Date(), this.timezone),
+      last_sent_time: formatInTimeZone(message.lastSentTime, this.timezone),
     };
 
     let messageStation: GeneratorStation | null = null;
@@ -152,8 +161,10 @@ export class MessageGeneratorService {
       if (!station.enabled && !force) continue;
 
       const measured =
-        (await this.dependencies.getStationDataTuple(station.stationId ?? 0)) ??
-        {};
+        (await this.dependencies.getStationDataTuple(
+          station.stationId ?? 0,
+          this.timezone,
+        )) ?? {};
       const stationName =
         station.stationAlias && message.language
           ? (station.stationAlias[message.language] ?? station.stationName)
@@ -377,10 +388,6 @@ export class MessageGeneratorService {
         : null,
     };
   }
-}
-
-function toIso(value: Date | null): string | null {
-  return value === null ? null : value.toISOString();
 }
 
 /** Re-exported so callers can type a bound method without importing context. */

@@ -38,6 +38,9 @@ export const messageEditSchema = v.object({
    * Phase 6.1 delivery gate. Optional on input because a legacy message
    * document has no such field; `true` means the Processing service owns the
    * message.
+   *
+   * On save the back-end recomputes this from an error-free Processor preview
+   * (`_evaluate_migrated`), so the value sent here is advisory only.
    */
   migrated: v.optional(v.boolean(), false),
 });

@@ -163,8 +163,8 @@ export class MessagePreviewService {
     const generator = new MessageGeneratorService(
       this.templating,
       {
-        getStationDataTuple: (stationId) =>
-          this.stationsData.getStationDataTuple(stationId),
+        getStationDataTuple: (stationId, timeZone) =>
+          this.stationsData.getStationDataTuple(stationId, timeZone),
         resolve: this.resolverContext(),
       },
       this.config.botTimezone,

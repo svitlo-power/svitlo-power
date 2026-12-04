@@ -8,6 +8,7 @@ import {
   StationDocument,
 } from "@svitlo-power/shared-typescript/schemas";
 import { Model, Types } from "mongoose";
+import { toIsoInTimeZone } from "../../utils/messageTime.js";
 
 /**
  * A measurement as the template sees it.
@@ -32,7 +33,11 @@ export interface StationDataRecord {
   generation_power: number | null;
   grid_power: number | null;
   irradiate_intensity: number | null;
-  last_update_time: Date | null;
+  /**
+   * Rendered in the message timezone as an ISO-8601 string with offset, as the
+   * Python `to_dict(tz)` emitted a timezone-aware `datetime`.
+   */
+  last_update_time: string | null;
   msg: string | null;
   purchase_power: number | null;
   request_id: string | null;
@@ -139,11 +144,13 @@ export class StationsDataRepository {
    *
    * Mirrors `StationsDataRepository.get_station_data_tuple`: the station is
    * looked up by its external Deye `station_id`, then its two newest
-   * measurements are returned as `{ previous, current }` in the message
-   * timezone. Returns null when the station or its measurements are missing.
+   * measurements are returned as `{ previous, current }` with each
+   * `last_update_time` rendered in `timeZone`, as the Python `to_dict(tz)` did.
+   * Returns null when the station or its measurements are missing.
    */
   async getStationDataTuple(
     stationId: number,
+    timeZone: string,
   ): Promise<Record<string, unknown> | null> {
     const station = await this.stationModel.findOne({ station_id: stationId });
     if (station === null) return null;
@@ -158,8 +165,8 @@ export class StationsDataRepository {
 
     const [current, previous] = documents;
     return {
-      previous: previous ? toStationDataRecord(previous) : null,
-      current: toStationDataRecord(current),
+      previous: previous ? toStationDataRecord(previous, timeZone) : null,
+      current: toStationDataRecord(current, timeZone),
     };
   }
 
@@ -241,6 +248,7 @@ export class StationsDataRepository {
  */
 function toStationDataRecord(
   document: StationDataSchemaClass & { _id?: unknown },
+  timeZone: string,
 ): StationDataRecord {
   return {
     id: toIdString(document._id),
@@ -254,7 +262,11 @@ function toStationDataRecord(
     generation_power: document.generation_power ?? null,
     grid_power: document.grid_power ?? null,
     irradiate_intensity: document.irradiate_intensity ?? null,
-    last_update_time: document.last_update_time ?? null,
+    last_update_time:
+      document.last_update_time === null ||
+      document.last_update_time === undefined
+        ? null
+        : toIsoInTimeZone(new Date(document.last_update_time), timeZone),
     msg: document.msg ?? null,
     purchase_power: document.purchase_power ?? null,
     request_id: document.request_id ?? null,

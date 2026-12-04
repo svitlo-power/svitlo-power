@@ -216,7 +216,9 @@ export async function getSendTimeout(
  * `shouldSendTemplate` → boolean.
  *
  * A missing template sends. Otherwise the rendered value is compared
- * case-insensitively against `true`, so a legacy `True` still sends.
+ * case-insensitively against `true`, so a legacy `True` still sends. The
+ * comparison does not trim, exactly as the legacy
+ * `result.lower().capitalize() == "True"` did.
  */
 export async function getShouldSend(
   template: string | null | undefined,
