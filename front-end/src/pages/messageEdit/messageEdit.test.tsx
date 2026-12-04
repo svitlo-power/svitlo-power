@@ -237,7 +237,15 @@ describe("MessageEditPage migrate mode", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    mockPost.mockResolvedValue({ data: { success: true } });
+    // Same URL-aware stub as the block above: `fetchStations` posts to
+    // `/stations/stations` and maps the payload as an array, so a blanket
+    // `mockResolvedValue` would make its payload an object and throw.
+    mockPost.mockImplementation((url: string) => {
+      if (url === "/stations/stations") {
+        return Promise.resolve({ data: [] });
+      }
+      return Promise.resolve({ data: { success: true } });
+    });
   });
 
   it("declares the content as JavaScript when the flag is set", async () => {
