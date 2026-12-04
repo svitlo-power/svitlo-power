@@ -165,6 +165,23 @@ export class MetricsService {
     buckets: [0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0],
     registers: [this.registry],
   });
+  private readonly messageDeliveryDuration = new Histogram({
+    name: "processor_capability_message_delivery_duration_seconds",
+    help: "Time spent handling one message delivery request",
+    buckets: [0.05, 0.1, 0.5, 1.0, 2.0, 5.0, 10.0],
+    registers: [this.registry],
+  });
+  private readonly messageDeliveryTotal = new Counter({
+    name: "processor_capability_message_delivery_total",
+    help: "Message deliveries by outcome",
+    labelNames: ["result"],
+    registers: [this.registry],
+  });
+  private readonly messageDeliveryCutover = new Gauge({
+    name: "processor_capability_message_delivery_cutover_status",
+    help: "1 when the Processor owns message delivery, 0 while the legacy job does",
+    registers: [this.registry],
+  });
 
   constructor(
     @Inject(processingConfig.KEY) config: ConfigType<typeof processingConfig>,
@@ -178,6 +195,11 @@ export class MetricsService {
     this.shadowModeEnabled.set(config.shadowModeEnabled ? 1 : 0);
     this.shadowLeaseHeld.set(0);
     this.publishEnabled.set(config.publishEnabled ? 1 : 0);
+    // The Processor owns delivery while the inverted legacy gate is off, which
+    // is the state this service reads at startup.
+    this.messageDeliveryCutover.set(
+      config.capabilities.messageDelivery ? 1 : 0,
+    );
     if (config.shadowModeEnabled) {
       // A replica that is expected to compare but has not yet completed one is
       // only "not stale" for the first 15 minutes after it starts.
@@ -334,5 +356,14 @@ export class MetricsService {
   jobExecution(job: string, result: string, seconds: number): void {
     this.jobExecutions.labels({ job_name: job, result }).inc();
     this.jobDuration.labels({ job_name: job }).observe(seconds);
+  }
+
+  /** Records one message delivery attempt by outcome. */
+  messageDelivery(result: "sent" | "failed" | "duplicate"): void {
+    this.messageDeliveryTotal.labels({ result }).inc();
+  }
+
+  observeMessageDeliveryDuration(seconds: number): void {
+    this.messageDeliveryDuration.observe(seconds);
   }
 }

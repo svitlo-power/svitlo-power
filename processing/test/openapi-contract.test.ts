@@ -166,3 +166,55 @@ test("the preview contract matches the legacy getPreview shape", async () => {
   const responses = operation.responses as Record<string, unknown>;
   assert.ok(responses["500"], "a render failure must be a 500");
 });
+
+/**
+ * The delivery route is new in 6.6, so its shape is pinned here too: the
+ * back-end proxy client is generated against it, and a rename would be a
+ * legitimate-looking contract change that breaks the cutover.
+ */
+test("the deliver contract carries the dedup fields", async () => {
+  const document = await buildDocument();
+  const paths = document.paths as Record<string, Record<string, unknown>>;
+  const operation = paths["/internal/v1/messages/deliver"].post as Record<
+    string,
+    unknown
+  >;
+  const components = document.components as Record<
+    string,
+    Record<string, unknown>
+  >;
+  const schemas = components.schemas as Record<string, Record<string, unknown>>;
+
+  const request = schemas.MessageDeliverRequestDto;
+  assert.ok(request, "MessageDeliverRequestDto must be published");
+  assert.deepEqual(Object.keys(request.properties as object).sort(), [
+    "botId",
+    "channelId",
+    "content",
+    "deliveryId",
+    "messageId",
+    "scheduledAt",
+  ]);
+  // `messageId` is optional: it only supplies the `last_sent_time` stamp.
+  assert.deepEqual(request.required, [
+    "deliveryId",
+    "botId",
+    "channelId",
+    "content",
+    "scheduledAt",
+  ]);
+
+  const response = schemas.MessageDeliverResponseDto;
+  assert.ok(response, "MessageDeliverResponseDto must be published");
+  assert.deepEqual(Object.keys(response.properties as object).sort(), [
+    "deliveryId",
+    "lastSentTime",
+    "status",
+    "success",
+  ]);
+
+  // A duplicate is a 200, and an upstream Telegram failure is a 502.
+  const responses = operation.responses as Record<string, unknown>;
+  assert.ok(responses["200"], "a duplicate must be answered with 200");
+  assert.ok(responses["502"], "a Telegram failure must be a 502");
+});

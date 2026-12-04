@@ -588,6 +588,61 @@
         "summary": "Render a message preview with QuickJS. Never sends, queues or persists.",
         "tags": ["internal-v1"]
       }
+    },
+    "/internal/v1/messages/deliver": {
+      "post": {
+        "operationId": "MessageDeliverController_deliver",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MessageDeliverRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageDeliverResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong or unconfigured internal token. The Processor fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Upstream Telegram failure. The body carries the Telegram status; the delivery is retried on the next tick.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Send an already-rendered message once. Idempotent per `deliveryId`.",
+        "tags": ["internal-v1"]
+      }
     }
   },
   "components": {
@@ -1012,6 +1067,67 @@
           "timeout",
           "nextSendTime"
         ]
+      },
+      "MessageDeliverRequestDto": {
+        "type": "object",
+        "properties": {
+          "deliveryId": {
+            "type": "string",
+            "description": "Back-end-computed sha256 prefix of `template_id|recipient_id|scheduled_at_iso|params_json`."
+          },
+          "messageId": {
+            "type": "string",
+            "description": "Message definition id."
+          },
+          "botId": {
+            "type": "string",
+            "description": "Bot document id whose token sends."
+          },
+          "channelId": {
+            "type": "string",
+            "description": "Telegram chat id."
+          },
+          "content": {
+            "type": "string",
+            "description": "Rendered message body."
+          },
+          "scheduledAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The `scheduled_at` the `deliveryId` was computed from. Recorded, not re-derived."
+          }
+        },
+        "required": [
+          "deliveryId",
+          "botId",
+          "channelId",
+          "content",
+          "scheduledAt"
+        ]
+      },
+      "MessageDeliverResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "description": "Always true: a failure is an error response."
+          },
+          "deliveryId": {
+            "type": "string",
+            "description": "The `deliveryId` of the request."
+          },
+          "status": {
+            "type": "string",
+            "enum": ["sent", "duplicate"],
+            "description": "`duplicate` is not an error: the delivery was already accepted for this id."
+          },
+          "lastSentTime": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the message was sent, or when the first send happened."
+          }
+        },
+        "required": ["success", "deliveryId", "status", "lastSentTime"]
       }
     }
   }
