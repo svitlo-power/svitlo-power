@@ -1,4 +1,6 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
+import { ConfigType } from "@nestjs/config";
+import { processingConfig } from "../../config/processing.config.js";
 import {
   MessageSendError,
   type MessageSender,
@@ -34,6 +36,11 @@ export class TelegramSender implements MessageSender<TelegramTarget> {
 
   private readonly logger = new Logger(TelegramSender.name);
 
+  constructor(
+    @Inject(processingConfig.KEY)
+    private readonly config: ConfigType<typeof processingConfig>,
+  ) {}
+
   send(target: TelegramTarget, content: string): Promise<void> {
     return this.sendMessage(target.botToken, target.chatId, content);
   }
@@ -52,7 +59,13 @@ export class TelegramSender implements MessageSender<TelegramTarget> {
 
     let response: Response;
     try {
-      response = await fetch(url, { method: "POST", body });
+      // A bounded send: without a timeout a hung Telegram call would hold the
+      // delivery tick (and the lease it renews) open indefinitely.
+      response = await fetch(url, {
+        method: "POST",
+        body,
+        signal: AbortSignal.timeout(this.config.telegramTimeoutMs),
+      });
     } catch (error) {
       const reason = (error as Error).message;
       this.logger.warn(`Telegram sendMessage failed: ${reason}`);

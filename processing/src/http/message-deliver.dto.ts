@@ -1,5 +1,16 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
-import { IsIn, IsOptional, IsString, MaxLength } from "class-validator";
+import {
+  IsHexadecimal,
+  IsIn,
+  IsISO8601,
+  IsOptional,
+  IsString,
+  Length,
+  MaxLength,
+} from "class-validator";
+
+/** `sha256(...)[:16]`, the shape both implementations produce. */
+const DELIVERY_ID_PATTERN = /^[0-9a-f]{16}$/;
 
 /**
  * Body of `POST /internal/v1/messages/deliver`.
@@ -16,9 +27,11 @@ export class MessageDeliverRequestDto {
   @ApiProperty({
     description:
       "Back-end-computed sha256 prefix of `template_id|recipient_id|scheduled_at_iso|params_json`.",
+    pattern: DELIVERY_ID_PATTERN.source,
   })
   @IsString()
-  @MaxLength(64)
+  @Length(16, 16)
+  @IsHexadecimal()
   deliveryId!: string;
 
   @ApiPropertyOptional({ description: "Message definition id." })
@@ -48,6 +61,7 @@ export class MessageDeliverRequestDto {
       "The `scheduled_at` the `deliveryId` was computed from. Recorded, not re-derived.",
   })
   @IsString()
+  @IsISO8601()
   scheduledAt!: string;
 }
 

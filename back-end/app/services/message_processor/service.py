@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from beanie import PydanticObjectId
 from injector import inject
 
@@ -63,19 +63,27 @@ class MessageProcessorService(BaseService):
             logger.error(f"Error sending message: {e}")
 
 
-    async def _deliver(self, message, scheduled_at, message_content) -> bool:
+    async def _deliver(
+        self,
+        client: ProcessingClient,
+        message,
+        scheduled_at,
+        message_content,
+    ) -> bool:
         """Hands one rendered message to the Processor.
 
         Returns whether the delivery was accepted. A failure is logged and the
         message is retried on the next tick: the endpoint dedups on
         `delivery_id`, so a retry cannot double-send (#227).
+
+        The caller owns `client`, which is reused across the tick: a session per
+        message would mean a new TCP+TLS connection for every message.
         """
         delivery_id = compute_delivery_id(
             _text(message.id),
             _text(message.channel_id),
             scheduled_at,
         )
-        client: ProcessingClient = build_client(self._settings)
         try:
             await client.post(
                 "/internal/v1/messages/deliver",
@@ -95,8 +103,29 @@ class MessageProcessorService(BaseService):
                 f"(delivery_id={delivery_id}): {e}"
             )
             return False
-        finally:
-            await client.close()
+
+
+    def _scheduled_at(self, message, info) -> datetime:
+        """The tick a `delivery_id` is computed from.
+
+        `info.next_send_time` is `last_sent_time + timeout`, clamped to now, so
+        it moves with every render of a message that has not been sent yet — a
+        retry after a lost response would then look like a new tick and send
+        twice.
+
+        Anchoring on `last_sent_time + timeout` instead keeps the tick stable
+        for every retry, which is what makes the Processor's dedup work. With no
+        `last_sent_time` there is no earlier tick to anchor on, so `next_send_time`
+        is the only value available.
+        """
+        if message.last_sent_time is None:
+            return info.next_send_time
+        anchored = message.last_sent_time.replace(tzinfo=timezone.utc) + timedelta(
+            seconds=info.timeout
+        )
+        # A clamped `next_send_time` is "now", so an anchored tick in the future
+        # would defer a message the generator already considers due.
+        return min(anchored, info.next_send_time)
 
 
     async def periodic_send(self):
@@ -112,34 +141,51 @@ class MessageProcessorService(BaseService):
             FeatureFlag.MESSAGE_DELIVERY_PROCESSING
         )
 
-        for message in messages:
+        # One client for the whole tick, so the messages share a session.
+        client: ProcessingClient | None = None
+        if use_processing and messages:
             try:
-                info = await self._message_generator.generate_message(message)
-                if info is None or not info.should_send:
-                    continue
-
-                now = datetime.now(timezone.utc)
-                if info.next_send_time > now:
-                    continue
-
-                if not use_processing:
-                    await self._send_message(message, info.message)
-                    continue
-
-                # The tick the delivery id is computed from.
-                # `next_send_time` is `last_sent_time + timeout`, clamped to now,
-                # so it is stable for every retry of the same tick — which is
-                # what makes the Processor's dedup work.
-                scheduled_at = info.next_send_time
-
-                # A separate call per message, so one rejected message cannot
-                # block the rest of the tick. `last_sent_time` is stamped only
-                # after a 2xx, so a failure is retried on the next tick.
-                if await self._deliver(message, scheduled_at, info.message):
-                    await self._messages.set_last_sent(message.id)
-                    message.last_sent_time = datetime.now(timezone.utc)
+                client = build_client(self._settings)
             except Exception as e:
-                logger.error(f"Error sending message '{message.name}': {e}")
+                # A misconfigured client means nothing can be delivered this
+                # round. The in-process send stays available as the rollback
+                # path, so the tick falls back to it rather than dropping every
+                # message until the configuration is fixed.
+                logger.error(
+                    f"Cannot deliver messages, sending in-process: {e}"
+                )
+                use_processing = False
+
+        try:
+            for message in messages:
+                try:
+                    info = await self._message_generator.generate_message(message)
+                    if info is None or not info.should_send:
+                        continue
+
+                    now = datetime.now(timezone.utc)
+                    if info.next_send_time > now:
+                        continue
+
+                    if not use_processing:
+                        await self._send_message(message, info.message)
+                        continue
+
+                    scheduled_at = self._scheduled_at(message, info)
+
+                    # `last_sent_time` is stamped only after a 2xx, so a failure
+                    # is retried on the next tick; one rejected message cannot
+                    # block the rest of the tick.
+                    if await self._deliver(
+                        client, message, scheduled_at, info.message
+                    ):
+                        await self._messages.set_last_sent(message.id)
+                        message.last_sent_time = datetime.now(timezone.utc)
+                except Exception as e:
+                    logger.error(f"Error sending message '{message.name}': {e}")
+        finally:
+            if client is not None:
+                await client.close()
 
 
     async def handle_incoming_message(self, bot_id: PydanticObjectId, message):

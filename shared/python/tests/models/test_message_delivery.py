@@ -55,6 +55,14 @@ class TestMessageDeliveryFields:
     def test_error_defaults_none(self):
         assert MessageDelivery.model_fields["error"].default is None
 
+    def test_has_attempts_field(self):
+        assert "attempts" in MessageDelivery.model_fields
+
+    def test_attempts_defaults_zero(self):
+        # A failed row is re-opened by `claim`, so the counter is what bounds a
+        # retry instead of attempting a permanently rejected message every tick.
+        assert MessageDelivery.model_fields["attempts"].default == 0
+
 
 class TestMessageDeliverySettings:
     def test_settings_name(self):

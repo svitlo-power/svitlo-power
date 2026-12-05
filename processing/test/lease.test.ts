@@ -8,10 +8,15 @@ import type { MetricsService } from "../src/metrics/metrics.service.js";
  */
 function metrics() {
   const held: boolean[] = [];
+  const deliveryHeld: boolean[] = [];
   const recorder = {
     held,
+    deliveryHeld,
     setShadowLeaseHeld: (value: boolean) => {
       held.push(value);
+    },
+    setMessageDeliveryLeaseHeld: (value: boolean) => {
+      deliveryHeld.push(value);
     },
     leaseAcquisition: () => undefined,
     leaseLoss: () => undefined,
@@ -212,4 +217,49 @@ test("the lease gauge tracks acquisition, loss and release", async () => {
   // that is supposed to compare.
   await lease.release();
   assert.deepEqual(gauge.held, [true, false]);
+});
+
+test("the delivery lease reports its own held gauge", async () => {
+  // One gauge could not say which fence this replica holds: the snapshot and
+  // delivery leases are independent singleton jobs.
+  const redis = fakeRedis();
+  const snapshot = metrics();
+  const delivery = metrics();
+  const lease = new ProcessingLease(
+    redis as never,
+    {
+      key: "lock:processing:message-delivery:v1",
+      label: "MessageDelivery",
+      instanceId: "processing-1",
+    },
+    delivery,
+  );
+
+  await lease.acquire();
+  assert.deepEqual(delivery.deliveryHeld, [true]);
+  // The snapshot gauge is untouched: a delivery tick is not a snapshot lease.
+  assert.deepEqual(snapshot.held, []);
+
+  await lease.release();
+  assert.deepEqual(delivery.deliveryHeld, [true, false]);
+});
+
+test("renewal can be stopped without releasing the lease", async () => {
+  const redis = fakeRedis();
+  const lease = new ProcessingLease(
+    redis as never,
+    {
+      key: "lock:processing:message-delivery:v1",
+      label: "MessageDelivery",
+      instanceId: "processing-1",
+    },
+    metrics(),
+  );
+  await lease.acquire();
+
+  // A tick renews for its own duration and then stops: keeping the loop alive
+  // would hold a lease for an instance that is otherwise idle.
+  lease.stopRenewing();
+  assert.equal(lease.isHolder, true);
+  assert.equal(redis.store.has("lock:processing:message-delivery:v1"), true);
 });

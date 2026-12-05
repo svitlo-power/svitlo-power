@@ -32,8 +32,9 @@ Python producer, which stays authoritative.
 | `PROCESSING_RECONCILIATION_INTERVAL_SECONDS` | `300`                             | Safety-net reconciliation cadence                                                                                                                                                                                        |
 | `PROCESSING_REFRESH_COALESCE_MS`             | `500`                             | Refresh debounce window                                                                                                                                                                                                  |
 | `PROCESSING_COMPARISON_MAX_SKEW_SECONDS`     | `120`                             | Maximum tolerated age gap between the compared snapshots                                                                                                                                                                 |
-| `PROCESSING_LEASE_TTL_SECONDS`               | `30`                              | Shadow lease TTL                                                                                                                                                                                                         |
-| `PROCESSING_LEASE_RENEW_INTERVAL_SECONDS`    | `10`                              | Shadow lease renewal cadence                                                                                                                                                                                             |
+| `PROCESSING_LEASE_TTL_SECONDS`               | `30`                              | Snapshot lease TTL (the delivery lease uses the same value)                                                                                                                                                              |
+| `PROCESSING_LEASE_RENEW_INTERVAL_SECONDS`    | `10`                              | Lease renewal cadence                                                                                                                                                                                                    |
+| `TELEGRAM_TIMEOUT_MS`                        | `10000`                           | Bound on one Telegram `sendMessage` call while the Processor owns delivery                                                                                                                                               |
 | `DEYE_REPORT_INTERVAL`                       | `300`                             | Reporter cadence used for the assumed-offline threshold                                                                                                                                                                  |
 | `DEYE_ASSUMED_OFFLINE_REPORTS`               | `2`                               | Missed reports before a station counts as offline                                                                                                                                                                        |
 | `PROCESSING_LOG_LEVEL`                       | `info`                            | Pino log level                                                                                                                                                                                                           |
@@ -353,7 +354,7 @@ convention:
 | `FEATURE_DEYE_POLLING_PROCESSING`     | on                                      |
 | `FEATURE_PING_CHECK_PROCESSING`       | on                                      |
 | `FEATURE_CLEANUP_PROCESSING`          | **off** (the legacy job is inverted)    |
-| `FEATURE_MESSAGE_DELIVERY_PROCESSING` | **off** (the back-end sends in-process) |
+| `FEATURE_MESSAGE_DELIVERY_PROCESSING` | on (the back-end hands over)            |
 
 The cleanup gate is corrected in the Python job by 6.4. Until then "flag off"
 does **not** restore the legacy cleanup job, so the rollback for that capability
@@ -387,8 +388,10 @@ cannot diverge from delivery.
 
 The Processor's tick is fenced by `MESSAGE_DELIVERY_LEASE_KEY`, a lease
 separate from the snapshot one: a slow Telegram call must not block snapshot
-builds. Delivery is idempotent per `delivery_id`, so a lease transfer mid-tick
-cannot double-send.
+builds, and a snapshot rebuild must not delay delivery. The tick renews that
+lease for its own duration and stops renewing when it ends, so an idle instance
+does not keep a lease alive. Delivery is idempotent per `delivery_id`, so a
+lease transfer mid-tick cannot double-send.
 
 ### Delivery channels
 
@@ -417,6 +420,13 @@ content, so a re-render of the same tick dedups. A forced retry answers `200`
 with `status: duplicate` instead of sending again, and the record survives a
 Redis flush. `last_sent_time` is stamped on a successful send only, so a
 rollback to the legacy in-process send does not re-send the same tick.
+
+A `failed` row is **not** terminal: `claim` re-opens it, so a transient Telegram
+outage or a temporarily token-less bot is retried on the next tick instead of
+being silently dropped. The `attempts` counter is what bounds that, and a
+duplicate whose row is still `pending` reports the caller's own clock rather
+than the claim time, so a message that never went out cannot get a
+`last_sent_time`.
 
 ### Model relations
 

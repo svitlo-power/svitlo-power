@@ -48,6 +48,30 @@ test("shadow mode off reports the mode gauge as 0 and leaves the timestamp unset
   assert.equal(sample(body, "processing_shadow_lease_held"), "0");
 });
 
+test("the delivery lease has its own held gauge", async () => {
+  // One gauge could not say which fence this replica holds: the snapshot and
+  // delivery leases are independent singleton jobs.
+  const service = metrics(false);
+
+  assert.equal(
+    sample(
+      await service.registry.metrics(),
+      "processor_capability_message_delivery_lease_held",
+    ),
+    "0",
+  );
+
+  service.setMessageDeliveryLeaseHeld(true);
+  const body = await service.registry.metrics();
+
+  assert.equal(
+    sample(body, "processor_capability_message_delivery_lease_held"),
+    "1",
+  );
+  // Holding the delivery lease is not holding the snapshot one.
+  assert.equal(sample(body, "processing_shadow_lease_held"), "0");
+});
+
 test("a completed comparison replaces the seeded parity and timestamp", async () => {
   const service = metrics(true);
   const before = Date.now() / 1000;

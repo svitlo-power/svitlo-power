@@ -14,6 +14,7 @@ import {
   MessageDeliveryService,
   TelegramDeliveryError,
 } from "../messages/delivery/message-delivery.service.js";
+import { MessageSendError } from "../messages/delivery/message-sender.js";
 
 /**
  * Message delivery.
@@ -60,9 +61,24 @@ export class MessageDeliverController {
           error: "Bad Gateway",
           statusCode: 502,
           deliveryId: error.deliveryId,
+          channel: "telegram",
+          upstreamStatus: upstreamStatus(error),
         });
       }
       throw error;
     }
   }
+}
+
+/**
+ * The upstream status a failure carries, where the channel has one.
+ *
+ * `MessageSendError` is what the senders raise, so its `status` is the number
+ * the body has to keep; a failure without one reports `0`, which is what a
+ * network failure already means.
+ */
+function upstreamStatus(error: TelegramDeliveryError): number {
+  const cause = (error as Error & { cause?: unknown }).cause;
+  if (cause instanceof MessageSendError) return cause.status;
+  return 0;
 }

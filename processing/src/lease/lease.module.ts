@@ -6,9 +6,20 @@ import { processingConfig } from "../config/processing.config.js";
 import { RedisModule } from "../infrastructure/redis/redis.module.js";
 import { MetricsModule } from "../metrics/metrics.module.js";
 import { MetricsService } from "../metrics/metrics.service.js";
-import { LEASE_KEY, SHADOW_LEASE_KEY } from "../shared.js";
-import { PROCESSING_LEASE, REDIS_WRITER } from "../tokens.js";
+import {
+  LEASE_KEY,
+  MESSAGE_DELIVERY_LEASE_KEY,
+  SHADOW_LEASE_KEY,
+} from "../shared.js";
+import {
+  MESSAGE_DELIVERY_LEASE,
+  PROCESSING_LEASE,
+  REDIS_WRITER,
+} from "../tokens.js";
 import { ProcessingLease } from "./processing-lease.service.js";
+
+/** Which singleton job a lease fences; also the label its metrics carry. */
+export type LeaseScope = "Snapshot" | "Shadow" | "MessageDelivery";
 
 /**
  * Chooses the lease namespace for the configured mode.
@@ -22,9 +33,56 @@ export function leaseKeyFor(publishEnabled: boolean): string {
   return publishEnabled ? LEASE_KEY : SHADOW_LEASE_KEY;
 }
 
+/** The snapshot fence's namespace, which follows the publish flag. */
+export function snapshotLeaseScope(publishEnabled: boolean): LeaseScope {
+  return publishEnabled ? "Snapshot" : "Shadow";
+}
+
+/**
+ * Builds the provider for one lease.
+ *
+ * `scope` is passed explicitly rather than derived from the key: the message
+ * delivery key is neither the snapshot nor the shadow one, and labelling it
+ * from its shape would report it as a snapshot lease.
+ */
+export function leaseProvider(token: symbol, key: string, scope: LeaseScope) {
+  return {
+    provide: token,
+    inject: [REDIS_WRITER, processingConfig.KEY, MetricsService],
+    useFactory: (
+      redis: RedisClientType,
+      config: ConfigType<typeof processingConfig>,
+      metrics: MetricsService,
+    ) => {
+      const logger = new Logger("ProcessingLease");
+      const instanceId = `processing-${process.pid}-${randomUUID().slice(0, 8)}`;
+      return new ProcessingLease(
+        redis,
+        {
+          key,
+          label: scope,
+          instanceId,
+          ttlSeconds: config.leaseTtlSeconds,
+          renewIntervalSeconds: config.leaseRenewIntervalSeconds,
+          onAcquired: () => {
+            metrics.leaseAcquisition(scope);
+          },
+          onLost: () => {
+            logger.warn(`${scope} lease lost by ${instanceId}`);
+            metrics.leaseLoss(scope);
+          },
+        },
+        metrics,
+      );
+    },
+  };
+}
+
 @Module({
   imports: [RedisModule, MetricsModule],
   providers: [
+    // The snapshot key follows the publish flag, so its provider resolves the
+    // key and the scope from configuration rather than being a static entry.
     {
       provide: PROCESSING_LEASE,
       inject: [REDIS_WRITER, processingConfig.KEY, MetricsService],
@@ -32,33 +90,21 @@ export function leaseKeyFor(publishEnabled: boolean): string {
         redis: RedisClientType,
         config: ConfigType<typeof processingConfig>,
         metrics: MetricsService,
-      ) => {
-        const logger = new Logger("ProcessingLease");
-        const instanceId = `processing-${process.pid}-${randomUUID().slice(0, 8)}`;
-        return new ProcessingLease(
-          redis,
-          {
-            key: leaseKeyFor(config.publishEnabled),
-            instanceId,
-            ttlSeconds: config.leaseTtlSeconds,
-            renewIntervalSeconds: config.leaseRenewIntervalSeconds,
-            onAcquired: () => {
-              metrics.leaseAcquisition();
-            },
-            onLost: () => {
-              // The lease key follows the publish flag, so the namespace is
-              // production after the cutover; naming it "shadow" there would
-              // send an operator looking at the wrong keys.
-              const scope = config.publishEnabled ? "Snapshot" : "Shadow";
-              logger.warn(`${scope} lease lost by ${instanceId}`);
-              metrics.leaseLoss();
-            },
-          },
-          metrics,
-        );
-      },
+      ) =>
+        leaseProvider(
+          PROCESSING_LEASE,
+          leaseKeyFor(config.publishEnabled),
+          snapshotLeaseScope(config.publishEnabled),
+        ).useFactory(redis, config, metrics),
     },
+    // A separate fence: a slow Telegram call must not block snapshot builds,
+    // and a snapshot rebuild must not delay delivery (#227).
+    leaseProvider(
+      MESSAGE_DELIVERY_LEASE,
+      MESSAGE_DELIVERY_LEASE_KEY,
+      "MessageDelivery",
+    ),
   ],
-  exports: [PROCESSING_LEASE],
+  exports: [PROCESSING_LEASE, MESSAGE_DELIVERY_LEASE],
 })
 export class LeaseModule {}

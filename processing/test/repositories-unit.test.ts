@@ -529,7 +529,14 @@ test("a duplicate key is a claim that already exists, not a failure", async () =
   // fake answers the insert with a duplicate key and the read with the row the
   // first attempt created.
   const { model } = fakeModel([], {
-    readDocuments: [{ _id: id(), delivery_id: "0123456789abcdef" }],
+    readDocuments: [
+      {
+        _id: id(),
+        delivery_id: "0123456789abcdef",
+        status: "sent",
+        attempts: 0,
+      },
+    ],
     createError: { code: 11000, message: "E11000 duplicate key" },
   });
   const repository = new MessageDeliveriesRepository(model);
@@ -543,6 +550,50 @@ test("a duplicate key is a claim that already exists, not a failure", async () =
 
   assert.equal(result.claimed, false);
   assert.equal(result.delivery.deliveryId, "0123456789abcdef");
+});
+
+test("a failed row is re-opened so the next tick retries it", async () => {
+  // A `failed` row is not terminal: the unique index stays the only guarantee,
+  // and the row is flipped back to `pending` so a transient channel outage
+  // cannot silently drop a message (#227).
+  const messageId = id();
+  const { model, calls } = fakeModel([], {
+    readDocuments: [
+      {
+        _id: id(),
+        delivery_id: "0123456789abcdef",
+        status: "failed",
+        error: "telegram 502",
+        attempts: 1,
+      },
+    ],
+    createError: { code: 11000, message: "E11000 duplicate key" },
+  });
+  const repository = new MessageDeliveriesRepository(model);
+
+  const result = await repository.claim({
+    deliveryId: "0123456789abcdef",
+    messageId: oid(messageId),
+    channelId: "42",
+    scheduledAt: new Date("2026-12-04T19:00:00Z"),
+  });
+
+  assert.equal(result.claimed, true);
+  assert.equal(
+    (result as { retried?: boolean }).retried,
+    true,
+    "a re-opened row must be reported as a retry",
+  );
+  assert.equal(result.delivery.status, "pending");
+  assert.equal(result.delivery.error, null);
+  assert.equal(result.delivery.attempts, 1);
+  // The re-open is an update, not a second insert: the unique index is the
+  // whole idempotency guarantee. `calls` is insert, read-back, re-open.
+  const reopen = calls[calls.length - 1];
+  assert.deepEqual(reopen.filter, { delivery_id: "0123456789abcdef" });
+  assert.deepEqual(reopen.options, {
+    $set: { status: "pending", error: null },
+  });
 });
 
 test("a non-duplicate insert failure propagates", async () => {
@@ -595,5 +646,8 @@ test("markSent and markFailed target the delivery id", async () => {
   await repository.markFailed("0123456789abcdef", "telegram 502");
   assert.deepEqual(calls[1].options, {
     $set: { status: "failed", error: "telegram 502" },
+    // The counter is what bounds a retry, so a permanently rejected message is
+    // not attempted on every tick forever.
+    $inc: { attempts: 1 },
   });
 });

@@ -21,12 +21,16 @@ export interface MessageDeliveryRecord {
   createdAt: Date;
   sentAt: Date | null;
   error: string | null;
+  /** Consecutive failed attempts, so a retry can be bounded. */
+  attempts: number;
 }
 
 /** Outcome of a claim attempt. */
 export type ClaimResult =
   | { claimed: true; delivery: MessageDeliveryRecord }
-  | { claimed: false; delivery: MessageDeliveryRecord };
+  | { claimed: false; delivery: MessageDeliveryRecord }
+  /** A previous attempt failed and may be claimed again. */
+  | { claimed: true; retried: true; delivery: MessageDeliveryRecord };
 
 /**
  * Access to `message_deliveries`.
@@ -49,7 +53,9 @@ export class MessageDeliveriesRepository {
    *
    * Returns `claimed: false` with the existing row when the unique index
    * rejects the insert, which is the duplicate path the endpoint answers with
-   * `200 status: duplicate`.
+   * `200 status: duplicate`. A row left `failed` by an earlier attempt is
+   * **not** a duplicate: it is handed back as a retry so a transient Telegram
+   * outage or a temporarily token-less bot cannot silently drop a message.
    */
   async claim(data: {
     deliveryId: string;
@@ -65,6 +71,7 @@ export class MessageDeliveriesRepository {
         status: "pending",
         scheduled_at: data.scheduledAt,
         created_at: new Date(),
+        attempts: 0,
       });
       return {
         claimed: true,
@@ -81,7 +88,21 @@ export class MessageDeliveriesRepository {
         // shown to exist.
         throw error;
       }
-      return { claimed: false, delivery: existing };
+      if (existing.status !== "failed") {
+        return { claimed: false, delivery: existing };
+      }
+      // A failed row is re-opened rather than duplicated: the unique index
+      // stays the only guarantee, and the attempt counter is what keeps a
+      // permanently rejected message from being retried forever.
+      await this.model.updateOne(
+        { delivery_id: data.deliveryId },
+        { $set: { status: "pending", error: null } },
+      );
+      return {
+        claimed: true,
+        retried: true,
+        delivery: { ...existing, status: "pending", error: null },
+      };
     }
   }
 
@@ -103,11 +124,17 @@ export class MessageDeliveriesRepository {
     );
   }
 
-  /** Marks a claimed row as failed, keeping the reason for the operator. */
+  /**
+   * Records a failed attempt, keeping the reason for the operator.
+   *
+   * The row stays claimable: `claim` re-opens a `failed` row, so the next tick
+   * retries it. `attempts` is incremented so a caller can give up on a message
+   * that keeps failing instead of retrying it on every tick forever.
+   */
   async markFailed(deliveryId: string, error: string): Promise<void> {
     await this.model.updateOne(
       { delivery_id: deliveryId },
-      { $set: { status: "failed", error } },
+      { $set: { status: "failed", error }, $inc: { attempts: 1 } },
     );
   }
 }
@@ -138,5 +165,6 @@ function toMessageDeliveryRecord(
     createdAt: document.created_at as Date,
     sentAt: document.sent_at ?? null,
     error: document.error ?? null,
+    attempts: document.attempts ?? 0,
   };
 }

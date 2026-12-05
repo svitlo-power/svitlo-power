@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { MessageDeliverRequestDto } from "../src/http/message-deliver.dto.js";
+import { plainToInstance } from "class-transformer";
+import { validate } from "class-validator";
+import {
+  MessageDeliverRequestDto,
+  type MessageDeliverRequestDto as MessageDeliverRequestDtoType,
+} from "../src/http/message-deliver.dto.js";
 import {
   MessageDeliveryService,
   TelegramDeliveryError,
@@ -21,8 +26,8 @@ const MESSAGE_ID = "507f1f77bcf86cd799439099";
 const BOT_ID = "507f1f77bcf86cd799439001";
 
 function request(
-  overrides: Partial<MessageDeliverRequestDto> = {},
-): MessageDeliverRequestDto {
+  overrides: Partial<MessageDeliverRequestDtoType> = {},
+): MessageDeliverRequestDtoType {
   return {
     deliveryId: DELIVERY_ID,
     messageId: MESSAGE_ID,
@@ -47,6 +52,7 @@ type ClaimOutcome = {
     createdAt: Date;
     sentAt: Date | null;
     error: string | null;
+    attempts: number;
   };
 };
 
@@ -83,6 +89,7 @@ function harness(
           createdAt: new Date("2026-12-04T19:00:00.000Z"),
           sentAt: null,
           error: null,
+          attempts: 0,
         },
       };
     },
@@ -135,15 +142,12 @@ function harness(
     observeMessageDeliveryDuration: () => undefined,
   };
 
-  const config = { capabilities: { messageDelivery: true } };
-
   const service = new MessageDeliveryService(
     deliveries as never,
     bots as never,
     messages as never,
     senders as never,
     metrics as never,
-    config as never,
   );
 
   return { service, calls, sent, marked };
@@ -184,6 +188,7 @@ test("a forced retry is a duplicate and does not send again", async () => {
         createdAt: new Date("2026-12-04T19:00:00.000Z"),
         sentAt: new Date("2026-12-04T19:00:01.000Z"),
         error: null,
+        attempts: 0,
       },
     }),
   });
@@ -198,7 +203,10 @@ test("a forced retry is a duplicate and does not send again", async () => {
   assert.deepEqual(marked, []);
 });
 
-test("a duplicate with no sent_at falls back to the claim time", async () => {
+test("a duplicate whose row is still pending does not backdate last_sent", async () => {
+  // The row exists but nothing has been sent: reporting the claim time as
+  // `lastSentTime` would make the back-end stamp a `last_sent_time` for a
+  // message that never went out, shifting the next tick earlier.
   const { service } = harness({
     claim: async () => ({
       claimed: false,
@@ -212,13 +220,17 @@ test("a duplicate with no sent_at falls back to the claim time", async () => {
         createdAt: new Date("2026-12-04T18:59:59.000Z"),
         sentAt: null,
         error: null,
+        attempts: 0,
       },
     }),
   });
 
+  const before = Date.now();
   const result = await service.deliver(request());
 
-  assert.equal(result.lastSentTime, "2026-12-04T18:59:59.000Z");
+  assert.equal(result.status, "duplicate");
+  // The caller's own clock, not the claim time.
+  assert.ok(Date.parse(result.lastSentTime) >= before - 1000);
 });
 
 test("an upstream failure is reported and the row is marked failed", async () => {
@@ -233,10 +245,50 @@ test("an upstream failure is reported and the row is marked failed", async () =>
   assert.equal(marked[0].startsWith(`failed:${DELIVERY_ID}:`), true);
 });
 
+test("a failed row is retried by the next claim", async () => {
+  // The claim is what makes a retry safe: a `failed` row is re-opened rather
+  // than treated as an already-sent duplicate, so a transient channel outage
+  // cannot silently drop a message.
+  const { service, sent } = harness({
+    claim: async () => ({
+      claimed: true,
+      delivery: {
+        id: "1",
+        deliveryId: DELIVERY_ID,
+        messageId: MESSAGE_ID,
+        channelId: "42",
+        status: "pending" as const,
+        scheduledAt: new Date("2026-12-04T19:00:00.000Z"),
+        createdAt: new Date("2026-12-04T19:00:00.000Z"),
+        sentAt: null,
+        error: null,
+        attempts: 1,
+      },
+    }),
+  });
+
+  const result = await service.deliver(request());
+
+  assert.equal(result.status, "sent");
+  assert.deepEqual(sent, ["Hello"]);
+});
+
+test("an unparseable scheduledAt is refused before it claims an id", async () => {
+  const { service, calls } = harness();
+
+  await assert.rejects(
+    service.deliver(request({ scheduledAt: "not-a-date" })),
+    /not a valid date/,
+  );
+
+  // Nothing was claimed, so no row with an invalid `scheduled_at` exists.
+  assert.deepEqual(calls, []);
+});
+
 test("a bot without a token fails without sending", async () => {
   const { service, sent, marked } = harness({ token: null });
 
-  await assert.rejects(service.deliver(request()), /no token/);
+  await assert.rejects(service.deliver(request()), TelegramDeliveryError);
 
   assert.deepEqual(sent, []);
   assert.equal(marked[0].startsWith(`failed:${DELIVERY_ID}:`), true);
@@ -251,4 +303,48 @@ test("no message id skips the last_sent stamp", async () => {
     calls.some((call) => call.startsWith("setLastSent")),
     false,
   );
+});
+
+/**
+ * The wire shape.
+ *
+ * `deliveryId` is the dedup key, so an arbitrary caller-chosen value must not
+ * be able to claim a slot in the ledger, and `scheduledAt` is persisted — an
+ * unparseable value would write an invalid `scheduled_at` row.
+ */
+test("the request accepts the shape both implementations produce", async () => {
+  const errors = await validate(
+    plainToInstance(MessageDeliverRequestDto, request()),
+  );
+
+  assert.deepEqual(errors, []);
+});
+
+test("a deliveryId that is not a 16-char hex prefix is rejected", async () => {
+  for (const deliveryId of [
+    "",
+    "short",
+    "0123456789abcde",
+    "0123456789abcdef0",
+    "zzzzzzzzzzzzzzzz",
+  ]) {
+    const errors = await validate(
+      plainToInstance(MessageDeliverRequestDto, request({ deliveryId })),
+    );
+    assert.ok(
+      errors.some((error) => error.property === "deliveryId"),
+      `expected ${JSON.stringify(deliveryId)} to be rejected`,
+    );
+  }
+});
+
+test("an unparseable scheduledAt is rejected", async () => {
+  const errors = await validate(
+    plainToInstance(
+      MessageDeliverRequestDto,
+      request({ scheduledAt: "not-a-date" }),
+    ),
+  );
+
+  assert.ok(errors.some((error) => error.property === "scheduledAt"));
 });

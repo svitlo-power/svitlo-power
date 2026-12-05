@@ -28,6 +28,13 @@ export class MessageDeliverySchemaClass {
   created_at?: Date | null;
   sent_at?: Date | null;
   error?: string | null;
+  /**
+   * Consecutive failed attempts, incremented by `markFailed`.
+   *
+   * A failed row is re-opened by `claim`, so this is what lets a caller give
+   * up on a permanently rejected message instead of retrying it every tick.
+   */
+  attempts?: number | null;
 }
 
 export const MessageDeliverySchema = SchemaFactory.createForClass(

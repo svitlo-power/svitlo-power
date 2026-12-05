@@ -65,9 +65,16 @@ function harness(
     },
   };
 
+  const leaseCalls: string[] = [];
+
   const lease = {
     isHolder: overrides.holder === undefined ? true : overrides.holder,
-    acquire: overrides.acquire ?? (async () => true),
+    acquire: async () => {
+      leaseCalls.push("acquire");
+      return overrides.acquire ? overrides.acquire() : true;
+    },
+    start: () => leaseCalls.push("start"),
+    stopRenewing: () => leaseCalls.push("stopRenewing"),
   };
 
   const messages = {
@@ -106,18 +113,15 @@ function harness(
     },
   };
 
-  const metrics = { jobExecution: () => undefined };
-
   const job = new MessageDeliveryJob(
     config as never,
     lease as never,
     messages as never,
     render as never,
     delivery as never,
-    metrics as never,
   );
 
-  return { job, calls, delivered };
+  return { job, calls, delivered, leaseCalls };
 }
 
 test("the tick delivers the messages the Processor owns", async () => {
@@ -171,6 +175,24 @@ test("a replica that can acquire the lease delivers", async () => {
 
   assert.equal(result.skipped, false);
   assert.equal(delivered.length, 1);
+});
+
+test("the tick renews its lease and stops renewing when it ends", async () => {
+  // The lease TTL is shorter than a slow tick, so it has to be renewed while
+  // the tick runs — and not kept alive afterwards by an idle instance.
+  const { job, leaseCalls } = harness();
+
+  await job.run();
+
+  assert.deepEqual(leaseCalls, ["start", "stopRenewing"]);
+});
+
+test("a skipped tick does not renew a lease it never held", async () => {
+  const { job, leaseCalls } = harness({ capability: false });
+
+  await job.run();
+
+  assert.deepEqual(leaseCalls, []);
 });
 
 test("a message that is not due yet waits", async () => {

@@ -78,12 +78,16 @@ def _due_item(next_send_time=None):
 def processing_flag_on():
     """Defaults every case to the Processor path.
 
-    `feature_flags` is a process-wide singleton, so a case that flips
-    `MESSAGE_DELIVERY_PROCESSING` would otherwise change what the next one sees.
+    `feature_flags` is a process-wide singleton, so the previous value is
+    restored rather than forced: forcing it on would leak the enabled state into
+    every other test module in the process, which already sets it globally.
     """
+    previous = feature_flags.is_enabled(FeatureFlag.MESSAGE_DELIVERY_PROCESSING)
     feature_flags.set_enabled(FeatureFlag.MESSAGE_DELIVERY_PROCESSING, True)
     yield
-    feature_flags.set_enabled(FeatureFlag.MESSAGE_DELIVERY_PROCESSING, True)
+    feature_flags.set_enabled(
+        FeatureFlag.MESSAGE_DELIVERY_PROCESSING, previous
+    )
 
 
 class TestMessageProcessorServiceInit:
@@ -353,6 +357,103 @@ class TestMessageProcessorServicePeriodicSend:
             await service.periodic_send()
 
         client.close.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_one_client_is_shared_by_the_whole_tick(self):
+        """A session per message would mean a new TCP+TLS connection each time."""
+        messages_repo = MagicMock(spec=IMessagesRepository)
+        messages_repo.get_messages = AsyncMock(
+            return_value=[_due_message("first"), _due_message("second")]
+        )
+        messages_repo.set_last_sent = AsyncMock()
+
+        generator = MagicMock(spec=IMessageGeneratorService)
+        generator.generate_message = AsyncMock(return_value=_due_item())
+
+        client = MagicMock()
+        client.post = AsyncMock(return_value={"success": True})
+        client.close = AsyncMock()
+
+        service = _service(messages_repo=messages_repo, generator=generator)
+        with patch(
+            "app.services.message_processor.service.build_client",
+            return_value=client,
+        ) as build:
+            await service.periodic_send()
+
+        build.assert_called_once()
+        assert client.post.await_count == 2
+        client.close.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_a_retry_of_an_unsent_tick_keeps_the_same_delivery_id(self):
+        """`next_send_time` is clamped to now, so it moves on every render.
+
+        Anchoring on `last_sent_time + timeout` keeps the tick stable, so a
+        retry after a lost response dedups instead of sending twice (#227).
+        """
+        messages_repo = MagicMock(spec=IMessagesRepository)
+        message = _due_message()
+        last_sent = datetime.now(timezone.utc) - timedelta(seconds=600)
+        message.last_sent_time = last_sent
+        messages_repo.get_messages = AsyncMock(return_value=[message])
+        messages_repo.set_last_sent = AsyncMock()
+
+        generator = MagicMock(spec=IMessageGeneratorService)
+        # The generator clamps a past tick to "now".
+        generator.generate_message = AsyncMock(
+            return_value=_due_item(
+                next_send_time=datetime.now(timezone.utc) - timedelta(seconds=1)
+            )
+        )
+
+        client = MagicMock()
+        client.post = AsyncMock(return_value={"success": True})
+        client.close = AsyncMock()
+
+        service = _service(messages_repo=messages_repo, generator=generator)
+        with patch(
+            "app.services.message_processor.service.build_client",
+            return_value=client,
+        ):
+            await service.periodic_send()
+
+        expected = last_sent + timedelta(seconds=300)
+        _, payload = client.post.await_args.args
+        assert payload["scheduledAt"] == expected.isoformat()
+        assert payload["deliveryId"] == compute_delivery_id(
+            str(message.id), "channel", expected
+        )
+
+    @pytest.mark.asyncio
+    async def test_a_misconfigured_client_falls_back_to_the_legacy_send(self):
+        """A broken client must not silently drop every message for a tick."""
+        messages_repo = MagicMock(spec=IMessagesRepository)
+        messages_repo.get_messages = AsyncMock(
+            return_value=[_due_message("first"), _due_message("second")]
+        )
+        messages_repo.set_last_sent = AsyncMock()
+
+        generator = MagicMock(spec=IMessageGeneratorService)
+        generator.generate_message = AsyncMock(return_value=_due_item())
+
+        telegram = MagicMock(spec=TelegramService)
+        telegram.send_message = AsyncMock()
+
+        service = _service(
+            messages_repo=messages_repo,
+            generator=generator,
+            telegram=telegram,
+        )
+        with patch(
+            "app.services.message_processor.service.build_client",
+            side_effect=Exception("PROCESSING_API_URL is not configured"),
+        ) as build:
+            await service.periodic_send()
+
+        # Once for the tick, then the rollback path delivered both messages.
+        build.assert_called_once()
+        assert telegram.send_message.await_count == 2
 
 
 class TestMessageProcessorServiceLegacySend:

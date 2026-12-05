@@ -2,9 +2,8 @@ import { Inject, Injectable, Logger } from "@nestjs/common";
 import { ConfigType } from "@nestjs/config";
 import { processingConfig } from "../../config/processing.config.js";
 import { MessagesRepository } from "../../database/repositories/messages.repository.js";
-import { PROCESSING_LEASE } from "../../tokens.js";
+import { MESSAGE_DELIVERY_LEASE } from "../../tokens.js";
 import { ProcessingLease } from "../../lease/processing-lease.service.js";
-import { MetricsService } from "../../metrics/metrics.service.js";
 import { computeDeliveryId } from "./delivery-id.js";
 import { MessageDeliveryService } from "./message-delivery.service.js";
 import { MessageRenderService } from "./message-render.service.js";
@@ -39,11 +38,11 @@ export class MessageDeliveryJob {
   constructor(
     @Inject(processingConfig.KEY)
     private readonly config: ConfigType<typeof processingConfig>,
-    @Inject(PROCESSING_LEASE) private readonly lease: ProcessingLease,
+    @Inject(MESSAGE_DELIVERY_LEASE)
+    private readonly lease: ProcessingLease,
     private readonly messages: MessagesRepository,
     private readonly render: MessageRenderService,
     private readonly delivery: MessageDeliveryService,
-    private readonly metrics: MetricsService,
   ) {}
 
   /**
@@ -85,6 +84,26 @@ export class MessageDeliveryJob {
       return result;
     }
 
+    // The lease has a TTL shorter than a slow tick, so it is renewed for as
+    // long as this tick runs: otherwise it would expire mid-tick and a second
+    // replica could deliver the same `migrated=true` set concurrently.
+    //
+    // `start()` only arms the renewal loop — it does not take the lease, which
+    // is why a standby that failed to acquire above never reaches this point.
+    // `release()` is the caller's to call: the scheduler owns the lease between
+    // ticks, and only a graceful shutdown should give it up.
+    this.lease.start();
+    try {
+      return await this.deliverDue(result);
+    } finally {
+      this.lease.stopRenewing();
+    }
+  }
+
+  /** Walks the due messages, recording one outcome per message. */
+  private async deliverDue(
+    result: DeliveryTickResult,
+  ): Promise<DeliveryTickResult> {
     // Only the messages the Processor owns; the back-end tick has the
     // complementary `migrated=false` set, so exactly one sender is live per
     // message (#227).
@@ -128,7 +147,6 @@ export class MessageDeliveryJob {
       }
     }
 
-    this.metrics.jobExecution("message-delivery", "ok", 0);
     this.logger.log(
       `Message delivery tick: considered=${result.considered} sent=${result.sent} duplicates=${result.duplicates} failed=${result.failed}`,
     );

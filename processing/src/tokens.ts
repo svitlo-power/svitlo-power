@@ -9,6 +9,13 @@ export const REDIS_WRITER = Symbol("REDIS_WRITER");
  */
 export const REDIS_SUBSCRIBER = Symbol("REDIS_SUBSCRIBER");
 export const PROCESSING_LEASE = Symbol("PROCESSING_LEASE");
+/**
+ * Lease fencing the message delivery tick.
+ *
+ * A separate fence from {@link PROCESSING_LEASE}: delivery must not block
+ * snapshot builds, and a snapshot rebuild must not delay delivery (#227).
+ */
+export const MESSAGE_DELIVERY_LEASE = Symbol("MESSAGE_DELIVERY_LEASE");
 export const SNAPSHOT_BUILDER = Symbol("SNAPSHOT_BUILDER");
 export const SHADOW_COMPARATOR = Symbol("SHADOW_COMPARATOR");
 /**

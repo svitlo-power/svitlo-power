@@ -1073,7 +1073,8 @@
         "properties": {
           "deliveryId": {
             "type": "string",
-            "description": "Back-end-computed sha256 prefix of `template_id|recipient_id|scheduled_at_iso|params_json`."
+            "description": "Back-end-computed sha256 prefix of `template_id|recipient_id|scheduled_at_iso|params_json`.",
+            "pattern": "^[0-9a-f]{16}$"
           },
           "messageId": {
             "type": "string",

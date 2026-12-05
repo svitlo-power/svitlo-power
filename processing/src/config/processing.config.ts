@@ -105,6 +105,14 @@ export interface ProcessingConfiguration {
   leaseTtlSeconds: number;
   leaseRenewIntervalSeconds: number;
   /**
+   * Bound on one Telegram `sendMessage` call.
+   *
+   * A hung channel call must not hold the delivery tick open: the tick renews
+   * the delivery lease while it runs, so an unbounded send would also keep a
+   * lease alive on an instance that is making no progress.
+   */
+  telegramTimeoutMs: number;
+  /**
    * Phase 6 capability ownership, with per-capability polarity. See
    * {@link readCapabilityFlags}.
    */
@@ -238,6 +246,7 @@ export const processingConfig = registerAs(
     leaseRenewIntervalSeconds: Number(
       process.env.PROCESSING_LEASE_RENEW_INTERVAL_SECONDS ?? 10,
     ),
+    telegramTimeoutMs: Number(process.env.TELEGRAM_TIMEOUT_MS ?? 10_000),
     capabilities: readCapabilityFlags(process.env),
   }),
 );

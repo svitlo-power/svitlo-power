@@ -32,12 +32,19 @@ class RecordingPushSender implements MessageSender {
   }
 }
 
+/** The sender under test, with a bounded channel timeout. */
+function sender(): TelegramSender {
+  return new TelegramSender({
+    telegramTimeoutMs: 10_000,
+  } as never);
+}
+
 test("the Telegram sender declares its channel", () => {
-  assert.equal(new TelegramSender().channel, "telegram");
+  assert.equal(sender().channel, "telegram");
 });
 
 test("the registry resolves a sender by channel", () => {
-  const telegram = new TelegramSender();
+  const telegram = sender();
   const registry = new MessageSenderRegistry([telegram]);
 
   assert.equal(registry.senderFor("telegram"), telegram);
@@ -62,7 +69,7 @@ test("a second channel is a registry entry, not a delivery change", () => {
   // Cast through the registry's own type: a real push channel means adding
   // "push" to `MessageChannel`, which is a deliberate contract change.
   const registry = new MessageSenderRegistry([
-    new TelegramSender(),
+    sender(),
     push as unknown as MessageSender<TelegramTarget>,
   ]);
 
@@ -74,7 +81,7 @@ test("a second channel is a registry entry, not a delivery change", () => {
 });
 
 test("the interface hands over a target and content only", async () => {
-  const telegram = new TelegramSender();
+  const telegram = sender();
   const target: TelegramTarget = {
     channel: "telegram",
     botToken: "tok",
@@ -116,7 +123,7 @@ test("the sender posts the legacy sendMessage form", async () => {
   }) as typeof fetch;
 
   try {
-    await new TelegramSender().send(
+    await sender().send(
       { channel: "telegram", botToken: "tok", chatId: "42" },
       "**bold**",
     );
@@ -140,7 +147,7 @@ test("a non-2xx response raises with its status", async () => {
 
   try {
     await assert.rejects(
-      new TelegramSender().send(
+      sender().send(
         { channel: "telegram", botToken: "tok", chatId: "42" },
         "x",
       ),
@@ -150,4 +157,34 @@ test("a non-2xx response raises with its status", async () => {
   } finally {
     globalThis.fetch = original;
   }
+});
+
+test("a hung channel call is bounded by the configured timeout", async () => {
+  // Without a bound the call would hold the delivery tick — and the lease it
+  // renews — open indefinitely.
+  const original = globalThis.fetch;
+  let received: AbortSignal | undefined;
+  globalThis.fetch = ((input: unknown, init?: RequestInit) => {
+    received = init?.signal ?? undefined;
+    return new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => {
+        reject(new Error("The operation was aborted"));
+      });
+    });
+  }) as typeof fetch;
+
+  try {
+    await assert.rejects(
+      new TelegramSender({ telegramTimeoutMs: 5 } as never).send(
+        { channel: "telegram", botToken: "tok", chatId: "42" },
+        "x",
+      ),
+      TelegramSendError,
+    );
+  } finally {
+    globalThis.fetch = original;
+  }
+
+  assert.ok(received, "the request must carry an abort signal");
+  assert.equal(received?.aborted, true);
 });

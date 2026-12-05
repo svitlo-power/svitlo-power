@@ -11,9 +11,13 @@ class MessageDeliveryStatus(str, Enum):
     """Lifecycle of one delivery attempt.
 
     `pending` is the row the Processor inserts to claim a `delivery_id`; the
-    unique index is what makes the claim exclusive. `retrying` marks a row a
-    later tick is expected to try again, `sent` a completed send and `failed` a
-    send that will not be retried on its own.
+    unique index is what makes the claim exclusive. `sent` is a completed send
+    and `failed` an attempt the channel rejected.
+
+    A `failed` row is **not** terminal: `claim` re-opens it, so a transient
+    Telegram outage or a temporarily token-less bot is retried on the next tick.
+    `attempts` is what bounds that, and `retrying` is reserved for a caller that
+    wants to mark a row as explicitly awaiting another attempt.
     """
 
     PENDING = "pending"
@@ -48,6 +52,7 @@ class MessageDelivery(Document):
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     sent_at: Optional[datetime] = None
     error: Optional[str] = None
+    attempts: int = 0
 
     class Settings:
         name = "message_deliveries"
@@ -60,5 +65,5 @@ class MessageDelivery(Document):
             f"MessageDelivery(delivery_id='{self.delivery_id}', "
             f"message_id={self.message_id}, channel_id='{self.channel_id}', "
             f"status={self.status.value}, scheduled_at={self.scheduled_at}, "
-            f"sent_at={self.sent_at})"
+            f"sent_at={self.sent_at}, attempts={self.attempts})"
         )
