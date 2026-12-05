@@ -10,6 +10,7 @@ from app.services.interfaces import IMessageGeneratorService, MessageItem
 from app.services.telegram.service import TelegramService
 from app.repositories import IBotsRepository, IChatsRepository, IMessagesRepository
 from app.utils.delivery_id import compute_delivery_id
+from shared.features import feature_flags, FeatureFlag
 from shared.models.message import Message
 from shared.models.bot import Bot
 
@@ -71,6 +72,18 @@ def _due_item(next_send_time=None):
         or datetime.now(timezone.utc) - timedelta(seconds=1),
         data=None,
     )
+
+
+@pytest.fixture(autouse=True)
+def processing_flag_on():
+    """Defaults every case to the Processor path.
+
+    `feature_flags` is a process-wide singleton, so a case that flips
+    `MESSAGE_DELIVERY_PROCESSING` would otherwise change what the next one sees.
+    """
+    feature_flags.set_enabled(FeatureFlag.MESSAGE_DELIVERY_PROCESSING, True)
+    yield
+    feature_flags.set_enabled(FeatureFlag.MESSAGE_DELIVERY_PROCESSING, True)
 
 
 class TestMessageProcessorServiceInit:
@@ -344,6 +357,44 @@ class TestMessageProcessorServicePeriodicSend:
 
 class TestMessageProcessorServiceLegacySend:
     """The in-process send stays for the rollback path only."""
+
+    @pytest.mark.asyncio
+    async def test_flag_off_sends_in_process(self):
+        """The rollback path: same tick, no Processor call (#227).
+
+        Gating the *tick* on the flag instead of the delivery owner would turn
+        the back-end sender off altogether, so nothing would be delivered at all
+        once the flag is on.
+        """
+        feature_flags.set_enabled(FeatureFlag.MESSAGE_DELIVERY_PROCESSING, False)
+
+        messages_repo = MagicMock(spec=IMessagesRepository)
+        message = _due_message()
+        messages_repo.get_messages = AsyncMock(return_value=[message])
+        messages_repo.set_last_sent = AsyncMock()
+
+        generator = MagicMock(spec=IMessageGeneratorService)
+        generator.generate_message = AsyncMock(return_value=_due_item())
+
+        telegram = MagicMock(spec=TelegramService)
+        telegram.send_message = AsyncMock()
+
+        client = MagicMock()
+        client.post = AsyncMock()
+        client.close = AsyncMock()
+
+        service = _service(
+            messages_repo=messages_repo, generator=generator, telegram=telegram
+        )
+        with patch(
+            "app.services.message_processor.service.build_client",
+            return_value=client,
+        ):
+            await service.periodic_send()
+
+        telegram.send_message.assert_awaited_once()
+        client.post.assert_not_called()
+        messages_repo.set_last_sent.assert_awaited_once_with(message.id)
 
     @pytest.mark.asyncio
     async def test_send_message_stamps_last_sent(self):

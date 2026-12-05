@@ -346,18 +346,18 @@ deployment-wide value with no per-service override. Polarity is deliberately
 **not** uniform, and `readCapabilityFlags` encodes it rather than assuming one
 convention:
 
-| Flag                                  | Processor takes ownership when       |
-| ------------------------------------- | ------------------------------------ |
-| `FEATURE_MESSAGE_PREVIEW_PROCESSING`  | on (preview is request-driven)       |
-| `FEATURE_ADMIN_CRUD_PROCESSING`       | on                                   |
-| `FEATURE_DEYE_POLLING_PROCESSING`     | on                                   |
-| `FEATURE_PING_CHECK_PROCESSING`       | on                                   |
-| `FEATURE_CLEANUP_PROCESSING`          | **off** (the legacy job is inverted) |
-| `FEATURE_MESSAGE_DELIVERY_PROCESSING` | **off** (the legacy job is inverted) |
+| Flag                                  | Processor takes ownership when          |
+| ------------------------------------- | --------------------------------------- |
+| `FEATURE_MESSAGE_PREVIEW_PROCESSING`  | on (preview is request-driven)          |
+| `FEATURE_ADMIN_CRUD_PROCESSING`       | on                                      |
+| `FEATURE_DEYE_POLLING_PROCESSING`     | on                                      |
+| `FEATURE_PING_CHECK_PROCESSING`       | on                                      |
+| `FEATURE_CLEANUP_PROCESSING`          | **off** (the legacy job is inverted)    |
+| `FEATURE_MESSAGE_DELIVERY_PROCESSING` | **off** (the back-end sends in-process) |
 
-The two inverted gates are corrected in the Python jobs by 6.4 and 6.6. Until
-then "flag off" does **not** restore the legacy cleanup or delivery job, so the
-rollback for those capabilities is a redeploy, not a flag change.
+The cleanup gate is corrected in the Python job by 6.4. Until then "flag off"
+does **not** restore the legacy cleanup job, so the rollback for that capability
+is a redeploy, not a flag change.
 
 `FEATURE_MESSAGE_PREVIEW_PROCESSING` gates the back-end preview proxy only. The
 legacy generator is request-driven and has no job to disable, so a flag flip is
@@ -365,15 +365,20 @@ a complete rollback with no deploy.
 
 ### Message delivery (6.6)
 
-`FEATURE_MESSAGE_DELIVERY_PROCESSING` is inverted on both sides, so exactly one
-sender is live for any flag value:
+`FEATURE_MESSAGE_DELIVERY_PROCESSING` picks the delivery owner. The back-end
+tick runs every 60 s regardless — it always renders — and the flag decides what
+happens to a due message:
 
-| Flag | Legacy `periodic_send_message` | Processor     |
-| ---- | ------------------------------ | ------------- |
-| off  | runs (renders + sends)         | idle          |
-| on   | does not run                   | owns delivery |
+| Flag | Back-end tick                                     | Owner     |
+| ---- | ------------------------------------------------- | --------- |
+| off  | renders, sends in-process via `TelegramService`   | legacy    |
+| on   | renders, posts to `/internal/v1/messages/deliver` | Processor |
 
-The back-end still renders on the Processor path: it calls the legacy Jinja2
+Gating the tick itself on the flag would turn the back-end sender off rather
+than switch owners, so nothing would be delivered at all once the flag is on.
+The tick is unconditional; the branch lives in `periodic_send`.
+
+The back-end renders on the Processor path too: it calls the legacy Jinja2
 generator and posts the result to `POST /internal/v1/messages/deliver`, which
 claims a `delivery_id`, sends and records. Nothing is rendered in the Processor
 on that path, so preview (6.1) and delivery cannot diverge.

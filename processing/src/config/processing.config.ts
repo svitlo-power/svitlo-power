@@ -24,7 +24,7 @@ function readVersion(): string {
  * | `FEATURE_DEYE_POLLING_PROCESSING` | on |
  * | `FEATURE_PING_CHECK_PROCESSING` | on |
  * | `FEATURE_CLEANUP_PROCESSING` | **off** (legacy job is inverted) |
- * | `FEATURE_MESSAGE_DELIVERY_PROCESSING` | **off** (legacy job is inverted) |
+ * | `FEATURE_MESSAGE_DELIVERY_PROCESSING` | **off** (the back-end sends in-process) |
  *
  * Encoding the polarity here rather than deriving it from one convention is the
  * point: a single "flag on means Processor owns it" helper would silently give
@@ -57,8 +57,9 @@ export function readCapabilityFlags(
     adminCrud: isTrue("FEATURE_ADMIN_CRUD_PROCESSING"),
     deyePolling: isTrue("FEATURE_DEYE_POLLING_PROCESSING"),
     pingCheck: isTrue("FEATURE_PING_CHECK_PROCESSING"),
-    // Inverted: the legacy jobs run while these flags are on, so the Processor
-    // only takes over once they are off. 6.4 and 6.6 fix the Python gates.
+    // Inverted: the legacy back-end sends in-process while the flag is off, so
+    // the Processor only owns delivery once it is on. 6.4 fixes the Python
+    // cleanup gate.
     cleanup: !isTrue("FEATURE_CLEANUP_PROCESSING"),
     messageDelivery: !isTrue("FEATURE_MESSAGE_DELIVERY_PROCESSING"),
   };

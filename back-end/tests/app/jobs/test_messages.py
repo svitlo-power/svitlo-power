@@ -4,10 +4,10 @@ from unittest.mock import AsyncMock, MagicMock
 
 from app.jobs.messages import register
 from app.services import MessageProcessorService
-from shared.features import feature_flags, FeatureFlag
 
 
 def _harness():
+    """Registers the job and returns its call kwargs plus the service stub."""
     settings = MagicMock()
     injector = MagicMock()
     scheduler = MagicMock()
@@ -25,55 +25,51 @@ def _harness():
 
     register(settings, injector)
 
-    call_kwargs = scheduler.add_job.call_args[1]
-    return call_kwargs, mock_service
+    return scheduler.add_job.call_args[1], mock_service, scheduler
 
 
 class TestRegister:
     def test_register_adds_periodic_send_message_job(self):
-        feature_flags.set_enabled(FeatureFlag.MESSAGE_DELIVERY_PROCESSING, False)
-        scheduler = MagicMock()
-        injector = MagicMock()
-        injector.get.return_value = scheduler
+        call_kwargs, _, _ = _harness()
 
-        register(MagicMock(), injector)
-
-        scheduler.add_job.assert_called_once()
-        call_kwargs = scheduler.add_job.call_args[1]
         assert call_kwargs["id"] == "periodic_send_message"
         assert call_kwargs["trigger"] == "interval"
         assert call_kwargs["seconds"] == 60
 
     def test_register_gets_scheduler_from_injector(self):
-        feature_flags.set_enabled(FeatureFlag.MESSAGE_DELIVERY_PROCESSING, False)
-        injector = MagicMock()
-        injector.get.return_value = MagicMock()
+        _, _, scheduler = _harness()
 
-        register(MagicMock(), injector)
+        scheduler.add_job.assert_called_once()
 
-        injector.get.assert_called()
+    def test_the_job_is_registered_once(self):
+        call_kwargs, _, scheduler = _harness()
+
+        scheduler.add_job.assert_called_once()
+        assert call_kwargs["func"] is not None
 
 
-class TestLegacyGate:
-    """Exactly one sender is active for any flag value (#227).
+class TestTickAlwaysRuns:
+    """The tick is not gated on the migration flag (#227).
 
-    The gate is inverted: the legacy in-process `periodic_send` runs while
-    `FEATURE_MESSAGE_DELIVERY_PROCESSING` is **off**, and the back-end hands
-    delivery to the Processor once it is on.
+    `periodic_send` is what renders *and* hands the message to the Processor, so
+    gating the tick on `FEATURE_MESSAGE_DELIVERY_PROCESSING` would turn the
+    back-end sender off altogether rather than switch owners: with the flag on,
+    nothing would be delivered at all. Which owner sends is decided inside
+    `periodic_send`.
     """
 
-    def test_flag_off_runs_the_legacy_send(self):
-        feature_flags.set_enabled(FeatureFlag.MESSAGE_DELIVERY_PROCESSING, False)
-        call_kwargs, mock_service = _harness()
+    def test_the_tick_runs(self):
+        call_kwargs, mock_service, _ = _harness()
 
         asyncio.run(call_kwargs["func"]())
 
         mock_service.periodic_send.assert_awaited_once()
 
-    def test_flag_on_does_not_run_the_legacy_send(self):
-        feature_flags.set_enabled(FeatureFlag.MESSAGE_DELIVERY_PROCESSING, True)
-        call_kwargs, mock_service = _harness()
+    def test_the_tick_runs_once_per_invocation(self):
+        call_kwargs, mock_service, _ = _harness()
+        job_func = call_kwargs["func"]
 
-        asyncio.run(call_kwargs["func"]())
+        asyncio.run(job_func())
+        asyncio.run(job_func())
 
-        mock_service.periodic_send.assert_not_awaited()
+        assert mock_service.periodic_send.await_count == 2

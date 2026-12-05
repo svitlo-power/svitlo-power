@@ -9,6 +9,7 @@ from app.settings import Settings
 from app.utils import compute_delivery_id
 from ..interfaces import IMessageGeneratorService
 from ..telegram import TelegramService
+from shared.features import feature_flags, FeatureFlag
 from shared.services.events.service import EventsService
 from ..base import BaseService
 
@@ -104,6 +105,13 @@ class MessageProcessorService(BaseService):
         # could send the same message twice (#227).
         messages = await self._messages.get_messages(migrated=False)
 
+        # The flag picks the delivery owner, not whether the tick runs: with it
+        # on the back-end renders and hands the message to the Processor, with
+        # it off it sends in-process. Exactly one owner is live for any value.
+        use_processing = feature_flags.is_enabled(
+            FeatureFlag.MESSAGE_DELIVERY_PROCESSING
+        )
+
         for message in messages:
             try:
                 info = await self._message_generator.generate_message(message)
@@ -112,6 +120,10 @@ class MessageProcessorService(BaseService):
 
                 now = datetime.now(timezone.utc)
                 if info.next_send_time > now:
+                    continue
+
+                if not use_processing:
+                    await self._send_message(message, info.message)
                     continue
 
                 # The tick the delivery id is computed from.
