@@ -9,6 +9,13 @@ export const REDIS_WRITER = Symbol("REDIS_WRITER");
  */
 export const REDIS_SUBSCRIBER = Symbol("REDIS_SUBSCRIBER");
 export const PROCESSING_LEASE = Symbol("PROCESSING_LEASE");
+/**
+ * Lease fencing the message delivery tick.
+ *
+ * A separate fence from {@link PROCESSING_LEASE}: delivery must not block
+ * snapshot builds, and a snapshot rebuild must not delay delivery (#227).
+ */
+export const MESSAGE_DELIVERY_LEASE = Symbol("MESSAGE_DELIVERY_LEASE");
 export const SNAPSHOT_BUILDER = Symbol("SNAPSHOT_BUILDER");
 export const SHADOW_COMPARATOR = Symbol("SHADOW_COMPARATOR");
 /**
@@ -20,3 +27,10 @@ export const SHADOW_COMPARATOR = Symbol("SHADOW_COMPARATOR");
  * the shadow namespace before the cutover and to the production keys after it.
  */
 export const ACTIVE_PUBLISHER = Symbol("ACTIVE_PUBLISHER");
+/**
+ * Every {@link MessageSender} the Processor can deliver through.
+ *
+ * A multi-provider token resolved by the module, so adding a channel (push) is
+ * one entry in that array rather than a change to the delivery path.
+ */
+export const MESSAGE_SENDERS = Symbol("MESSAGE_SENDERS");

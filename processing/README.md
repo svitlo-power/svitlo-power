@@ -32,8 +32,9 @@ Python producer, which stays authoritative.
 | `PROCESSING_RECONCILIATION_INTERVAL_SECONDS` | `300`                             | Safety-net reconciliation cadence                                                                                                                                                                                        |
 | `PROCESSING_REFRESH_COALESCE_MS`             | `500`                             | Refresh debounce window                                                                                                                                                                                                  |
 | `PROCESSING_COMPARISON_MAX_SKEW_SECONDS`     | `120`                             | Maximum tolerated age gap between the compared snapshots                                                                                                                                                                 |
-| `PROCESSING_LEASE_TTL_SECONDS`               | `30`                              | Shadow lease TTL                                                                                                                                                                                                         |
-| `PROCESSING_LEASE_RENEW_INTERVAL_SECONDS`    | `10`                              | Shadow lease renewal cadence                                                                                                                                                                                             |
+| `PROCESSING_LEASE_TTL_SECONDS`               | `30`                              | Snapshot lease TTL (the delivery lease uses the same value)                                                                                                                                                              |
+| `PROCESSING_LEASE_RENEW_INTERVAL_SECONDS`    | `10`                              | Lease renewal cadence                                                                                                                                                                                                    |
+| `TELEGRAM_TIMEOUT_MS`                        | `10000`                           | Bound on one Telegram `sendMessage` call while the Processor owns delivery                                                                                                                                               |
 | `DEYE_REPORT_INTERVAL`                       | `300`                             | Reporter cadence used for the assumed-offline threshold                                                                                                                                                                  |
 | `DEYE_ASSUMED_OFFLINE_REPORTS`               | `2`                               | Missed reports before a station counts as offline                                                                                                                                                                        |
 | `PROCESSING_LOG_LEVEL`                       | `info`                            | Pino log level                                                                                                                                                                                                           |
@@ -176,6 +177,7 @@ handling and the Deye `station_id` vs. `StationData.station_id` asymmetry in
 | `GET /internal/v1/allowed-chats`, `/chat-requests`           | Chats (Phase 6.0)                                                                   |
 | `GET /internal/v1/messages[/{id}]`                           | Messages (Phase 6.0)                                                                |
 | `POST /internal/v1/messages/preview`                         | Render a message preview with QuickJS (Phase 6.1). Never sends, queues or persists. |
+| `POST /internal/v1/messages/deliver`                         | Send an already-rendered message once (Phase 6.6). Idempotent per `deliveryId`.     |
 | `GET /internal/v1/ext-devices`                               | Reporting devices (Phase 6.0)                                                       |
 | `GET /internal/v1/users[/{id}]`, `/users/{id}/login-history` | Domain users (Phase 6.0)                                                            |
 | `GET /internal/v1/push-topics`                               | Push topics (Phase 6.0)                                                             |
@@ -267,23 +269,26 @@ with the legacy Python producer, so every panel and alert must filter on
 `job="svitlo-power-processing"` until the cutover. The shadow-only metrics carry
 a `processing_shadow_` prefix and never collide:
 
-| Metric                                                | Type    | Purpose                                                                                 |
-| ----------------------------------------------------- | ------- | --------------------------------------------------------------------------------------- |
-| `processing_shadow_parity_rate`                       | Gauge   | Field-level parity vs production                                                        |
-| `processing_shadow_mismatch_total`                    | Counter | Mismatches by `section`/`field`                                                         |
-| `processing_shadow_comparisons_total`                 | Counter | Comparisons by outcome                                                                  |
-| `processing_shadow_comparison_skew_seconds`           | Gauge   | Age gap between the compared snapshots                                                  |
-| `processing_shadow_last_comparison_timestamp_seconds` | Gauge   | Unix time of the last completed comparison, or of process start while shadow mode is on |
-| `processing_shadow_mode_enabled`                      | Gauge   | 1 when shadow mode is on for this instance                                              |
-| `processing_shadow_lease_held`                        | Gauge   | 1 while this instance holds the shadow lease                                            |
-| `processing_publish_enabled`                          | Gauge   | 1 when this instance publishes to the production snapshot keys                          |
-| `processing_refresh_notifications_total`              | Counter | "Data changed" notifications received, by `reason`                                      |
-| `processing_refresh_notification_errors_total`        | Counter | Notifications whose rebuild failed, by `reason`                                         |
-| `processing_refresh_acknowledged_version`             | Gauge   | Snapshot version that acknowledged the last notification                                |
-| `processing_refresh_acknowledged_timestamp_seconds`   | Gauge   | Unix time of the last acknowledged notification                                         |
-| `processing_lease_acquired_total`                     | Counter | Lease acquisitions                                                                      |
-| `processing_lease_lost_total`                         | Counter | Lease losses                                                                            |
-| `processing_job_executions_total`                     | Counter | Scheduled job outcomes                                                                  |
+| Metric                                                   | Type      | Purpose                                                                                 |
+| -------------------------------------------------------- | --------- | --------------------------------------------------------------------------------------- |
+| `processing_shadow_parity_rate`                          | Gauge     | Field-level parity vs production                                                        |
+| `processing_shadow_mismatch_total`                       | Counter   | Mismatches by `section`/`field`                                                         |
+| `processing_shadow_comparisons_total`                    | Counter   | Comparisons by outcome                                                                  |
+| `processing_shadow_comparison_skew_seconds`              | Gauge     | Age gap between the compared snapshots                                                  |
+| `processing_shadow_last_comparison_timestamp_seconds`    | Gauge     | Unix time of the last completed comparison, or of process start while shadow mode is on |
+| `processing_shadow_mode_enabled`                         | Gauge     | 1 when shadow mode is on for this instance                                              |
+| `processing_shadow_lease_held`                           | Gauge     | 1 while this instance holds the shadow lease                                            |
+| `processing_publish_enabled`                             | Gauge     | 1 when this instance publishes to the production snapshot keys                          |
+| `processing_refresh_notifications_total`                 | Counter   | "Data changed" notifications received, by `reason`                                      |
+| `processing_refresh_notification_errors_total`           | Counter   | Notifications whose rebuild failed, by `reason`                                         |
+| `processing_refresh_acknowledged_version`                | Gauge     | Snapshot version that acknowledged the last notification                                |
+| `processing_refresh_acknowledged_timestamp_seconds`      | Gauge     | Unix time of the last acknowledged notification                                         |
+| `processing_lease_acquired_total`                        | Counter   | Lease acquisitions                                                                      |
+| `processing_lease_lost_total`                            | Counter   | Lease losses                                                                            |
+| `processing_job_executions_total`                        | Counter   | Scheduled job outcomes                                                                  |
+| `processor_capability_message_delivery_total`            | Counter   | Deliveries by `sent`/`failed`/`duplicate`                                               |
+| `processor_capability_message_delivery_duration_seconds` | Histogram | Time spent handling one delivery request                                                |
+| `processor_capability_message_delivery_cutover_status`   | Gauge     | 1 when the Processor owns delivery, 0 while the back-end does                           |
 
 `processing_shadow_parity_rate` has no numeric value until the first comparison
 completes, and is set back to `NaN` whenever a comparison is skipped (no
@@ -342,22 +347,86 @@ deployment-wide value with no per-service override. Polarity is deliberately
 **not** uniform, and `readCapabilityFlags` encodes it rather than assuming one
 convention:
 
-| Flag                                  | Processor takes ownership when       |
-| ------------------------------------- | ------------------------------------ |
-| `FEATURE_MESSAGE_PREVIEW_PROCESSING`  | on (preview is request-driven)       |
-| `FEATURE_ADMIN_CRUD_PROCESSING`       | on                                   |
-| `FEATURE_DEYE_POLLING_PROCESSING`     | on                                   |
-| `FEATURE_PING_CHECK_PROCESSING`       | on                                   |
-| `FEATURE_CLEANUP_PROCESSING`          | **off** (the legacy job is inverted) |
-| `FEATURE_MESSAGE_DELIVERY_PROCESSING` | **off** (the legacy job is inverted) |
+| Flag                                  | Processor takes ownership when          |
+| ------------------------------------- | --------------------------------------- |
+| `FEATURE_MESSAGE_PREVIEW_PROCESSING`  | on (preview is request-driven)          |
+| `FEATURE_ADMIN_CRUD_PROCESSING`       | on                                      |
+| `FEATURE_DEYE_POLLING_PROCESSING`     | on                                      |
+| `FEATURE_PING_CHECK_PROCESSING`       | on                                      |
+| `FEATURE_CLEANUP_PROCESSING`          | **off** (the legacy job is inverted)    |
+| `FEATURE_MESSAGE_DELIVERY_PROCESSING` | on (the back-end hands over)            |
 
-The two inverted gates are corrected in the Python jobs by 6.4 and 6.6. Until
-then "flag off" does **not** restore the legacy cleanup or delivery job, so the
-rollback for those capabilities is a redeploy, not a flag change.
+The cleanup gate is corrected in the Python job by 6.4. Until then "flag off"
+does **not** restore the legacy cleanup job, so the rollback for that capability
+is a redeploy, not a flag change.
 
 `FEATURE_MESSAGE_PREVIEW_PROCESSING` gates the back-end preview proxy only. The
 legacy generator is request-driven and has no job to disable, so a flag flip is
 a complete rollback with no deploy.
+
+### Message delivery (6.6)
+
+`FEATURE_MESSAGE_DELIVERY_PROCESSING` picks the delivery owner. Both ticks run
+every 60 s and both render; the flag decides which set each side handles:
+
+| Flag | Back-end tick (`migrated=false`) | Processor tick (`migrated=true`) |
+| ---- | -------------------------------- | -------------------------------- |
+| off  | renders and sends in-process     | idle                             |
+| on   | renders and hands over           | renders and sends                |
+
+The partition is per message, not per deployment: the back-end loads
+`get_messages(migrated=False)` and the Processor's job loads
+`getMessages(migrated=true)`, so exactly one sender is live for any given
+message either way. Gating a tick on the flag instead would turn that side off
+altogether rather than switch owners.
+
+Both sides render with their own engine — Jinja2 in the back-end, the ported
+QuickJS generator here — and both deliver through the same
+`POST /internal/v1/messages/deliver` path, which claims a `delivery_id`, sends
+and records. Nothing is rendered on the delivery path itself, so preview (6.1)
+cannot diverge from delivery.
+
+The Processor's tick is fenced by `MESSAGE_DELIVERY_LEASE_KEY`, a lease
+separate from the snapshot one: a slow Telegram call must not block snapshot
+builds, and a snapshot rebuild must not delay delivery. The tick renews that
+lease for its own duration and stops renewing when it ends, so an idle instance
+does not keep a lease alive. Delivery is idempotent per `delivery_id`, so a
+lease transfer mid-tick cannot double-send.
+
+### Delivery channels
+
+Delivery is not Telegram-specific, so the sender sits behind a narrow seam:
+
+| Piece                   | Role                                                                                                         |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `MessageSender`         | `send(target, content)` — resolves on success, throws on failure. No repository or credential lookup.        |
+| `MessageTarget`         | A channel-specific, self-contained destination. Telegram carries `botToken` + `chatId`; push carries tokens. |
+| `MessageSenderRegistry` | Resolves a sender by `MessageChannel`. Fails loudly for an unregistered channel rather than defaulting.      |
+| `MESSAGE_SENDERS`       | The provider array the registry is built from. Adding push is one entry here.                                |
+
+`MessageDeliveryService` asks the registry for `"telegram"` and never names a
+sender, so a second channel — push with the same generated content — is a new
+`MessageSender` implementation plus a `MESSAGE_SENDERS` entry, with no change to
+the delivery path. `test/message-sender.test.ts` pins that contract.
+
+`message_deliveries` is the dedup ledger and `delivery_id` is
+`sha256(template_id|recipient_id|scheduled_at_iso|params_json)[:16]`, computed
+by whichever side owns the message — the back-end for the ones it hands over,
+`computeDeliveryId` here for the ones this service renders. Both implement the
+same algorithm, and `test/message-delivery-id.test.ts` pins the vectors against
+the Python output, so a drift cannot make one tick look like two deliveries.
+The id comes from the message identity plus the tick, never from the rendered
+content, so a re-render of the same tick dedups. A forced retry answers `200`
+with `status: duplicate` instead of sending again, and the record survives a
+Redis flush. `last_sent_time` is stamped on a successful send only, so a
+rollback to the legacy in-process send does not re-send the same tick.
+
+A `failed` row is **not** terminal: `claim` re-opens it, so a transient Telegram
+outage or a temporarily token-less bot is retried on the next tick instead of
+being silently dropped. The `attempts` counter is what bounds that, and a
+duplicate whose row is still `pending` reports the caller's own clock rather
+than the claim time, so a message that never went out cannot get a
+`last_sent_time`.
 
 ### Model relations
 

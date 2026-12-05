@@ -7,6 +7,8 @@ from shared.models import (
     User,
     ReportMode,
     Message,
+    MessageDelivery,
+    MessageDeliveryStatus,
     Station,
     Building,
     StationData,
@@ -47,6 +49,12 @@ class TestExports:
 
     def test_message_exported(self):
         assert Message is not None
+
+    def test_message_delivery_exported(self):
+        assert MessageDelivery is not None
+
+    def test_message_delivery_status_exported(self):
+        assert MessageDeliveryStatus is not None
 
     def test_station_exported(self):
         assert Station is not None
@@ -104,6 +112,11 @@ class TestBeanieModels:
 
     def test_beanie_models_contains_message(self):
         assert Message in BEANIE_MODELS
+
+    def test_beanie_models_contains_message_delivery(self):
+        # The collection belongs to the Python back-end, which owns its unique
+        # index, so the document has to be registered with Beanie (#227).
+        assert MessageDelivery in BEANIE_MODELS
 
     def test_beanie_models_contains_station(self):
         assert Station in BEANIE_MODELS

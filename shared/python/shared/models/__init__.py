@@ -22,6 +22,7 @@ from .station_connection import StationConnection
 from .ext_data import ExtData
 from .ext_device import ExtDevice
 from .message import Message
+from .message_delivery import MessageDelivery, MessageDeliveryStatus
 from .station import Station
 from .station_data import StationData
 from .user import User, ReportMode
@@ -49,7 +50,8 @@ from .api.dashboard import (
 
 __all__ = [
     BeanieFilter, Bot, AllowedChat, AssumedStationStatus, ChatRequest,
-    User, ReportMode, Message, Station, Building,
+    User, ReportMode, Message, MessageDelivery, MessageDeliveryStatus, Station,
+    Building,
     StationData, ExtData, ExtDevice, DashboardConfig,
     OutagesScheduleConfig,
     BuildingSnapshot,
@@ -76,7 +78,7 @@ __all__ = [
 ]
 
 BEANIE_MODELS = [Bot, AllowedChat, ChatRequest,
-    User, Message, Station, Building,
+    User, Message, MessageDelivery, Station, Building,
     StationData, ExtData, ExtDevice,
     StationConnection, VisitCounter, DailyVisitCounter, LoginHistory,
     PushDevice, PushTopic, SystemSetting, SystemSettingCategory]

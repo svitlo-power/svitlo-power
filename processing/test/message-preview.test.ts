@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { MessagePreviewRequestDto } from "../src/http/message-preview.dto.js";
 import { MessagePreviewService } from "../src/http/message-preview.service.js";
+import { MessageRenderService } from "../src/messages/delivery/message-render.service.js";
 
 /**
  * Preview behaviour.
@@ -89,13 +90,17 @@ function harness(
     botTimezone: "utc",
   };
 
-  const service = new MessagePreviewService(
+  // The preview route delegates rendering to the shared render service, which
+  // the delivery job uses too.
+  const render = new MessageRenderService(
     messages as never,
     stationsData as never,
     dashboard as never,
     settings as never,
     config as never,
   );
+
+  const service = new MessagePreviewService(render);
 
   return { service, calls };
 }

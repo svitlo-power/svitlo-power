@@ -122,6 +122,18 @@ export class MetricsService {
     help: "1 while this instance holds the shadow lease, 0 otherwise",
     registers: [this.registry],
   });
+  /**
+   * Held state of the message delivery lease.
+   *
+   * A separate series from the snapshot lease: the two are independent
+   * singleton jobs with independent fences, so one gauge could not say which
+   * one this replica is actually doing.
+   */
+  private readonly messageDeliveryLeaseHeld = new Gauge({
+    name: "processor_capability_message_delivery_lease_held",
+    help: "1 while this instance holds the message delivery lease, 0 otherwise",
+    registers: [this.registry],
+  });
   private readonly publishEnabled = new Gauge({
     name: "processing_publish_enabled",
     help: "1 when this instance publishes to the production snapshot keys, 0 otherwise",
@@ -142,12 +154,16 @@ export class MetricsService {
   private shadowLastComparisonGauges = new WeakMap<Registry, Gauge<string>>();
   private readonly leaseAcquired = new Counter({
     name: "processing_lease_acquired_total",
-    help: "Times the shadow lease has been acquired",
+    help: "Times a lease has been acquired",
+    // Scoped by lease: the snapshot and message delivery fences are
+    // independent, so a single counter could not say which one churns.
+    labelNames: ["lease"],
     registers: [this.registry],
   });
   private readonly leaseLost = new Counter({
     name: "processing_lease_lost_total",
-    help: "Times the shadow lease has been lost",
+    help: "Times a lease has been lost",
+    labelNames: ["lease"],
     registers: [this.registry],
   });
   private readonly jobExecutions = new Counter({
@@ -165,6 +181,23 @@ export class MetricsService {
     buckets: [0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0],
     registers: [this.registry],
   });
+  private readonly messageDeliveryDuration = new Histogram({
+    name: "processor_capability_message_delivery_duration_seconds",
+    help: "Time spent handling one message delivery request",
+    buckets: [0.05, 0.1, 0.5, 1.0, 2.0, 5.0, 10.0],
+    registers: [this.registry],
+  });
+  private readonly messageDeliveryTotal = new Counter({
+    name: "processor_capability_message_delivery_total",
+    help: "Message deliveries by outcome",
+    labelNames: ["result"],
+    registers: [this.registry],
+  });
+  private readonly messageDeliveryCutover = new Gauge({
+    name: "processor_capability_message_delivery_cutover_status",
+    help: "1 when the Processor owns message delivery, 0 while the legacy job does",
+    registers: [this.registry],
+  });
 
   constructor(
     @Inject(processingConfig.KEY) config: ConfigType<typeof processingConfig>,
@@ -177,7 +210,13 @@ export class MetricsService {
     this.shadowParity.set(Number.NaN);
     this.shadowModeEnabled.set(config.shadowModeEnabled ? 1 : 0);
     this.shadowLeaseHeld.set(0);
+    this.messageDeliveryLeaseHeld.set(0);
     this.publishEnabled.set(config.publishEnabled ? 1 : 0);
+    // The Processor owns delivery while the inverted legacy gate is off, which
+    // is the state this service reads at startup.
+    this.messageDeliveryCutover.set(
+      config.capabilities.messageDelivery ? 1 : 0,
+    );
     if (config.shadowModeEnabled) {
       // A replica that is expected to compare but has not yet completed one is
       // only "not stale" for the first 15 minutes after it starts.
@@ -275,13 +314,18 @@ export class MetricsService {
   }
 
   /**
-   * Publishes whether this instance currently holds the shadow lease.
+   * Publishes whether this instance currently holds the snapshot lease.
    *
    * The freshness alert needs it: only the lease holder is supposed to compare,
    * so a standby must not look like a stalled replica.
    */
   setShadowLeaseHeld(held: boolean): void {
     this.shadowLeaseHeld.set(held ? 1 : 0);
+  }
+
+  /** Publishes whether this instance currently holds the delivery lease. */
+  setMessageDeliveryLeaseHeld(held: boolean): void {
+    this.messageDeliveryLeaseHeld.set(held ? 1 : 0);
   }
 
   /**
@@ -323,16 +367,25 @@ export class MetricsService {
     this.shadowComparisons.labels({ result }).inc();
   }
 
-  leaseAcquisition(): void {
-    this.leaseAcquired.inc();
+  leaseAcquisition(scope: string = "Snapshot"): void {
+    this.leaseAcquired.labels({ lease: scope }).inc();
   }
 
-  leaseLoss(): void {
-    this.leaseLost.inc();
+  leaseLoss(scope: string = "Snapshot"): void {
+    this.leaseLost.labels({ lease: scope }).inc();
   }
 
   jobExecution(job: string, result: string, seconds: number): void {
     this.jobExecutions.labels({ job_name: job, result }).inc();
     this.jobDuration.labels({ job_name: job }).observe(seconds);
+  }
+
+  /** Records one message delivery attempt by outcome. */
+  messageDelivery(result: "sent" | "failed" | "duplicate"): void {
+    this.messageDeliveryTotal.labels({ result }).inc();
+  }
+
+  observeMessageDeliveryDuration(seconds: number): void {
+    this.messageDeliveryDuration.observe(seconds);
   }
 }

@@ -7,6 +7,7 @@ import { DashboardRepository } from "./dashboard.repository.js";
 import { ExtDataRepository } from "./ext-data.repository.js";
 import { ExtDevicesRepository } from "./ext-devices.repository.js";
 import { LoginHistoryRepository } from "./login-history.repository.js";
+import { MessageDeliveriesRepository } from "./message-deliveries.repository.js";
 import { MessagesRepository } from "./messages.repository.js";
 import { OutagesScheduleRepository } from "./outages-schedule.repository.js";
 import { PushDevicesRepository } from "./push-devices.repository.js";
@@ -37,6 +38,7 @@ import { VisitsCounterRepository } from "./visits-counter.repository.js";
     ExtDataRepository,
     ExtDevicesRepository,
     LoginHistoryRepository,
+    MessageDeliveriesRepository,
     MessagesRepository,
     PushDevicesRepository,
     PushTopicsRepository,
@@ -54,6 +56,7 @@ import { VisitsCounterRepository } from "./visits-counter.repository.js";
     ExtDataRepository,
     ExtDevicesRepository,
     LoginHistoryRepository,
+    MessageDeliveriesRepository,
     MessagesRepository,
     PushDevicesRepository,
     PushTopicsRepository,

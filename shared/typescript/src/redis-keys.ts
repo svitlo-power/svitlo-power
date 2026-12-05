@@ -26,6 +26,16 @@ export const VERSION_COMMITTED_KEY = "meta:dashboard:version";
  */
 export const SNAPSHOT_REFRESH_CHANNEL = "processing:triggers:snapshot-refresh";
 
+/**
+ * Lease key for the Phase 6.6 message delivery tick.
+ *
+ * Deliberately separate from `LEASE_KEY`: the snapshot lease fences the
+ * dashboard producer, and a delivery tick that had to hold it would stall
+ * snapshot builds for as long as a slow Telegram call took. The two are
+ * independent singleton jobs, so they get independent fences.
+ */
+export const MESSAGE_DELIVERY_LEASE_KEY = "lock:processing:message-delivery:v1";
+
 /** Payload of a `SNAPSHOT_REFRESH_CHANNEL` notification. */
 export interface SnapshotRefreshNotification {
   /** Why the data changed; used as a metric label and log field. */

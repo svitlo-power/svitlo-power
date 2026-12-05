@@ -1,87 +1,75 @@
 """Tests for app/jobs/messages.py."""
 import asyncio
-from unittest.mock import MagicMock, patch, AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 from app.jobs.messages import register
 from app.services import MessageProcessorService
-from shared.features import feature_flags, FeatureFlag
+
+
+def _harness():
+    """Registers the job and returns its call kwargs plus the service stub."""
+    settings = MagicMock()
+    injector = MagicMock()
+    scheduler = MagicMock()
+    injector.get.return_value = scheduler
+
+    mock_service = MagicMock()
+    mock_service.periodic_send = AsyncMock()
+
+    def get_side_effect(cls):
+        if cls is MessageProcessorService:
+            return mock_service
+        return scheduler
+
+    injector.get.side_effect = get_side_effect
+
+    register(settings, injector)
+
+    return scheduler.add_job.call_args[1], mock_service, scheduler
 
 
 class TestRegister:
     def test_register_adds_periodic_send_message_job(self):
-        """Test that register adds periodic_send_message job to scheduler."""
-        settings = MagicMock()
-        injector = MagicMock()
-        scheduler = MagicMock()
-        injector.get.return_value = scheduler
+        call_kwargs, _, _ = _harness()
 
-        mock_service = MagicMock()
-        mock_service.periodic_send = AsyncMock()
-
-        def get_side_effect(cls):
-            if cls is MessageProcessorService:
-                return mock_service
-            return scheduler
-
-        injector.get.side_effect = get_side_effect
-
-        feature_flags.set_enabled(FeatureFlag.MESSAGE_DELIVERY_PROCESSING, True)
-        register(settings, injector)
-
-        # Verify scheduler.add_job was called
-        scheduler.add_job.assert_called_once()
-        call_kwargs = scheduler.add_job.call_args[1]
         assert call_kwargs["id"] == "periodic_send_message"
         assert call_kwargs["trigger"] == "interval"
         assert call_kwargs["seconds"] == 60
 
     def test_register_gets_scheduler_from_injector(self):
-        """Test that register gets AsyncIOScheduler from injector."""
-        settings = MagicMock()
-        injector = MagicMock()
-        scheduler = MagicMock()
-        injector.get.return_value = scheduler
+        _, _, scheduler = _harness()
 
-        mock_service = MagicMock()
-        mock_service.periodic_send = AsyncMock()
+        scheduler.add_job.assert_called_once()
 
-        def get_side_effect(cls):
-            if cls is MessageProcessorService:
-                return mock_service
-            return scheduler
+    def test_the_job_is_registered_once(self):
+        call_kwargs, _, scheduler = _harness()
 
-        injector.get.side_effect = get_side_effect
+        scheduler.add_job.assert_called_once()
+        assert call_kwargs["func"] is not None
 
-        feature_flags.set_enabled(FeatureFlag.MESSAGE_DELIVERY_PROCESSING, True)
-        register(settings, injector)
 
-        injector.get.assert_called()
+class TestTickAlwaysRuns:
+    """The tick is not gated on the migration flag (#227).
 
-    def test_periodic_send_message_job_calls_service(self):
-        """Test that periodic_send_message job calls MessageProcessorService.periodic_send."""
-        settings = MagicMock()
-        injector = MagicMock()
-        scheduler = MagicMock()
+    `periodic_send` is what renders *and* hands the message to the Processor, so
+    gating the tick on `FEATURE_MESSAGE_DELIVERY_PROCESSING` would turn the
+    back-end sender off altogether rather than switch owners: with the flag on,
+    nothing would be delivered at all. Which owner sends is decided inside
+    `periodic_send`.
+    """
 
-        mock_service = MagicMock()
-        mock_service.periodic_send = AsyncMock()
+    def test_the_tick_runs(self):
+        call_kwargs, mock_service, _ = _harness()
 
-        def get_side_effect(cls):
-            if cls is MessageProcessorService:
-                return mock_service
-            return scheduler
+        asyncio.run(call_kwargs["func"]())
 
-        injector.get.side_effect = get_side_effect
+        mock_service.periodic_send.assert_awaited_once()
 
-        feature_flags.set_enabled(FeatureFlag.MESSAGE_DELIVERY_PROCESSING, True)
-        register(settings, injector)
-
-        # Get the job function and execute it
-        call_kwargs = scheduler.add_job.call_args[1]
+    def test_the_tick_runs_once_per_invocation(self):
+        call_kwargs, mock_service, _ = _harness()
         job_func = call_kwargs["func"]
 
-        # Run the async job function
+        asyncio.run(job_func())
         asyncio.run(job_func())
 
-        # Verify the service was called
-        mock_service.periodic_send.assert_called_once()
+        assert mock_service.periodic_send.await_count == 2
