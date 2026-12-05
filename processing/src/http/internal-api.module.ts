@@ -1,10 +1,9 @@
 import { Module } from "@nestjs/common";
 import { RepositoriesModule } from "../database/repositories/repositories.module.js";
+import { MessageDeliveryModule } from "../messages/delivery/message-delivery.module.js";
 import { MetricsModule } from "../metrics/metrics.module.js";
-import { TelegramSender } from "../messages/delivery/telegram-sender.js";
 import { InternalReadController } from "./internal-read.controller.js";
 import { MessageDeliverController } from "./message-deliver.controller.js";
-import { MessageDeliverService } from "./message-deliver.service.js";
 import { MessagePreviewController } from "./message-preview.controller.js";
 import { MessagePreviewService } from "./message-preview.service.js";
 
@@ -13,14 +12,17 @@ import { MessagePreviewService } from "./message-preview.service.js";
  *
  * Importing this module is what puts the routes on the application. It is
  * additive: no existing route changes and nothing is cut over.
+ *
+ * `MessageDeliveryModule` is shared with the scheduler's delivery tick, so the
+ * endpoint and the tick use one renderer and one delivery path.
  */
 @Module({
-  imports: [RepositoriesModule, MetricsModule],
+  imports: [RepositoriesModule, MetricsModule, MessageDeliveryModule],
   controllers: [
     InternalReadController,
     MessagePreviewController,
     MessageDeliverController,
   ],
-  providers: [MessagePreviewService, MessageDeliverService, TelegramSender],
+  providers: [MessagePreviewService],
 })
 export class InternalApiModule {}

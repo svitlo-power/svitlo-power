@@ -287,7 +287,7 @@ a `processing_shadow_` prefix and never collide:
 | `processing_job_executions_total`                        | Counter   | Scheduled job outcomes                                                                  |
 | `processor_capability_message_delivery_total`            | Counter   | Deliveries by `sent`/`failed`/`duplicate`                                               |
 | `processor_capability_message_delivery_duration_seconds` | Histogram | Time spent handling one delivery request                                                |
-| `processor_capability_message_delivery_cutover_status`   | Gauge     | 1 when the Processor owns delivery, 0 while the legacy job does                         |
+| `processor_capability_message_delivery_cutover_status`   | Gauge     | 1 when the Processor owns delivery, 0 while the back-end does                           |
 
 `processing_shadow_parity_rate` has no numeric value until the first comparison
 completes, and is set back to `NaN` whenever a comparison is skipped (no
@@ -365,29 +365,41 @@ a complete rollback with no deploy.
 
 ### Message delivery (6.6)
 
-`FEATURE_MESSAGE_DELIVERY_PROCESSING` picks the delivery owner. The back-end
-tick runs every 60 s regardless — it always renders — and the flag decides what
-happens to a due message:
+`FEATURE_MESSAGE_DELIVERY_PROCESSING` picks the delivery owner. Both ticks run
+every 60 s and both render; the flag decides which set each side handles:
 
-| Flag | Back-end tick                                     | Owner     |
-| ---- | ------------------------------------------------- | --------- |
-| off  | renders, sends in-process via `TelegramService`   | legacy    |
-| on   | renders, posts to `/internal/v1/messages/deliver` | Processor |
+| Flag | Back-end tick (`migrated=false`) | Processor tick (`migrated=true`) |
+| ---- | -------------------------------- | -------------------------------- |
+| off  | renders and sends in-process     | idle                             |
+| on   | renders and hands over           | renders and sends                |
 
-Gating the tick itself on the flag would turn the back-end sender off rather
-than switch owners, so nothing would be delivered at all once the flag is on.
-The tick is unconditional; the branch lives in `periodic_send`.
+The partition is per message, not per deployment: the back-end loads
+`get_messages(migrated=False)` and the Processor's job loads
+`getMessages(migrated=true)`, so exactly one sender is live for any given
+message either way. Gating a tick on the flag instead would turn that side off
+altogether rather than switch owners.
 
-The back-end renders on the Processor path too: it calls the legacy Jinja2
-generator and posts the result to `POST /internal/v1/messages/deliver`, which
-claims a `delivery_id`, sends and records. Nothing is rendered in the Processor
-on that path, so preview (6.1) and delivery cannot diverge.
+Both sides render with their own engine — Jinja2 in the back-end, the ported
+QuickJS generator here — and both deliver through the same
+`POST /internal/v1/messages/deliver` path, which claims a `delivery_id`, sends
+and records. Nothing is rendered on the delivery path itself, so preview (6.1)
+cannot diverge from delivery.
 
-`message_deliveries` is the dedup ledger and `delivery_id` is computed by the
-back-end from the message identity plus the scheduled tick — never from the
-rendered content, so a re-render of the same tick dedups. A forced retry answers
-`200` with `status: duplicate` instead of sending again, and the record survives
-a Redis flush. `last_sent_time` is stamped on a successful send only, so a
+The Processor's tick is fenced by `MESSAGE_DELIVERY_LEASE_KEY`, a lease
+separate from the snapshot one: a slow Telegram call must not block snapshot
+builds. Delivery is idempotent per `delivery_id`, so a lease transfer mid-tick
+cannot double-send.
+
+`message_deliveries` is the dedup ledger and `delivery_id` is
+`sha256(template_id|recipient_id|scheduled_at_iso|params_json)[:16]`, computed
+by whichever side owns the message — the back-end for the ones it hands over,
+`computeDeliveryId` here for the ones this service renders. Both implement the
+same algorithm, and `test/message-delivery-id.test.ts` pins the vectors against
+the Python output, so a drift cannot make one tick look like two deliveries.
+The id comes from the message identity plus the tick, never from the rendered
+content, so a re-render of the same tick dedups. A forced retry answers `200`
+with `status: duplicate` instead of sending again, and the record survives a
+Redis flush. `last_sent_time` is stamped on a successful send only, so a
 rollback to the legacy in-process send does not re-send the same tick.
 
 ### Model relations

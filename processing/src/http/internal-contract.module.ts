@@ -19,7 +19,8 @@ import { UsersRepository } from "../database/repositories/users.repository.js";
 import { MetricsService } from "../metrics/metrics.service.js";
 import { TelegramSender } from "../messages/delivery/telegram-sender.js";
 import { MessageDeliverController } from "./message-deliver.controller.js";
-import { MessageDeliverService } from "./message-deliver.service.js";
+import { MessageDeliveryService } from "../messages/delivery/message-delivery.service.js";
+import { MessageRenderService } from "../messages/delivery/message-render.service.js";
 import { MessagePreviewController } from "./message-preview.controller.js";
 import { MessagePreviewService } from "./message-preview.service.js";
 
@@ -56,7 +57,8 @@ import { MessagePreviewService } from "./message-preview.service.js";
     { provide: StationsDataRepository, useValue: {} },
     { provide: UsersRepository, useValue: {} },
     { provide: MessagePreviewService, useValue: {} },
-    { provide: MessageDeliverService, useValue: {} },
+    { provide: MessageDeliveryService, useValue: {} },
+    { provide: MessageRenderService, useValue: {} },
     { provide: TelegramSender, useValue: {} },
     { provide: MetricsService, useValue: {} },
     { provide: APP_GUARD, useClass: InternalTokenGuard },

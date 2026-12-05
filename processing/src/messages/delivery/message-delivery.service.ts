@@ -1,34 +1,27 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { ConfigType } from "@nestjs/config";
-import { processingConfig } from "../config/processing.config.js";
-import { BotsRepository } from "../database/repositories/bots.repository.js";
-import { MessagesRepository } from "../database/repositories/messages.repository.js";
-import { MessageDeliveriesRepository } from "../database/repositories/message-deliveries.repository.js";
-import { MetricsService } from "../metrics/metrics.service.js";
-import { TelegramSender } from "../messages/delivery/telegram-sender.js";
-import type {
-  MessageDeliverRequestDto,
-  MessageDeliverResponseDto,
-} from "./message-deliver.dto.js";
-
-/** What the endpoint tells the caller about one delivery. */
-export type DeliverOutcome = MessageDeliverResponseDto;
+import { processingConfig } from "../../config/processing.config.js";
+import { BotsRepository } from "../../database/repositories/bots.repository.js";
+import { MessagesRepository } from "../../database/repositories/messages.repository.js";
+import { MessageDeliveriesRepository } from "../../database/repositories/message-deliveries.repository.js";
+import { MetricsService } from "../../metrics/metrics.service.js";
+import { TelegramSender } from "./telegram-sender.js";
+import type { DeliverInput, DeliverOutcome } from "./delivery-types.js";
 
 /**
- * Owns message delivery: claim, send, record.
+ * Owns the send and the dedup record.
  *
- * Delivery has exactly one owner (this service, fenced by the existing
- * `ProcessingLease` at the job level) and rendering has exactly one
- * implementation (the back-end's legacy generator). Nothing here evaluates a
- * template, so preview and delivery cannot diverge.
+ * Delivery has exactly one owner per message (the back-end tick hands over
+ * `migrated=false`, this service's job renders `migrated=true`) and rendering
+ * has exactly one implementation. Nothing here evaluates a template, so preview
+ * and delivery cannot diverge.
  *
- * The claim is what makes a retry safe: a duplicate `delivery_id` answers
- * `status: duplicate` with the original `lastSentTime` instead of sending
- * again, and the record lives in Mongo so it survives a Redis flush.
+ * The claim is what makes a retry safe: a duplicate `delivery_id` is not an
+ * error, and the record lives in Mongo so it survives a Redis flush.
  */
 @Injectable()
-export class MessageDeliverService {
-  private readonly logger = new Logger(MessageDeliverService.name);
+export class MessageDeliveryService {
+  private readonly logger = new Logger(MessageDeliveryService.name);
 
   constructor(
     private readonly deliveries: MessageDeliveriesRepository,
@@ -40,7 +33,7 @@ export class MessageDeliverService {
     private readonly config: ConfigType<typeof processingConfig>,
   ) {}
 
-  async deliver(request: MessageDeliverRequestDto): Promise<DeliverOutcome> {
+  async deliver(request: DeliverInput): Promise<DeliverOutcome> {
     const startedAt = process.hrtime.bigint();
     const scheduledAt = new Date(request.scheduledAt);
 
@@ -53,7 +46,7 @@ export class MessageDeliverService {
 
     if (!claim.claimed) {
       // Not an error: the tick that created this row already sent, or is still
-      // sending. The original timestamp is what the back-end stamps.
+      // sending. The original timestamp is what the caller stamps.
       this.metrics.messageDelivery("duplicate");
       this.observeDuration(startedAt);
       return {
@@ -68,9 +61,8 @@ export class MessageDeliverService {
 
     const bot = await this.bots.getBot(request.botId);
     if (bot?.token === null || bot?.token === undefined) {
-      // The claim is released as failed so a later tick can retry once the bot
-      // has a token; a permanent condition is reported to the caller as an
-      // upstream failure rather than silently swallowed.
+      // The row is marked failed so a later tick can retry once the bot has a
+      // token; a permanent condition is reported rather than swallowed.
       await this.deliveries.markFailed(
         request.deliveryId,
         `bot ${request.botId} has no token`,
@@ -88,8 +80,8 @@ export class MessageDeliverService {
         request.content,
       );
       await this.deliveries.markSent(request.deliveryId, sentAt);
-      // Stamped by the Processor on a successful send, so a rollback to the
-      // legacy in-process send does not re-send the same tick (#227).
+      // Stamped on a successful send, so a rollback to the legacy in-process
+      // send does not re-send the same tick (#227).
       if (request.messageId) {
         await this.messages.setLastSent(request.messageId);
       }

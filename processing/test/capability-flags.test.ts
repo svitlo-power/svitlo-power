@@ -12,7 +12,7 @@ import {
  * deployment-wide value with no per-service override. Polarity is deliberately
  * **not** uniform, and these tests are what keep the Processor from drifting
  * from the Python jobs: a single "flag on means Processor owns it" convention
- * would give cleanup and delivery two owners at once.
+ * would give cleanup two owners at once.
  */
 
 test("with no flags set the Processor owns nothing", () => {
@@ -22,10 +22,10 @@ test("with no flags set the Processor owns nothing", () => {
     adminCrud: false,
     deyePolling: false,
     pingCheck: false,
-    // Inverted: the legacy jobs run while these flags are off, so the
+    messageDelivery: false,
+    // Inverted: the legacy cleanup job runs while the flag is off, so the
     // Processor must not take over.
     cleanup: true,
-    messageDelivery: true,
   });
 });
 
@@ -35,29 +35,38 @@ test("on-flags transfer ownership to the Processor", () => {
     FEATURE_ADMIN_CRUD_PROCESSING: "true",
     FEATURE_DEYE_POLLING_PROCESSING: "true",
     FEATURE_PING_CHECK_PROCESSING: "true",
+    FEATURE_MESSAGE_DELIVERY_PROCESSING: "true",
   });
   assert.equal(flags.messagePreview, true);
   assert.equal(flags.adminCrud, true);
   assert.equal(flags.deyePolling, true);
   assert.equal(flags.pingCheck, true);
-});
-
-test("cleanup and delivery are inverted: on means the legacy job still owns them", () => {
-  const flags = readCapabilityFlags({
-    FEATURE_CLEANUP_PROCESSING: "true",
-    FEATURE_MESSAGE_DELIVERY_PROCESSING: "true",
-  });
-  assert.equal(flags.cleanup, false);
-  assert.equal(flags.messageDelivery, false);
-});
-
-test("setting a flag off hands cleanup and delivery to the Processor", () => {
-  const flags = readCapabilityFlags({
-    FEATURE_CLEANUP_PROCESSING: "false",
-    FEATURE_MESSAGE_DELIVERY_PROCESSING: "false",
-  });
-  assert.equal(flags.cleanup, true);
   assert.equal(flags.messageDelivery, true);
+});
+
+test("cleanup is inverted: on means the legacy job still owns it", () => {
+  const flags = readCapabilityFlags({ FEATURE_CLEANUP_PROCESSING: "true" });
+  assert.equal(flags.cleanup, false);
+});
+
+test("setting a flag off hands cleanup to the Processor", () => {
+  const flags = readCapabilityFlags({ FEATURE_CLEANUP_PROCESSING: "false" });
+  assert.equal(flags.cleanup, true);
+});
+
+test("message delivery follows the flag, not the legacy convention", () => {
+  // The back-end sends in-process while the flag is off, so the Processor
+  // takes over when it is on — the opposite polarity to cleanup.
+  assert.equal(
+    readCapabilityFlags({ FEATURE_MESSAGE_DELIVERY_PROCESSING: "false" })
+      .messageDelivery,
+    false,
+  );
+  assert.equal(
+    readCapabilityFlags({ FEATURE_MESSAGE_DELIVERY_PROCESSING: "true" })
+      .messageDelivery,
+    true,
+  );
 });
 
 test("flag parsing is case-insensitive and defaults to false", () => {

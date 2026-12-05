@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { MessageDeliverRequestDto } from "../src/http/message-deliver.dto.js";
 import {
-  MessageDeliverService,
+  MessageDeliveryService,
   TelegramDeliveryError,
-} from "../src/http/message-deliver.service.js";
+} from "../src/messages/delivery/message-delivery.service.js";
 import {
   TelegramSendError,
   TelegramSender,
@@ -130,7 +130,7 @@ function harness(
 
   const config = { capabilities: { messageDelivery: true } };
 
-  const service = new MessageDeliverService(
+  const service = new MessageDeliveryService(
     deliveries as never,
     bots as never,
     messages as never,

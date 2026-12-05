@@ -11,9 +11,9 @@ import {
   MessageDeliverResponseDto,
 } from "./message-deliver.dto.js";
 import {
-  MessageDeliverService,
+  MessageDeliveryService,
   TelegramDeliveryError,
-} from "./message-deliver.service.js";
+} from "../messages/delivery/message-delivery.service.js";
 
 /**
  * Message delivery.
@@ -30,7 +30,7 @@ import {
 @ApiBearerAuth("internal-token")
 @Controller("internal/v1/messages")
 export class MessageDeliverController {
-  constructor(private readonly deliverService: MessageDeliverService) {}
+  constructor(private readonly deliverService: MessageDeliveryService) {}
 
   @Post("deliver")
   @ApiOperation({
