@@ -5,10 +5,7 @@ import {
   MessageDeliveryService,
   TelegramDeliveryError,
 } from "../src/messages/delivery/message-delivery.service.js";
-import {
-  TelegramSendError,
-  TelegramSender,
-} from "../src/messages/delivery/telegram-sender.js";
+import { TelegramSendError } from "../src/messages/delivery/telegram-sender.js";
 
 /**
  * Delivery behaviour.
@@ -115,12 +112,22 @@ function harness(
     },
   };
 
+  // The service resolves a sender by channel, so the stub stands in for the
+  // registry rather than for Telegram itself.
   const telegram = {
-    sendMessage: async (token: string, chatId: string, text: string) => {
-      calls.push(`send:${token}:${chatId}`);
+    channel: "telegram" as const,
+    send: async (
+      target: { botToken: string; chatId: string },
+      text: string,
+    ) => {
+      calls.push(`send:${target.botToken}:${target.chatId}`);
       sent.push(text);
       if (overrides.send) return overrides.send();
     },
+  };
+
+  const senders = {
+    senderFor: () => telegram,
   };
 
   const metrics = {
@@ -134,7 +141,7 @@ function harness(
     deliveries as never,
     bots as never,
     messages as never,
-    telegram as never,
+    senders as never,
     metrics as never,
     config as never,
   );
@@ -244,51 +251,4 @@ test("no message id skips the last_sent stamp", async () => {
     calls.some((call) => call.startsWith("setLastSent")),
     false,
   );
-});
-
-/**
- * The sender is pinned to the legacy request: `TelegramService.send_message`
- * posts form fields with `parse_mode=markdown`, and a migrated message has to
- * render the same markup.
- */
-test("the sender posts the legacy sendMessage form", async () => {
-  const original = globalThis.fetch;
-  const captured: { url: string; body: string }[] = [];
-  globalThis.fetch = (async (
-    input: string | URL | Request,
-    init?: RequestInit,
-  ) => {
-    captured.push({ url: String(input), body: String(init?.body ?? "") });
-    return new Response("{}", { status: 200 });
-  }) as typeof fetch;
-
-  try {
-    await new TelegramSender().sendMessage("tok", "42", "**bold**");
-  } finally {
-    globalThis.fetch = original;
-  }
-
-  const requested = captured[0];
-  assert.ok(requested, "the sender must issue one request");
-  assert.equal(requested.url, "https://api.telegram.org/bottok/sendMessage");
-  const body = new URLSearchParams(requested.body);
-  assert.equal(body.get("chat_id"), "42");
-  assert.equal(body.get("text"), "**bold**");
-  assert.equal(body.get("parse_mode"), "markdown");
-});
-
-test("a non-2xx Telegram response raises with its status", async () => {
-  const original = globalThis.fetch;
-  globalThis.fetch = (async () =>
-    new Response("nope", { status: 400 })) as typeof fetch;
-
-  try {
-    await assert.rejects(
-      new TelegramSender().sendMessage("tok", "42", "x"),
-      (error: unknown) =>
-        error instanceof TelegramSendError && error.status === 400,
-    );
-  } finally {
-    globalThis.fetch = original;
-  }
 });

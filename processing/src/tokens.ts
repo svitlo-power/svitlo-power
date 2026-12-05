@@ -20,3 +20,10 @@ export const SHADOW_COMPARATOR = Symbol("SHADOW_COMPARATOR");
  * the shadow namespace before the cutover and to the production keys after it.
  */
 export const ACTIVE_PUBLISHER = Symbol("ACTIVE_PUBLISHER");
+/**
+ * Every {@link MessageSender} the Processor can deliver through.
+ *
+ * A multi-provider token resolved by the module, so adding a channel (push) is
+ * one entry in that array rather than a change to the delivery path.
+ */
+export const MESSAGE_SENDERS = Symbol("MESSAGE_SENDERS");

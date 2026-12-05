@@ -1,12 +1,19 @@
 import { Injectable, Logger } from "@nestjs/common";
+import {
+  MessageSendError,
+  type MessageSender,
+  type TelegramTarget,
+} from "./message-sender.js";
 
-/** Telegram Bot API failure carrying the upstream HTTP status. */
-export class TelegramSendError extends Error {
-  constructor(
-    public readonly status: number,
-    message: string,
-  ) {
-    super(message);
+/**
+ * Telegram Bot API failure carrying the upstream HTTP status.
+ *
+ * Retained so callers that already catch it keep working; the
+ * channel-agnostic {@link MessageSendError} is the type the delivery path uses.
+ */
+export class TelegramSendError extends MessageSendError {
+  constructor(status: number, message: string) {
+    super("telegram", status, message);
     this.name = "TelegramSendError";
   }
 }
@@ -22,8 +29,14 @@ export class TelegramSendError extends Error {
  * the caller has to know whether to mark the delivery sent.
  */
 @Injectable()
-export class TelegramSender {
+export class TelegramSender implements MessageSender<TelegramTarget> {
+  readonly channel = "telegram" as const;
+
   private readonly logger = new Logger(TelegramSender.name);
+
+  send(target: TelegramTarget, content: string): Promise<void> {
+    return this.sendMessage(target.botToken, target.chatId, content);
+  }
 
   async sendMessage(
     botToken: string,

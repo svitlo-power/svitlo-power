@@ -390,6 +390,22 @@ separate from the snapshot one: a slow Telegram call must not block snapshot
 builds. Delivery is idempotent per `delivery_id`, so a lease transfer mid-tick
 cannot double-send.
 
+### Delivery channels
+
+Delivery is not Telegram-specific, so the sender sits behind a narrow seam:
+
+| Piece                   | Role                                                                                                         |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `MessageSender`         | `send(target, content)` — resolves on success, throws on failure. No repository or credential lookup.        |
+| `MessageTarget`         | A channel-specific, self-contained destination. Telegram carries `botToken` + `chatId`; push carries tokens. |
+| `MessageSenderRegistry` | Resolves a sender by `MessageChannel`. Fails loudly for an unregistered channel rather than defaulting.      |
+| `MESSAGE_SENDERS`       | The provider array the registry is built from. Adding push is one entry here.                                |
+
+`MessageDeliveryService` asks the registry for `"telegram"` and never names a
+sender, so a second channel — push with the same generated content — is a new
+`MessageSender` implementation plus a `MESSAGE_SENDERS` entry, with no change to
+the delivery path. `test/message-sender.test.ts` pins that contract.
+
 `message_deliveries` is the dedup ledger and `delivery_id` is
 `sha256(template_id|recipient_id|scheduled_at_iso|params_json)[:16]`, computed
 by whichever side owns the message — the back-end for the ones it hands over,

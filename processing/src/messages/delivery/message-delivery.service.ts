@@ -5,7 +5,8 @@ import { BotsRepository } from "../../database/repositories/bots.repository.js";
 import { MessagesRepository } from "../../database/repositories/messages.repository.js";
 import { MessageDeliveriesRepository } from "../../database/repositories/message-deliveries.repository.js";
 import { MetricsService } from "../../metrics/metrics.service.js";
-import { TelegramSender } from "./telegram-sender.js";
+import { MessageSenderRegistry } from "./message-sender-registry.js";
+import type { TelegramTarget } from "./message-sender.js";
 import type { DeliverInput, DeliverOutcome } from "./delivery-types.js";
 
 /**
@@ -27,7 +28,7 @@ export class MessageDeliveryService {
     private readonly deliveries: MessageDeliveriesRepository,
     private readonly bots: BotsRepository,
     private readonly messages: MessagesRepository,
-    private readonly telegram: TelegramSender,
+    private readonly senders: MessageSenderRegistry,
     private readonly metrics: MetricsService,
     @Inject(processingConfig.KEY)
     private readonly config: ConfigType<typeof processingConfig>,
@@ -74,11 +75,16 @@ export class MessageDeliveryService {
 
     try {
       const sentAt = new Date();
-      await this.telegram.sendMessage(
-        bot.token,
-        request.channelId,
-        request.content,
-      );
+      const target: TelegramTarget = {
+        channel: "telegram",
+        botToken: bot.token,
+        chatId: request.channelId,
+      };
+      // Resolved by channel, so push is a registry entry rather than a change
+      // here.
+      await this.senders
+        .senderFor<TelegramTarget>("telegram")
+        .send(target, request.content);
       await this.deliveries.markSent(request.deliveryId, sentAt);
       // Stamped on a successful send, so a rollback to the legacy in-process
       // send does not re-send the same tick (#227).
@@ -102,7 +108,7 @@ export class MessageDeliveryService {
       this.logger.warn(
         `Message delivery failed: delivery_id=${request.deliveryId}: ${reason}`,
       );
-      // A 502 keeps the upstream Telegram status in the body, so the back-end
+      // A 502 keeps the upstream channel status in the body, so the back-end
       // can tell a rejected message from an unreachable Processor.
       throw new TelegramDeliveryError(request.deliveryId, reason);
     } finally {
@@ -118,7 +124,7 @@ export class MessageDeliveryService {
 }
 
 /**
- * An upstream Telegram failure.
+ * An upstream channel failure.
  *
  * Distinct from a Processor fault: the endpoint answers `502` for this, which
  * the back-end logs and retries on the next tick — safe, because the claim is

@@ -21,6 +21,7 @@ import { TelegramSender } from "../messages/delivery/telegram-sender.js";
 import { MessageDeliverController } from "./message-deliver.controller.js";
 import { MessageDeliveryService } from "../messages/delivery/message-delivery.service.js";
 import { MessageRenderService } from "../messages/delivery/message-render.service.js";
+import { MessageSenderRegistry } from "../messages/delivery/message-sender-registry.js";
 import { MessagePreviewController } from "./message-preview.controller.js";
 import { MessagePreviewService } from "./message-preview.service.js";
 
@@ -59,6 +60,7 @@ import { MessagePreviewService } from "./message-preview.service.js";
     { provide: MessagePreviewService, useValue: {} },
     { provide: MessageDeliveryService, useValue: {} },
     { provide: MessageRenderService, useValue: {} },
+    { provide: MessageSenderRegistry, useValue: {} },
     { provide: TelegramSender, useValue: {} },
     { provide: MetricsService, useValue: {} },
     { provide: APP_GUARD, useClass: InternalTokenGuard },
