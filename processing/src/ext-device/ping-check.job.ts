@@ -172,7 +172,14 @@ export class PingCheckJob {
 
     result.considered = decisions.length;
     result.changed = decisions.filter((decision) => decision.changed).length;
-    result.orphaned = devices.filter((device) => device.userId === null).length;
+    // Devices the tick could not evaluate: no owner, or no usable `updated_at`.
+    // Both are dropped with a warning inside `checkPings`.
+    result.orphaned = devices.filter(
+      (device) =>
+        device.userId === null ||
+        !(device.updatedAt instanceof Date) ||
+        Number.isNaN(device.updatedAt.getTime()),
+    ).length;
     result.decisions = decisions;
     this.logger.log(
       `Ping check tick: considered=${result.considered} changed=${result.changed} orphaned=${result.orphaned} window=${ACTIVE_WINDOW_SECONDS}s`,
@@ -266,7 +273,8 @@ function toPingDevice(device: ExtDeviceRecord): PingDevice {
     macAddress: device.macAddress,
     // A BSON date is UTC already; the call keeps the port aligned with the
     // legacy in-place normalisation of a naive `updated_at`. `null` is passed
-    // through, which fails the tick exactly where the Python subtraction does.
+    // through: `groupDevicesByUser` drops the device with a warning instead of
+    // failing the whole tick, as the Python subtraction would.
     updatedAt:
       device.updatedAt === null ? null : normaliseUpdatedAt(device.updatedAt),
     userId: device.userId,

@@ -17,10 +17,10 @@ export interface PingDevice {
   /**
    * Last report time, already normalised to UTC.
    *
-   * `null` models the legacy `device.updated_at` being `None`, which the Python
-   * code does not guard against: the subtraction raises and the whole tick
-   * fails. Callers pass `null` through so that behaviour is preserved rather
-   * than silently turning an unreportable device into an offline one.
+   * `null` means the document has no `updated_at` (or it is not a usable date).
+   * The legacy Python subtracts it unguarded and raises, killing the whole tick;
+   * the port drops the device with a warning instead, so one malformed document
+   * cannot silently stop the capability for every user.
    */
   updatedAt: Date | null;
   /** Owner id, or `null` when the device has no user. */
@@ -67,7 +67,13 @@ export function normaliseUpdatedAt(updatedAt: Date): Date {
 }
 
 /**
- * Groups devices by owner, dropping the ones without a user.
+ * Groups devices by owner, dropping the ones without a user or without a
+ * usable `updated_at`.
+ *
+ * A device with no `updated_at` cannot be placed inside or outside the active
+ * window: the legacy Python raises on the subtraction and fails the entire tick
+ * for every user. Dropping it with a warning keeps one malformed document from
+ * stopping the capability.
  *
  * The warnings are returned rather than logged so the caller owns the logger.
  */
@@ -80,6 +86,13 @@ export function groupDevicesByUser(devices: readonly PingDevice[]): {
   for (const device of devices) {
     if (device.userId === null) {
       warnings.push(`Device ${device.macAddress} has no user`);
+      continue;
+    }
+    if (
+      !(device.updatedAt instanceof Date) ||
+      Number.isNaN(device.updatedAt.getTime())
+    ) {
+      warnings.push(`Device ${device.macAddress} has no usable updated_at`);
       continue;
     }
     const existing = grouped.get(device.userId);

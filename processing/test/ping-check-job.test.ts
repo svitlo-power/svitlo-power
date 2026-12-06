@@ -301,13 +301,23 @@ test("a device without a user is counted as orphaned and skipped", async () => {
   assert.deepEqual(inserted, []);
 });
 
-test("a device with no updated_at fails the tick rather than going offline", async () => {
+test("a device with no updated_at is skipped, not fatal to the tick", async () => {
+  // One malformed document must not stop the capability for every user: the
+  // legacy Python raises on the subtraction and fails the whole tick, so the
+  // port drops the device with a warning and keeps evaluating the rest.
   const { job, inserted } = harness({
-    devices: [extDevice({ updatedAt: null })],
+    devices: [
+      extDevice({ updatedAt: null, macAddress: "aa:bb:cc:dd:ee:00" }),
+      extDevice({ updatedAt: new Date(NOW.getTime() - 5_000) }),
+    ],
   });
 
-  await assert.rejects(() => job.run(NOW));
-  assert.deepEqual(inserted, []);
+  const result = await job.run(NOW);
+
+  assert.equal(result.orphaned, 1);
+  assert.equal(result.considered, 1);
+  assert.equal(result.changed, 1);
+  assert.deepEqual(inserted, [[USER, true, NOW]]);
 });
 
 test("a repository failure propagates so the scheduler records the error", async () => {

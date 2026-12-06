@@ -173,12 +173,42 @@ test("the tick logs one warning per ownerless device", async () => {
   assert.deepEqual(logged, ["Device aa:bb:cc:dd:ee:ff has no user"]);
 });
 
-test("a device with no updated_at fails the tick, as the legacy one does", async () => {
-  // The Python code subtracts `None` and raises; inventing a timestamp here
-  // would mark the user offline instead of surfacing the bad document.
-  const { grid } = writer(null);
+test("a device with no updated_at is dropped, not fatal to the tick", async () => {
+  // The legacy Python subtracts `None` and raises, killing the whole tick for
+  // every user. The port drops the device with a warning and keeps evaluating
+  // the rest, so one malformed document cannot stop the capability.
+  const { grid, rows } = writer(null);
+  const logged: string[] = [];
 
-  await assert.rejects(() =>
-    checkPings([device({ updatedAt: null })], grid, NOW),
+  const decisions = await checkPings(
+    [device({ updatedAt: null, macAddress: "aa:bb:cc:dd:ee:00" }), device()],
+    grid,
+    NOW,
+    (message) => logged.push(message),
   );
+
+  assert.equal(decisions.length, 1);
+  assert.equal(decisions[0].userId, USER);
+  assert.equal(decisions[0].active, true);
+  assert.equal(rows.length, 1);
+  assert.deepEqual(logged, [
+    "Device aa:bb:cc:dd:ee:00 has no usable updated_at",
+  ]);
+});
+
+test("an invalid updated_at is dropped the same way", async () => {
+  const { grid } = writer(null);
+  const logged: string[] = [];
+
+  const decisions = await checkPings(
+    [device({ updatedAt: new Date("not-a-date") })],
+    grid,
+    NOW,
+    (message) => logged.push(message),
+  );
+
+  assert.equal(decisions.length, 0);
+  assert.deepEqual(logged, [
+    "Device 00:11:22:33:44:55 has no usable updated_at",
+  ]);
 });
