@@ -78,7 +78,7 @@ function harness(
       leaseCalls.push("acquire");
       return overrides.acquire ? overrides.acquire() : true;
     },
-    start: () => leaseCalls.push("start"),
+    startScoped: () => leaseCalls.push("startScoped"),
     stopRenewing: () => leaseCalls.push("stopRenewing"),
   };
 
@@ -207,7 +207,7 @@ test("the tick renews its lease and stops renewing when it ends", async () => {
 
   await job.run(NOW);
 
-  assert.deepEqual(leaseCalls, ["start", "stopRenewing"]);
+  assert.deepEqual(leaseCalls, ["startScoped", "stopRenewing"]);
 });
 
 test("a skipped tick does not renew a lease it never held", async () => {

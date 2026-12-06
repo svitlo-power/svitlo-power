@@ -125,8 +125,10 @@ export class PingCheckJob {
     }
 
     // The lease TTL is shorter than a slow tick, so it is renewed for as long
-    // as this tick runs; `release()` stays the scheduler's call.
-    this.lease.start();
+    // as this tick runs. `startScoped()` (not `start()`) so the renewal is
+    // dropped when the tick ends: an idle replica must not keep a lease alive.
+    // `release()` stays the scheduler's call.
+    this.lease.startScoped();
     try {
       return await this.runCheck(now, result);
     } finally {

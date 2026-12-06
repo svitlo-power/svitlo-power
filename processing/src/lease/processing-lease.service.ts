@@ -44,6 +44,12 @@ export class ProcessingLease implements OnModuleDestroy {
   private token: string | null = null;
   private timer: NodeJS.Timeout | null = null;
   private stopped = false;
+  /**
+   * True while the current token is renewed on behalf of a caller that will
+   * `stopRenewing()` when its unit of work ends, rather than for the process
+   * lifetime. Set by {@link startScoped}, cleared by {@link stopRenewing}.
+   */
+  private renewsForCaller = false;
   private readonly acquiredListeners: Array<() => void> = [];
 
   constructor(
@@ -113,7 +119,10 @@ export class ProcessingLease implements OnModuleDestroy {
     this.setHeld(true);
     this.options.onAcquired?.();
     for (const listener of this.acquiredListeners) listener();
-    this.startRenewing();
+    // Renewal is armed for the process lifetime; a tick that only needs the
+    // lease for its own duration calls `startScoped()` and `stopRenewing()`
+    // instead, so an idle replica does not keep a lease alive.
+    this.start();
     return true;
   }
 
@@ -128,6 +137,39 @@ export class ProcessingLease implements OnModuleDestroy {
       1000;
     this.timer = setInterval(() => void this.renew(), interval);
     this.timer.unref?.();
+  }
+
+  /**
+   * Renews the lease for the duration of one unit of work.
+   *
+   * A tick that may run longer than the lease TTL calls this and then
+   * `stopRenewing()` when the work ends. The difference from the
+   * process-lifetime renewal `acquire()` arms is the exit: a scoped renewal is
+   * dropped together with the token when the tick finishes, so an idle replica
+   * does not keep renewing a lease it is not using.
+   */
+  startScoped(): void {
+    this.renewsForCaller = true;
+    this.start();
+  }
+
+  /**
+   * Stops the renewal loop, releasing the lease when it was scoped to a unit of
+   * work.
+   *
+   * A caller that renewed for the duration of one unit of work (the delivery or
+   * ping tick) calls this when that work ends: the token is dropped and the
+   * lease is left to expire on its own TTL, so an idle instance does not keep
+   * it alive. A process-lifetime holder (the snapshot producer) keeps its token
+   * and its renewal loop until `release()`.
+   */
+  stopRenewing(): void {
+    this.stopRenewingTimer();
+    if (this.renewsForCaller) {
+      this.renewsForCaller = false;
+      this.token = null;
+      this.setHeld(false);
+    }
   }
 
   async renew(): Promise<boolean> {
@@ -153,19 +195,9 @@ export class ProcessingLease implements OnModuleDestroy {
     return false;
   }
 
-  /**
-   * Stops the renewal loop without releasing the lease.
-   *
-   * A caller that renews for the duration of one unit of work (the delivery
-   * tick) uses this when that work ends, so the lease is not kept alive by an
-   * instance that is otherwise idle.
-   */
-  stopRenewing(): void {
-    this.stopRenewingTimer();
-  }
-
   async release(): Promise<void> {
     this.stopRenewingTimer();
+    this.renewsForCaller = false;
     const token = this.token;
     this.token = null;
     // Reported here rather than through `onLost`: a graceful release is not a
@@ -194,6 +226,7 @@ export class ProcessingLease implements OnModuleDestroy {
     if (this.token === null) return;
     this.logger.warn(`${this.label} lease lost`);
     this.token = null;
+    this.renewsForCaller = false;
     this.setHeld(false);
     this.options.onLost?.();
   }
@@ -202,10 +235,5 @@ export class ProcessingLease implements OnModuleDestroy {
     if (!this.timer) return;
     clearInterval(this.timer);
     this.timer = null;
-  }
-
-  private startRenewing(): void {
-    this.stopRenewingTimer();
-    this.start();
   }
 }
