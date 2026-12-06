@@ -192,6 +192,35 @@ test("the shadow comparison exports no timestamp until one happens", async () =>
   );
 });
 
+test("a second instance can record ping check metrics without a registry clash", async () => {
+  // `@prometheus-io/client` keeps a module-level registry: an eagerly
+  // registered metric cannot be registered twice, so a second MetricsService
+  // (tests, or a second app in one process) would throw. The ping check series
+  // are created lazily per instance to avoid that.
+  const first = metrics(false);
+  const second = metrics(false);
+
+  first.observePingCheckDuration(0.1);
+  first.pingCheckError("exception");
+  first.pingCheckBroadcast();
+  second.observePingCheckDuration(0.2);
+  second.pingCheckError("exception");
+  second.pingCheckBroadcast();
+
+  const body = await second.registry.metrics();
+  assert.equal(
+    sample(
+      body,
+      'processor_capability_ping_check_errors_total{error_type="exception"}',
+    ),
+    "1",
+  );
+  assert.equal(
+    sample(body, "processor_capability_ping_check_broadcasts_total"),
+    "1",
+  );
+});
+
 test("a completed comparison replaces the seeded parity and timestamp", async () => {
   const service = metrics(true);
   const before = Date.now() / 1000;

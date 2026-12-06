@@ -204,39 +204,21 @@ export class MetricsService {
     help: "1 when the Processor owns message delivery, 0 while the legacy job does",
     registers: [this.registry],
   });
-  private readonly pingCheckDuration = new Histogram({
-    name: "processor_capability_ping_check_duration_seconds",
-    help: "Time spent running one ext-device ping check tick",
-    buckets: [0.05, 0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0],
-    registers: [this.registry],
-  });
-  private readonly pingCheckErrors = new Counter({
-    name: "processor_capability_ping_check_errors_total",
-    help: "Ext-device ping check ticks that failed",
-    labelNames: ["error_type"],
-    registers: [this.registry],
-  });
-  private readonly pingCheckCutover = new Gauge({
-    name: "processor_capability_ping_check_cutover_status",
-    help: "1 when the Processor owns the ping check, 0 while the legacy job does",
-    registers: [this.registry],
-  });
-  private readonly pingCheckBroadcasts = new Counter({
-    name: "processor_capability_ping_check_broadcasts_total",
-    help: "ext_data_updated events published by the ping check",
-    registers: [this.registry],
-  });
-  private readonly pingCheckShadowTotal = new Counter({
-    name: "processor_capability_ping_check_shadow_total",
-    help: "Shadow ping check comparisons by outcome",
-    labelNames: ["result"],
-    registers: [this.registry],
-  });
-  private readonly pingCheckShadowMismatches = new Counter({
-    name: "processor_capability_ping_check_shadow_mismatches_total",
-    help: "Users whose derived grid state disagreed with the legacy ExtData row",
-    registers: [this.registry],
-  });
+  /**
+   * Ping check series, created on first write.
+   *
+   * `@prometheus-io/client` keeps a module-level metric registry, so an eagerly
+   * registered metric cannot be registered a second time: a second
+   * `MetricsService` (tests, or a second app in one process) would throw. These
+   * are therefore cached per registry and created lazily, exactly like
+   * `shadowLastComparisonGauges` above.
+   */
+  private pingCheckDuration: Histogram<string> | null = null;
+  private pingCheckErrors: Counter<string> | null = null;
+  private pingCheckCutover: Gauge<string> | null = null;
+  private pingCheckBroadcasts: Counter<string> | null = null;
+  private pingCheckShadowTotal: Counter<string> | null = null;
+  private pingCheckShadowMismatches: Counter<string> | null = null;
   /**
    * Timestamp of the last shadow comparison, created on first write.
    *
@@ -265,7 +247,14 @@ export class MetricsService {
       config.capabilities.messageDelivery ? 1 : 0,
     );
     // Same polarity as delivery: the Processor owns the ping check once the
-    // flag is on, and the legacy job resumes when it is flipped back.
+    // flag is on, and the legacy job resumes when it is flipped back. Created
+    // eagerly (not lazily) so the cutover gauge is exported from the first
+    // scrape, exactly like the delivery one.
+    this.pingCheckCutover = new Gauge({
+      name: "processor_capability_ping_check_cutover_status",
+      help: "1 when the Processor owns the ping check, 0 while the legacy job does",
+      registers: [this.registry],
+    });
     this.pingCheckCutover.set(config.capabilities.pingCheck ? 1 : 0);
     if (config.shadowModeEnabled) {
       // A replica that is expected to compare but has not yet completed one is
@@ -445,14 +434,31 @@ export class MetricsService {
   }
 
   observePingCheckDuration(seconds: number): void {
+    this.pingCheckDuration ??= new Histogram({
+      name: "processor_capability_ping_check_duration_seconds",
+      help: "Time spent running one ext-device ping check tick",
+      buckets: [0.05, 0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0],
+      registers: [this.registry],
+    });
     this.pingCheckDuration.observe(seconds);
   }
 
   pingCheckError(errorType: string): void {
+    this.pingCheckErrors ??= new Counter({
+      name: "processor_capability_ping_check_errors_total",
+      help: "Ext-device ping check ticks that failed",
+      labelNames: ["error_type"],
+      registers: [this.registry],
+    });
     this.pingCheckErrors.labels({ error_type: errorType }).inc();
   }
 
   pingCheckBroadcast(): void {
+    this.pingCheckBroadcasts ??= new Counter({
+      name: "processor_capability_ping_check_broadcasts_total",
+      help: "ext_data_updated events published by the ping check",
+      registers: [this.registry],
+    });
     this.pingCheckBroadcasts.inc();
   }
 
@@ -460,6 +466,12 @@ export class MetricsService {
   pingCheckShadow(
     result: "match" | "mismatch" | "no-baseline" | "read-error",
   ): void {
+    this.pingCheckShadowTotal ??= new Counter({
+      name: "processor_capability_ping_check_shadow_total",
+      help: "Shadow ping check comparisons by outcome",
+      labelNames: ["result"],
+      registers: [this.registry],
+    });
     this.pingCheckShadowTotal.labels({ result }).inc();
     this.pingCheckShadowLastGauge ??= new Gauge({
       name: "processor_capability_ping_check_shadow_last_timestamp_seconds",
@@ -471,6 +483,11 @@ export class MetricsService {
 
   /** Counts users whose derived state disagreed with the legacy row. */
   pingCheckShadowMismatch(): void {
+    this.pingCheckShadowMismatches ??= new Counter({
+      name: "processor_capability_ping_check_shadow_mismatches_total",
+      help: "Users whose derived grid state disagreed with the legacy ExtData row",
+      registers: [this.registry],
+    });
     this.pingCheckShadowMismatches.inc();
   }
 }
