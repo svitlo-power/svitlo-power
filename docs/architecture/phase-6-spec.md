@@ -659,18 +659,22 @@ contract, not an admin capability). Only the scheduled check moves.
 
 ### Migration Steps
 
-1. **Add the missing flag check to the legacy job.**
-   `back-end/app/jobs/ping_check.py` has no `FeatureFlag` guard at all, so today
-   the Processor cannot take ownership without a deploy. Add
+1. **Add the missing flag check to the legacy job.** ✅
+   `back-end/app/jobs/ping_check.py` had no `FeatureFlag` guard at all, so today
+   the Processor cannot take ownership without a deploy.
    `if not feature_flags.is_enabled(FeatureFlag.PING_CHECK_PROCESSING)` (new flag
-   in `shared/python/shared/features`) to `ping_check`, defaulting to `false` so
-   behaviour is unchanged.
+   in `shared/python/shared/features`) is now in `ping_check`, defaulting to
+   `false` so behaviour is unchanged.
 2. **Port `check_pings`** and the assumed-state derivation to TypeScript,
-   including the 120 s window and the naive-`updated_at` → UTC normalisation.
+   including the 120 s window and the naive-`updated_at` → UTC normalisation. ✅
+   `processing/src/ext-device/grid-state.ts`.
 3. **Implement behind `FEATURE_PING_CHECK_PROCESSING`** in the Processor
-   scheduler; the Processor job runs when the flag is on.
-4. **Shadow mode**: log the derived state; compare with legacy `ext_data` writes.
-5. **Cutover / rollback**: flag flip, one owner at a time.
+   scheduler; the Processor job runs when the flag is on. ✅
+   `PingCheckJob` + `PingCheckScheduler`, fenced by `PING_CHECK_LEASE_KEY`.
+4. **Shadow mode**: log the derived state; compare with legacy `ext_data` writes. ✅
+   `PingCheckShadowComparator`: read-only, `no-baseline` is not a mismatch.
+5. **Cutover / rollback**: flag flip, one owner at a time. ⏳ Blocked on the
+   7-day shadow match.
 
 ### Exit Gate
 

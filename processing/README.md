@@ -289,6 +289,15 @@ a `processing_shadow_` prefix and never collide:
 | `processor_capability_message_delivery_total`            | Counter   | Deliveries by `sent`/`failed`/`duplicate`                                               |
 | `processor_capability_message_delivery_duration_seconds` | Histogram | Time spent handling one delivery request                                                |
 | `processor_capability_message_delivery_cutover_status`   | Gauge     | 1 when the Processor owns delivery, 0 while the back-end does                           |
+| `processor_capability_message_delivery_lease_held`       | Gauge     | 1 while this instance holds the delivery lease                                          |
+| `processor_capability_ping_check_duration_seconds`       | Histogram | Time spent running one ext-device ping check tick                                       |
+| `processor_capability_ping_check_errors_total`           | Counter   | Ping check ticks that failed, by `error_type`                                           |
+| `processor_capability_ping_check_cutover_status`         | Gauge     | 1 when the Processor owns the ping check, 0 while the back-end does                     |
+| `processor_capability_ping_check_lease_held`             | Gauge     | 1 while this instance holds the ping check lease                                        |
+| `processor_capability_ping_check_broadcasts_total`       | Counter   | `ext_data_updated` events published by the ping check                                   |
+| `processor_capability_ping_check_shadow_total`           | Counter   | Shadow ping check comparisons by outcome                                                |
+| `processor_capability_ping_check_shadow_mismatches_total`| Counter   | Users whose derived state disagreed with the legacy `ext_data` row                      |
+| `processor_capability_ping_check_shadow_last_timestamp_seconds` | Gauge | Unix time of the last completed shadow comparison, absent until the first one        |
 
 `processing_shadow_parity_rate` has no numeric value until the first comparison
 completes, and is set back to `NaN` whenever a comparison is skipped (no
@@ -392,6 +401,29 @@ builds, and a snapshot rebuild must not delay delivery. The tick renews that
 lease for its own duration and stops renewing when it ends, so an idle instance
 does not keep a lease alive. Delivery is idempotent per `delivery_id`, so a
 lease transfer mid-tick cannot double-send.
+
+### Ping check (6.5)
+
+`FEATURE_PING_CHECK_PROCESSING` picks the owner of the scheduled ext-device
+check. The device-facing `POST /api/ext-device/ping` route never moves: it is a
+reporter/client contract, not an admin capability.
+
+| `FEATURE_PING_CHECK_PROCESSING` | `FEATURE_PROCESSING_SHADOW_MODE` | Behaviour                                       |
+| ------------------------------- | -------------------------------- | ----------------------------------------------- |
+| off                             | off                              | the back-end writes; this tick is inert         |
+| on                              | off                              | the Processor writes; the legacy job is gated off |
+| on                              | on                               | **shadow**: derives and compares, writes nothing |
+
+The port keeps the legacy rules exactly, including the ones that look
+surprising, because a "fixed" comparison would show up as a shadow mismatch and
+block the cutover: devices with no user are skipped with a warning, a naive
+`updated_at` is read as UTC, a user is grid-on when any device reported inside
+120 s, and a row plus an `ext_data_updated` broadcast happen only when the state
+actually changes. A device with no `updated_at` fails the tick, as the Python
+subtraction does, rather than silently reading as offline.
+
+The tick is fenced by `PING_CHECK_LEASE_KEY`, a third lease separate from the
+snapshot and delivery ones: a slow Mongo read must not stall dashboard builds.
 
 ### Delivery channels
 
