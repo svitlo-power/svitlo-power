@@ -100,7 +100,11 @@ export class ExtDataRepository {
     date: Date,
   ): Promise<string> {
     const created = await this.model.create({
-      user_id: userId,
+      // `user_id` is the time-series `meta_field`: it must be stored as an
+      // ObjectId, exactly as the Python `ExtData(user_id=PydanticObjectId(...))`
+      // writes it. Storing the hex string here would make the row invisible to
+      // `getLastExtDataByUserId`, which queries by ObjectId.
+      user_id: toObjectId(userId),
       grid_state: gridState,
       received_at: date,
     });
