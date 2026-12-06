@@ -29,6 +29,9 @@ class FeatureFlag(str, Enum):
     MESSAGE_PREVIEW_PROCESSING = "message_preview_processing"
     ADMIN_CRUD_PROCESSING = "admin_crud_processing"
     DEYE_POLLING_PROCESSING = "deye_polling_processing"
+    # The scheduled ext-device ping check moves to the Processor; the
+    # device-facing POST /api/ext-device/ping route stays on the back-end.
+    PING_CHECK_PROCESSING = "ping_check_processing"
     CLEANUP_PROCESSING = "cleanup_processing"
     MESSAGE_DELIVERY_PROCESSING = "message_delivery_processing"
     

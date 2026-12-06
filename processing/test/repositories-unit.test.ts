@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { Types } from "mongoose";
 import { BotsRepository } from "../src/database/repositories/bots.repository.js";
 import { ChatsRepository } from "../src/database/repositories/chats.repository.js";
+import { ExtDataRepository } from "../src/database/repositories/ext-data.repository.js";
 import { ExtDevicesRepository } from "../src/database/repositories/ext-devices.repository.js";
 import { LoginHistoryRepository } from "../src/database/repositories/login-history.repository.js";
 import { MessageDeliveriesRepository } from "../src/database/repositories/message-deliveries.repository.js";
@@ -215,6 +216,31 @@ test("approve moves the chat into allowed_chats and deletes the request", async 
     (call) => String(call.filter._id) === oid(requestId),
   );
   assert.equal(deleted, true, "the request must be deleted");
+});
+
+test("ext-data stores user_id as an ObjectId so the last-observation read finds it", async () => {
+  // `ext_data` is a time-series collection whose `meta_field` is `user_id`.
+  // The Python writer inserts a `PydanticObjectId`; storing the hex string
+  // instead would make the row invisible to `getLastExtDataByUserId`, which
+  // queries by ObjectId, so the tick would keep re-deriving the previous state.
+  const userId = id();
+  const { model, calls } = fakeModel([]);
+
+  const repository = new ExtDataRepository(model);
+  await repository.addExtData(oid(userId), true, new Date());
+
+  const insert = calls.find(
+    (call) => call.options && "user_id" in (call.options as object),
+  );
+  assert.ok(insert, "expected an insert carrying user_id");
+  assert.ok(
+    (insert?.options as { user_id: unknown }).user_id instanceof Types.ObjectId,
+    "user_id must be stored as an ObjectId, not a string",
+  );
+  assert.equal(
+    String((insert?.options as { user_id: Types.ObjectId }).user_id),
+    oid(userId),
+  );
 });
 
 test("ext-devices resolve the owner link and are not paginated", async () => {

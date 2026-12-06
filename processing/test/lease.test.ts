@@ -9,14 +9,19 @@ import type { MetricsService } from "../src/metrics/metrics.service.js";
 function metrics() {
   const held: boolean[] = [];
   const deliveryHeld: boolean[] = [];
+  const pingCheckHeld: boolean[] = [];
   const recorder = {
     held,
     deliveryHeld,
+    pingCheckHeld,
     setShadowLeaseHeld: (value: boolean) => {
       held.push(value);
     },
     setMessageDeliveryLeaseHeld: (value: boolean) => {
       deliveryHeld.push(value);
+    },
+    setPingCheckLeaseHeld: (value: boolean) => {
+      pingCheckHeld.push(value);
     },
     leaseAcquisition: () => undefined,
     leaseLoss: () => undefined,
@@ -257,9 +262,57 @@ test("renewal can be stopped without releasing the lease", async () => {
   );
   await lease.acquire();
 
-  // A tick renews for its own duration and then stops: keeping the loop alive
-  // would hold a lease for an instance that is otherwise idle.
+  // A process-lifetime holder (or a tick that found the lease already held)
+  // keeps its token: only `release()` gives it up.
   lease.stopRenewing();
   assert.equal(lease.isHolder, true);
   assert.equal(redis.store.has("lock:processing:message-delivery:v1"), true);
+});
+
+test("a scoped renewal drops the lease when the unit of work ends", async () => {
+  // A tick that acquires the lease for its own duration renews it through
+  // `startScoped()` and drops it with `stopRenewing()`, so an idle replica does
+  // not keep renewing a lease it is not using.
+  const redis = fakeRedis();
+  const gauge = metrics();
+  const lease = new ProcessingLease(
+    redis as never,
+    {
+      key: "lock:processing:ping-check:v1",
+      label: "PingCheck",
+      instanceId: "processing-1",
+    },
+    gauge,
+  );
+
+  await lease.acquire();
+  lease.startScoped();
+  assert.equal(lease.isHolder, true);
+
+  lease.stopRenewing();
+  assert.equal(lease.isHolder, false);
+  // The Redis key is left to expire on its own TTL: the next tick re-acquires
+  // it, and a graceful `release()` is still the scheduler's call.
+  assert.equal(redis.store.has("lock:processing:ping-check:v1"), true);
+});
+
+test("a scoped renewal is a no-op when the lease was already held", async () => {
+  // A replica that finds the lease already held (a previous tick, or the
+  // process owner) must not have that process-lifetime renewal torn down by
+  // the tick's `stopRenewing()`: the tick never opted into a scoped renewal.
+  const redis = fakeRedis();
+  const lease = new ProcessingLease(
+    redis as never,
+    {
+      key: "lock:processing:ping-check:v1",
+      label: "PingCheck",
+      instanceId: "processing-1",
+    },
+    metrics(),
+  );
+  await lease.acquire();
+
+  lease.stopRenewing();
+
+  assert.equal(lease.isHolder, true);
 });

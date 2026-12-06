@@ -134,6 +134,12 @@ export class MetricsService {
     help: "1 while this instance holds the message delivery lease, 0 otherwise",
     registers: [this.registry],
   });
+  /** Held state of the ext-device ping check lease (#221). */
+  private readonly pingCheckLeaseHeld = new Gauge({
+    name: "processor_capability_ping_check_lease_held",
+    help: "1 while this instance holds the ping check lease, 0 otherwise",
+    registers: [this.registry],
+  });
   private readonly publishEnabled = new Gauge({
     name: "processing_publish_enabled",
     help: "1 when this instance publishes to the production snapshot keys, 0 otherwise",
@@ -198,6 +204,29 @@ export class MetricsService {
     help: "1 when the Processor owns message delivery, 0 while the legacy job does",
     registers: [this.registry],
   });
+  /**
+   * Ping check series, created on first write.
+   *
+   * `@prometheus-io/client` keeps a module-level metric registry, so an eagerly
+   * registered metric cannot be registered a second time: a second
+   * `MetricsService` (tests, or a second app in one process) would throw. These
+   * are therefore cached per registry and created lazily, exactly like
+   * `shadowLastComparisonGauges` above.
+   */
+  private pingCheckDuration: Histogram<string> | null = null;
+  private pingCheckErrors: Counter<string> | null = null;
+  private pingCheckCutover: Gauge<string> | null = null;
+  private pingCheckBroadcasts: Counter<string> | null = null;
+  private pingCheckShadowTotal: Counter<string> | null = null;
+  private pingCheckShadowMismatches: Counter<string> | null = null;
+  private pingCheckShadowComparable: Gauge<string> | null = null;
+  /**
+   * Timestamp of the last shadow comparison, created on first write.
+   *
+   * Registered eagerly it would export `0`, and `time() - 0` exceeds any
+   * freshness threshold, so the series is absent until a comparison happens.
+   */
+  private pingCheckShadowLastGauge: Gauge<string> | null = null;
 
   constructor(
     @Inject(processingConfig.KEY) config: ConfigType<typeof processingConfig>,
@@ -211,12 +240,23 @@ export class MetricsService {
     this.shadowModeEnabled.set(config.shadowModeEnabled ? 1 : 0);
     this.shadowLeaseHeld.set(0);
     this.messageDeliveryLeaseHeld.set(0);
+    this.pingCheckLeaseHeld.set(0);
     this.publishEnabled.set(config.publishEnabled ? 1 : 0);
     // The Processor owns delivery while the inverted legacy gate is off, which
     // is the state this service reads at startup.
     this.messageDeliveryCutover.set(
       config.capabilities.messageDelivery ? 1 : 0,
     );
+    // Same polarity as delivery: the Processor owns the ping check once the
+    // flag is on, and the legacy job resumes when it is flipped back. Created
+    // eagerly (not lazily) so the cutover gauge is exported from the first
+    // scrape, exactly like the delivery one.
+    this.pingCheckCutover = new Gauge({
+      name: "processor_capability_ping_check_cutover_status",
+      help: "1 when the Processor owns the ping check, 0 while the legacy job does",
+      registers: [this.registry],
+    });
+    this.pingCheckCutover.set(config.capabilities.pingCheck ? 1 : 0);
     if (config.shadowModeEnabled) {
       // A replica that is expected to compare but has not yet completed one is
       // only "not stale" for the first 15 minutes after it starts.
@@ -328,6 +368,11 @@ export class MetricsService {
     this.messageDeliveryLeaseHeld.set(held ? 1 : 0);
   }
 
+  /** Publishes whether this instance currently holds the ping check lease. */
+  setPingCheckLeaseHeld(held: boolean): void {
+    this.pingCheckLeaseHeld.set(held ? 1 : 0);
+  }
+
   /**
    * Marks the parity sample as stale without inventing a value.
    *
@@ -387,5 +432,77 @@ export class MetricsService {
 
   observeMessageDeliveryDuration(seconds: number): void {
     this.messageDeliveryDuration.observe(seconds);
+  }
+
+  observePingCheckDuration(seconds: number): void {
+    this.pingCheckDuration ??= new Histogram({
+      name: "processor_capability_ping_check_duration_seconds",
+      help: "Time spent running one ext-device ping check tick",
+      buckets: [0.05, 0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0],
+      registers: [this.registry],
+    });
+    this.pingCheckDuration.observe(seconds);
+  }
+
+  pingCheckError(errorType: string): void {
+    this.pingCheckErrors ??= new Counter({
+      name: "processor_capability_ping_check_errors_total",
+      help: "Ext-device ping check ticks that failed",
+      labelNames: ["error_type"],
+      registers: [this.registry],
+    });
+    this.pingCheckErrors.labels({ error_type: errorType }).inc();
+  }
+
+  pingCheckBroadcast(): void {
+    this.pingCheckBroadcasts ??= new Counter({
+      name: "processor_capability_ping_check_broadcasts_total",
+      help: "ext_data_updated events published by the ping check",
+      registers: [this.registry],
+    });
+    this.pingCheckBroadcasts.inc();
+  }
+
+  /** Records one shadow ping check comparison by outcome. */
+  pingCheckShadow(
+    result: "match" | "mismatch" | "no-baseline" | "read-error",
+  ): void {
+    this.pingCheckShadowTotal ??= new Counter({
+      name: "processor_capability_ping_check_shadow_total",
+      help: "Shadow ping check comparisons by outcome",
+      labelNames: ["result"],
+      registers: [this.registry],
+    });
+    this.pingCheckShadowTotal.labels({ result }).inc();
+    // A comparable sample is one where at least one user had a stored baseline
+    // to compare against. Exported as a gauge so an alert can tell "the shadow
+    // has produced comparable samples recently" from "it never has": the
+    // timestamp series alone is written for `no-baseline` ticks too, so it
+    // cannot distinguish a working comparison from one that never had a
+    // baseline to measure.
+    this.pingCheckShadowComparable ??= new Gauge({
+      name: "processor_capability_ping_check_shadow_comparable",
+      help: "1 when the last shadow ping check compared at least one user against a stored baseline, 0 otherwise",
+      registers: [this.registry],
+    });
+    this.pingCheckShadowComparable.set(
+      result === "match" || result === "mismatch" ? 1 : 0,
+    );
+    this.pingCheckShadowLastGauge ??= new Gauge({
+      name: "processor_capability_ping_check_shadow_last_timestamp_seconds",
+      help: "Unix timestamp of the last completed shadow ping check comparison",
+      registers: [this.registry],
+    });
+    this.pingCheckShadowLastGauge.set(Date.now() / 1000);
+  }
+
+  /** Counts users whose derived state disagreed with the legacy row. */
+  pingCheckShadowMismatch(): void {
+    this.pingCheckShadowMismatches ??= new Counter({
+      name: "processor_capability_ping_check_shadow_mismatches_total",
+      help: "Users whose derived grid state disagreed with the legacy ExtData row",
+      registers: [this.registry],
+    });
+    this.pingCheckShadowMismatches.inc();
   }
 }
