@@ -10,7 +10,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Copy shared package first
 COPY shared/python /shared/python
-RUN pip install --no-cache-dir -e /shared/python
+# `--no-build-isolation` uses the setuptools/wheel installed above rather than
+# downloading a build backend from PyPI: the self-hosted runner's index is not
+# always reachable, and a build must not fail on that (`from versions: none`).
+RUN pip install --no-cache-dir setuptools wheel \
+    && pip install --no-cache-dir --no-build-isolation -e /shared/python
 
 # Copy requirements
 COPY app-back-end-legacy/requirements.txt .

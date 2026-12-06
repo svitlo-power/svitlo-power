@@ -5,6 +5,7 @@ import { BotsRepository } from "../src/database/repositories/bots.repository.js"
 import { ChatsRepository } from "../src/database/repositories/chats.repository.js";
 import { ExtDevicesRepository } from "../src/database/repositories/ext-devices.repository.js";
 import { LoginHistoryRepository } from "../src/database/repositories/login-history.repository.js";
+import { MessageDeliveriesRepository } from "../src/database/repositories/message-deliveries.repository.js";
 import { MessagesRepository } from "../src/database/repositories/messages.repository.js";
 import { PushDevicesRepository } from "../src/database/repositories/push-devices.repository.js";
 import { PushTopicsRepository } from "../src/database/repositories/push-topics.repository.js";
@@ -24,7 +25,12 @@ import { VisitsCounterRepository } from "../src/database/repositories/visits-cou
  * repository emits, which is what the Python parity depends on.
  */
 
-type Call = { filter: Record<string, unknown>; options?: unknown };
+type Call = {
+  filter: Record<string, unknown>;
+  options?: unknown;
+  /** Set by `findOne`, whose result is a single document rather than a list. */
+  single?: boolean;
+};
 
 /**
  * Minimal `Model` stand-in.
@@ -35,7 +41,12 @@ type Call = { filter: Record<string, unknown>; options?: unknown };
  */
 function fakeModel<T extends object = Record<string, unknown>>(
   documents: T[] = [],
-  options: { leanResult?: unknown } = {},
+  options: {
+    leanResult?: unknown;
+    createError?: unknown;
+    /** Rows a read answers with, for the insert-then-read-back path. */
+    readDocuments?: unknown;
+  } = {},
 ) {
   const calls: Call[] = [];
   const sorts: unknown[] = [];
@@ -48,8 +59,16 @@ function fakeModel<T extends object = Record<string, unknown>>(
     skip: () => chain,
     limit: () => chain,
     lean: () => chain,
-    exec: async () =>
-      options.leanResult !== undefined ? options.leanResult : documents,
+    exec: async () => {
+      if (options.leanResult !== undefined) return options.leanResult;
+      // `findOne` reads a single document, `find` a list, so a stub can answer
+      // the insert-then-read-back path without a live database.
+      const last = calls[calls.length - 1];
+      if (last !== undefined && last.single === true) {
+        return (options.readDocuments as T[] | undefined)?.[0] ?? null;
+      }
+      return (options.readDocuments as T[] | undefined) ?? documents;
+    },
   };
   const model = {
     find: (filter: Record<string, unknown>) => {
@@ -57,7 +76,7 @@ function fakeModel<T extends object = Record<string, unknown>>(
       return chain;
     },
     findOne: (filter: Record<string, unknown>) => {
-      calls.push({ filter });
+      calls.push({ filter, single: true });
       return chain;
     },
     findById: (id: unknown) => {
@@ -86,6 +105,14 @@ function fakeModel<T extends object = Record<string, unknown>>(
     },
     create: (data: unknown) => {
       calls.push({ filter: {}, options: data });
+      const failure = options.createError;
+      if (failure !== undefined) {
+        return Promise.reject(
+          failure instanceof Error
+            ? failure
+            : Object.assign(new Error("insert failed"), failure),
+        );
+      }
       return Promise.resolve({
         toObject: () => ({ ...documents[0], ...(data as object) }),
       });
@@ -463,4 +490,164 @@ test("the summary view exposes the camel-case fields internal callers use", asyn
     (summary as { battery_soc?: unknown } | null)?.battery_soc,
     undefined,
   );
+});
+
+/**
+ * `message_deliveries` is the idempotency ledger: the unique `delivery_id`
+ * index — owned by the Python back-end — is what makes a retry a duplicate
+ * rather than a second send, and it survives a Redis flush (#227). The claim
+ * path is therefore the part worth pinning.
+ */
+test("a claim inserts a pending row and reports it", async () => {
+  const messageId = id();
+  const scheduledAt = new Date("2026-12-04T19:00:00Z");
+  const { model, calls } = fakeModel([{ _id: id() }]);
+  const repository = new MessageDeliveriesRepository(model);
+
+  const result = await repository.claim({
+    deliveryId: "0123456789abcdef",
+    messageId: oid(messageId),
+    channelId: "42",
+    scheduledAt,
+  });
+
+  assert.equal(result.claimed, true);
+  assert.equal(result.delivery.deliveryId, "0123456789abcdef");
+  assert.equal(result.delivery.messageId, oid(messageId));
+  assert.equal(result.delivery.status, "pending");
+  // `message_id` is a bare ObjectId on the Python side, never a `Link`.
+  assert.equal(
+    (calls[0].options as Record<string, unknown>).delivery_id,
+    "0123456789abcdef",
+  );
+  assert.equal((calls[0].options as Record<string, unknown>).status, "pending");
+});
+
+test("a duplicate key is a claim that already exists, not a failure", async () => {
+  const messageId = id();
+  // `claim` inserts and then reads the row back through the same model, so the
+  // fake answers the insert with a duplicate key and the read with the row the
+  // first attempt created.
+  const { model } = fakeModel([], {
+    readDocuments: [
+      {
+        _id: id(),
+        delivery_id: "0123456789abcdef",
+        status: "sent",
+        attempts: 0,
+      },
+    ],
+    createError: { code: 11000, message: "E11000 duplicate key" },
+  });
+  const repository = new MessageDeliveriesRepository(model);
+
+  const result = await repository.claim({
+    deliveryId: "0123456789abcdef",
+    messageId: oid(messageId),
+    channelId: "42",
+    scheduledAt: new Date("2026-12-04T19:00:00Z"),
+  });
+
+  assert.equal(result.claimed, false);
+  assert.equal(result.delivery.deliveryId, "0123456789abcdef");
+});
+
+test("a failed row is re-opened so the next tick retries it", async () => {
+  // A `failed` row is not terminal: the unique index stays the only guarantee,
+  // and the row is flipped back to `pending` so a transient channel outage
+  // cannot silently drop a message (#227).
+  const messageId = id();
+  const { model, calls } = fakeModel([], {
+    readDocuments: [
+      {
+        _id: id(),
+        delivery_id: "0123456789abcdef",
+        status: "failed",
+        error: "telegram 502",
+        attempts: 1,
+      },
+    ],
+    createError: { code: 11000, message: "E11000 duplicate key" },
+  });
+  const repository = new MessageDeliveriesRepository(model);
+
+  const result = await repository.claim({
+    deliveryId: "0123456789abcdef",
+    messageId: oid(messageId),
+    channelId: "42",
+    scheduledAt: new Date("2026-12-04T19:00:00Z"),
+  });
+
+  assert.equal(result.claimed, true);
+  assert.equal(
+    (result as { retried?: boolean }).retried,
+    true,
+    "a re-opened row must be reported as a retry",
+  );
+  assert.equal(result.delivery.status, "pending");
+  assert.equal(result.delivery.error, null);
+  assert.equal(result.delivery.attempts, 1);
+  // The re-open is an update, not a second insert: the unique index is the
+  // whole idempotency guarantee. `calls` is insert, read-back, re-open.
+  const reopen = calls[calls.length - 1];
+  assert.deepEqual(reopen.filter, { delivery_id: "0123456789abcdef" });
+  assert.deepEqual(reopen.options, {
+    $set: { status: "pending", error: null },
+  });
+});
+
+test("a non-duplicate insert failure propagates", async () => {
+  const { model } = fakeModel([], {
+    createError: new Error("connection reset"),
+  });
+  const repository = new MessageDeliveriesRepository(model);
+
+  await assert.rejects(
+    repository.claim({
+      deliveryId: "0123456789abcdef",
+      messageId: oid(id()),
+      channelId: null,
+      scheduledAt: new Date("2026-12-04T19:00:00Z"),
+    }),
+    /connection reset/,
+  );
+});
+
+test("a duplicate whose row cannot be read still fails", async () => {
+  // Reporting `claimed: false` here would answer "duplicate" for a delivery
+  // that cannot be shown to exist.
+  const { model } = fakeModel([], {
+    readDocuments: [],
+    createError: { code: 11000 },
+  });
+  const repository = new MessageDeliveriesRepository(model);
+
+  await assert.rejects(
+    repository.claim({
+      deliveryId: "0123456789abcdef",
+      messageId: oid(id()),
+      channelId: null,
+      scheduledAt: new Date("2026-12-04T19:00:00Z"),
+    }),
+  );
+});
+
+test("markSent and markFailed target the delivery id", async () => {
+  const { model, calls } = fakeModel([{ _id: id() }]);
+  const repository = new MessageDeliveriesRepository(model);
+  const sentAt = new Date("2026-12-04T19:00:05Z");
+
+  await repository.markSent("0123456789abcdef", sentAt);
+  assert.deepEqual(calls[0].filter, { delivery_id: "0123456789abcdef" });
+  assert.deepEqual(calls[0].options, {
+    $set: { status: "sent", sent_at: sentAt, error: null },
+  });
+
+  await repository.markFailed("0123456789abcdef", "telegram 502");
+  assert.deepEqual(calls[1].options, {
+    $set: { status: "failed", error: "telegram 502" },
+    // The counter is what bounds a retry, so a permanently rejected message is
+    // not attempted on every tick forever.
+    $inc: { attempts: 1 },
+  });
 });

@@ -1,19 +1,28 @@
 import { Module } from "@nestjs/common";
 import { RepositoriesModule } from "../database/repositories/repositories.module.js";
+import { MessageDeliveryModule } from "../messages/delivery/message-delivery.module.js";
+import { MetricsModule } from "../metrics/metrics.module.js";
 import { InternalReadController } from "./internal-read.controller.js";
+import { MessageDeliverController } from "./message-deliver.controller.js";
 import { MessagePreviewController } from "./message-preview.controller.js";
 import { MessagePreviewService } from "./message-preview.service.js";
 
 /**
  * The Phase 6 `/internal/v1` surface.
  *
- * Importing this module is what puts the routes on the application, and
- * therefore what puts them in the generated OpenAPI document. It is additive:
- * no existing route changes and nothing is cut over.
+ * Importing this module is what puts the routes on the application. It is
+ * additive: no existing route changes and nothing is cut over.
+ *
+ * `MessageDeliveryModule` is shared with the scheduler's delivery tick, so the
+ * endpoint and the tick use one renderer and one delivery path.
  */
 @Module({
-  imports: [RepositoriesModule],
-  controllers: [InternalReadController, MessagePreviewController],
+  imports: [RepositoriesModule, MetricsModule, MessageDeliveryModule],
+  controllers: [
+    InternalReadController,
+    MessagePreviewController,
+    MessageDeliverController,
+  ],
   providers: [MessagePreviewService],
 })
 export class InternalApiModule {}

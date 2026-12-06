@@ -7,6 +7,7 @@ function metrics(shadowModeEnabled: boolean): MetricsService {
     version: "0000.00.00",
     shadowModeEnabled,
     publishEnabled: false,
+    capabilities: { messageDelivery: true },
   } as never);
 }
 
@@ -47,6 +48,30 @@ test("shadow mode off reports the mode gauge as 0 and leaves the timestamp unset
   assert.equal(sample(body, "processing_shadow_lease_held"), "0");
 });
 
+test("the delivery lease has its own held gauge", async () => {
+  // One gauge could not say which fence this replica holds: the snapshot and
+  // delivery leases are independent singleton jobs.
+  const service = metrics(false);
+
+  assert.equal(
+    sample(
+      await service.registry.metrics(),
+      "processor_capability_message_delivery_lease_held",
+    ),
+    "0",
+  );
+
+  service.setMessageDeliveryLeaseHeld(true);
+  const body = await service.registry.metrics();
+
+  assert.equal(
+    sample(body, "processor_capability_message_delivery_lease_held"),
+    "1",
+  );
+  // Holding the delivery lease is not holding the snapshot one.
+  assert.equal(sample(body, "processing_shadow_lease_held"), "0");
+});
+
 test("a completed comparison replaces the seeded parity and timestamp", async () => {
   const service = metrics(true);
   const before = Date.now() / 1000;
@@ -78,6 +103,7 @@ test("the publish gauge reports whether this instance owns the cutover", async (
     version: "0000.00.00",
     shadowModeEnabled: true,
     publishEnabled: false,
+    capabilities: { messageDelivery: true },
   } as never);
   assert.equal(
     sample(await shadowOnly.registry.metrics(), "processing_publish_enabled"),
@@ -88,9 +114,18 @@ test("the publish gauge reports whether this instance owns the cutover", async (
     version: "0000.00.00",
     shadowModeEnabled: true,
     publishEnabled: true,
+    capabilities: { messageDelivery: false },
   } as never);
   assert.equal(
     sample(await publishing.registry.metrics(), "processing_publish_enabled"),
     "1",
+  );
+  // The cutover gauge follows the delivery capability, not the publish flag.
+  assert.equal(
+    sample(
+      await publishing.registry.metrics(),
+      "processor_capability_message_delivery_cutover_status",
+    ),
+    "0",
   );
 });

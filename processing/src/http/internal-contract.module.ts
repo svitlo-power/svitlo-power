@@ -9,12 +9,19 @@ import { ChatsRepository } from "../database/repositories/chats.repository.js";
 import { DashboardRepository } from "../database/repositories/dashboard.repository.js";
 import { ExtDevicesRepository } from "../database/repositories/ext-devices.repository.js";
 import { LoginHistoryRepository } from "../database/repositories/login-history.repository.js";
+import { MessageDeliveriesRepository } from "../database/repositories/message-deliveries.repository.js";
 import { MessagesRepository } from "../database/repositories/messages.repository.js";
 import { PushTopicsRepository } from "../database/repositories/push-topics.repository.js";
 import { SettingsRepository } from "../database/repositories/settings.repository.js";
 import { StationConnectionsRepository } from "../database/repositories/station-connections.repository.js";
 import { StationsDataRepository } from "../database/repositories/stations-data.repository.js";
 import { UsersRepository } from "../database/repositories/users.repository.js";
+import { MetricsService } from "../metrics/metrics.service.js";
+import { TelegramSender } from "../messages/delivery/telegram-sender.js";
+import { MessageDeliverController } from "./message-deliver.controller.js";
+import { MessageDeliveryService } from "../messages/delivery/message-delivery.service.js";
+import { MessageRenderService } from "../messages/delivery/message-render.service.js";
+import { MessageSenderRegistry } from "../messages/delivery/message-sender-registry.js";
 import { MessagePreviewController } from "./message-preview.controller.js";
 import { MessagePreviewService } from "./message-preview.service.js";
 
@@ -32,13 +39,18 @@ import { MessagePreviewService } from "./message-preview.service.js";
  */
 @Module({
   imports: [ConfigModule.forRoot({ isGlobal: true, load: [processingConfig] })],
-  controllers: [InternalReadController, MessagePreviewController],
+  controllers: [
+    InternalReadController,
+    MessagePreviewController,
+    MessageDeliverController,
+  ],
   providers: [
     { provide: BotsRepository, useValue: {} },
     { provide: ChatsRepository, useValue: {} },
     { provide: DashboardRepository, useValue: {} },
     { provide: ExtDevicesRepository, useValue: {} },
     { provide: LoginHistoryRepository, useValue: {} },
+    { provide: MessageDeliveriesRepository, useValue: {} },
     { provide: MessagesRepository, useValue: {} },
     { provide: PushTopicsRepository, useValue: {} },
     { provide: SettingsRepository, useValue: {} },
@@ -46,6 +58,11 @@ import { MessagePreviewService } from "./message-preview.service.js";
     { provide: StationsDataRepository, useValue: {} },
     { provide: UsersRepository, useValue: {} },
     { provide: MessagePreviewService, useValue: {} },
+    { provide: MessageDeliveryService, useValue: {} },
+    { provide: MessageRenderService, useValue: {} },
+    { provide: MessageSenderRegistry, useValue: {} },
+    { provide: TelegramSender, useValue: {} },
+    { provide: MetricsService, useValue: {} },
     { provide: APP_GUARD, useClass: InternalTokenGuard },
   ],
 })

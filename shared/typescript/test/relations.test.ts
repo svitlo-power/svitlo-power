@@ -39,6 +39,7 @@ const COLLECTION_FILES: Record<string, string> = {
   ext_data: "ext_data.py",
   ext_device: "ext_device.py",
   login_history: "login_history.py",
+  message_deliveries: "message_delivery.py",
   messages: "message.py",
   push_devices: "push_device.py",
   station_data: "station_data.py",
@@ -100,6 +101,7 @@ test("the PydanticObjectId relations match the Beanie models", () => {
   const expected: Record<string, string[]> = {
     ext_data: ["user_id"],
     login_history: ["user_id"],
+    message_deliveries: ["message_id"],
     push_devices: ["buildings"],
     station_data: ["station_id"],
   };

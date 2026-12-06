@@ -23,12 +23,12 @@ function readVersion(): string {
  * | `FEATURE_ADMIN_CRUD_PROCESSING` | on |
  * | `FEATURE_DEYE_POLLING_PROCESSING` | on |
  * | `FEATURE_PING_CHECK_PROCESSING` | on |
+ * | `FEATURE_MESSAGE_DELIVERY_PROCESSING` | on |
  * | `FEATURE_CLEANUP_PROCESSING` | **off** (legacy job is inverted) |
- * | `FEATURE_MESSAGE_DELIVERY_PROCESSING` | **off** (legacy job is inverted) |
  *
  * Encoding the polarity here rather than deriving it from one convention is the
  * point: a single "flag on means Processor owns it" helper would silently give
- * two capabilities two owners.
+ * cleanup two owners.
  */
 export interface ProcessingCapabilityFlags {
   messagePreview: boolean;
@@ -57,10 +57,10 @@ export function readCapabilityFlags(
     adminCrud: isTrue("FEATURE_ADMIN_CRUD_PROCESSING"),
     deyePolling: isTrue("FEATURE_DEYE_POLLING_PROCESSING"),
     pingCheck: isTrue("FEATURE_PING_CHECK_PROCESSING"),
-    // Inverted: the legacy jobs run while these flags are on, so the Processor
-    // only takes over once they are off. 6.4 and 6.6 fix the Python gates.
+    // The back-end sends in-process while this flag is off, so the Processor
+    // only takes over once it is on. 6.4 fixes the Python cleanup gate.
     cleanup: !isTrue("FEATURE_CLEANUP_PROCESSING"),
-    messageDelivery: !isTrue("FEATURE_MESSAGE_DELIVERY_PROCESSING"),
+    messageDelivery: isTrue("FEATURE_MESSAGE_DELIVERY_PROCESSING"),
   };
 }
 
@@ -104,6 +104,14 @@ export interface ProcessingConfiguration {
   botTimezone: string;
   leaseTtlSeconds: number;
   leaseRenewIntervalSeconds: number;
+  /**
+   * Bound on one Telegram `sendMessage` call.
+   *
+   * A hung channel call must not hold the delivery tick open: the tick renews
+   * the delivery lease while it runs, so an unbounded send would also keep a
+   * lease alive on an instance that is making no progress.
+   */
+  telegramTimeoutMs: number;
   /**
    * Phase 6 capability ownership, with per-capability polarity. See
    * {@link readCapabilityFlags}.
@@ -238,6 +246,7 @@ export const processingConfig = registerAs(
     leaseRenewIntervalSeconds: Number(
       process.env.PROCESSING_LEASE_RENEW_INTERVAL_SECONDS ?? 10,
     ),
+    telegramTimeoutMs: Number(process.env.TELEGRAM_TIMEOUT_MS ?? 10_000),
     capabilities: readCapabilityFlags(process.env),
   }),
 );

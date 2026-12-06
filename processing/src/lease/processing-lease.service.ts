@@ -14,6 +14,14 @@ export interface LeaseOptions {
   instanceId: string;
   ttlSeconds?: number;
   renewIntervalSeconds?: number;
+  /**
+   * Namespace this lease fences, used for log lines and the held gauge.
+   *
+   * Defaults to a value derived from `key` for the snapshot/shadow leases, so
+   * an independent fence such as the message delivery one has to name itself
+   * rather than being logged as a snapshot lease.
+   */
+  label?: string;
   onAcquired?: () => void;
   onLost?: () => void;
 }
@@ -22,11 +30,13 @@ export interface LeaseOptions {
  * Redis-backed single-writer lease.
  *
  * `@nestjs/schedule` runs in-process, so every replica would otherwise perform
- * singleton work concurrently. Only the lease holder may build and publish.
+ * singleton work concurrently. Only the lease holder may perform the fenced
+ * work.
  *
- * The lease key is the shadow one before the cutover and the production one
- * after, so log lines say "snapshot lease" rather than "shadow lease": an
- * operator mid-cutover is looking at the production fence.
+ * One instance fences exactly one key, so independent singleton jobs get
+ * independent fences: the snapshot lease is the shadow key before the cutover
+ * and the production key after it, while the message delivery tick holds its
+ * own key and never blocks a snapshot build.
  */
 @Injectable()
 export class ProcessingLease implements OnModuleDestroy {
@@ -44,7 +54,22 @@ export class ProcessingLease implements OnModuleDestroy {
 
   /** Prefix for log lines, naming the namespace this lease fences. */
   private get label(): string {
+    if (this.options.label) return this.options.label;
     return this.options.key.startsWith("shadow:") ? "Shadow" : "Snapshot";
+  }
+
+  /** Which singleton job this lease fences, for the metrics it reports. */
+  private get scope(): string {
+    return this.options.label ?? "Snapshot";
+  }
+
+  /** Publishes the held gauge for this lease's own series. */
+  private setHeld(held: boolean): void {
+    if (this.scope === "MessageDelivery") {
+      this.metrics.setMessageDeliveryLeaseHeld(held);
+      return;
+    }
+    this.metrics.setShadowLeaseHeld(held);
   }
 
   get isHolder(): boolean {
@@ -81,7 +106,7 @@ export class ProcessingLease implements OnModuleDestroy {
     }
     this.token = this.options.instanceId;
     this.logger.log(`${this.label} lease acquired: ${this.token}`);
-    this.metrics.setShadowLeaseHeld(true);
+    this.setHeld(true);
     this.options.onAcquired?.();
     for (const listener of this.acquiredListeners) listener();
     this.startRenewing();
@@ -124,13 +149,24 @@ export class ProcessingLease implements OnModuleDestroy {
     return false;
   }
 
+  /**
+   * Stops the renewal loop without releasing the lease.
+   *
+   * A caller that renews for the duration of one unit of work (the delivery
+   * tick) uses this when that work ends, so the lease is not kept alive by an
+   * instance that is otherwise idle.
+   */
+  stopRenewing(): void {
+    this.stopRenewingTimer();
+  }
+
   async release(): Promise<void> {
-    this.stopRenewing();
+    this.stopRenewingTimer();
     const token = this.token;
     this.token = null;
     // Reported here rather than through `onLost`: a graceful release is not a
     // lost lease, and the gauge must not keep claiming otherwise.
-    this.metrics.setShadowLeaseHeld(false);
+    this.setHeld(false);
     if (token === null) return;
     try {
       await this.redis.eval(LUA_LEASE_RELEASE_SCRIPT, {
@@ -154,18 +190,18 @@ export class ProcessingLease implements OnModuleDestroy {
     if (this.token === null) return;
     this.logger.warn(`${this.label} lease lost`);
     this.token = null;
-    this.metrics.setShadowLeaseHeld(false);
+    this.setHeld(false);
     this.options.onLost?.();
   }
 
-  private stopRenewing(): void {
+  private stopRenewingTimer(): void {
     if (!this.timer) return;
     clearInterval(this.timer);
     this.timer = null;
   }
 
   private startRenewing(): void {
-    this.stopRenewing();
+    this.stopRenewingTimer();
     this.start();
   }
 }
