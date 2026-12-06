@@ -297,6 +297,7 @@ a `processing_shadow_` prefix and never collide:
 | `processor_capability_ping_check_broadcasts_total`       | Counter   | `ext_data_updated` events published by the ping check                                   |
 | `processor_capability_ping_check_shadow_total`           | Counter   | Shadow ping check comparisons by outcome                                                |
 | `processor_capability_ping_check_shadow_mismatches_total`| Counter   | Users whose derived state disagreed with the legacy `ext_data` row                      |
+| `processor_capability_ping_check_shadow_comparable`      | Gauge     | 1 when the last shadow tick compared at least one user against a stored baseline, else 0 |
 | `processor_capability_ping_check_shadow_last_timestamp_seconds` | Gauge | Unix time of the last completed shadow comparison, absent until the first one        |
 
 `processing_shadow_parity_rate` has no numeric value until the first comparison
@@ -424,6 +425,25 @@ subtraction does, rather than silently reading as offline.
 
 The tick is fenced by `PING_CHECK_LEASE_KEY`, a third lease separate from the
 snapshot and delivery ones: a slow Mongo read must not stall dashboard builds.
+The tick renews that lease only for its own duration (`startScoped()` /
+`stopRenewing()`), so an idle replica does not keep a lease alive.
+
+A grid-state change alters `isGridAvailable` in the dashboard snapshot, so the
+tick rebuilds it through the same coalescing `RefreshCoordinator` the HTTP
+trigger uses — exactly as the legacy job's inline `refresh_and_publish()` did.
+The rebuild is fire-and-forget: a failed rebuild is recorded but never fails the
+tick, and a standby's `no-lease` result is not counted as an error.
+
+### Shadow freshness
+
+`processor_capability_ping_check_shadow_comparable` is the signal the 7-day
+acceptance gate is alerted on: it is `1` only when the last shadow tick compared
+at least one user against a stored baseline. The
+`..._shadow_last_timestamp_seconds` series is written for `no-baseline` ticks
+too, so on its own it cannot tell a working comparison from one that never had a
+baseline to measure. Alert on
+`processor_capability_ping_check_shadow_comparable == 0` (or its absence) to
+catch a shadow that has never produced a comparable sample.
 
 ### Delivery channels
 

@@ -192,6 +192,24 @@ test("the shadow comparison exports no timestamp until one happens", async () =>
   );
 });
 
+test("the shadow comparable gauge separates a real comparison from no-baseline", async () => {
+  const service = metrics(false);
+
+  service.pingCheckShadow("no-baseline");
+  let body = await service.registry.metrics();
+  assert.equal(
+    sample(body, "processor_capability_ping_check_shadow_comparable"),
+    "0",
+  );
+
+  service.pingCheckShadow("match");
+  body = await service.registry.metrics();
+  assert.equal(
+    sample(body, "processor_capability_ping_check_shadow_comparable"),
+    "1",
+  );
+});
+
 test("a second instance can record ping check metrics without a registry clash", async () => {
   // `@prometheus-io/client` keeps a module-level registry: an eagerly
   // registered metric cannot be registered twice, so a second MetricsService

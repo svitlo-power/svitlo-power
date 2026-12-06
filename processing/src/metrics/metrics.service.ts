@@ -219,6 +219,7 @@ export class MetricsService {
   private pingCheckBroadcasts: Counter<string> | null = null;
   private pingCheckShadowTotal: Counter<string> | null = null;
   private pingCheckShadowMismatches: Counter<string> | null = null;
+  private pingCheckShadowComparable: Gauge<string> | null = null;
   /**
    * Timestamp of the last shadow comparison, created on first write.
    *
@@ -473,6 +474,20 @@ export class MetricsService {
       registers: [this.registry],
     });
     this.pingCheckShadowTotal.labels({ result }).inc();
+    // A comparable sample is one where at least one user had a stored baseline
+    // to compare against. Exported as a gauge so an alert can tell "the shadow
+    // has produced comparable samples recently" from "it never has": the
+    // timestamp series alone is written for `no-baseline` ticks too, so it
+    // cannot distinguish a working comparison from one that never had a
+    // baseline to measure.
+    this.pingCheckShadowComparable ??= new Gauge({
+      name: "processor_capability_ping_check_shadow_comparable",
+      help: "1 when the last shadow ping check compared at least one user against a stored baseline, 0 otherwise",
+      registers: [this.registry],
+    });
+    this.pingCheckShadowComparable.set(
+      result === "match" || result === "mismatch" ? 1 : 0,
+    );
     this.pingCheckShadowLastGauge ??= new Gauge({
       name: "processor_capability_ping_check_shadow_last_timestamp_seconds",
       help: "Unix timestamp of the last completed shadow ping check comparison",
