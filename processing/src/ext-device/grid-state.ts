@@ -32,12 +32,20 @@ export interface LastGridState {
   gridState: boolean;
 }
 
-/** What the check decided for one user, before anything is written. */
+/**
+ * What the check decided for one user, before anything is written.
+ *
+ * `previous` is the row the decision was derived from. Carrying it means the
+ * shadow comparison reuses the tick's own read instead of re-querying `ExtData`
+ * for the same user, which halves the shadow tick's read load.
+ */
 export interface GridStateDecision {
   userId: string;
   active: boolean;
   /** True only when the derived state differs from the last stored one. */
   changed: boolean;
+  /** The stored state this decision was derived from, when there was one. */
+  previous: LastGridState | null;
 }
 
 /** Side effects the legacy service performs, injected so the tick is testable. */
@@ -112,8 +120,15 @@ export async function checkPings(
   const decisions: GridStateDecision[] = [];
   for (const [userId, userDevices] of grouped) {
     const active = deriveActive(userDevices, now);
-    const changed = await updateGridState(userId, active, now, writer);
-    decisions.push({ userId, active, changed });
+    const previous = await writer.getLastGridState(userId);
+    const changed = await updateGridState(
+      userId,
+      active,
+      now,
+      writer,
+      previous,
+    );
+    decisions.push({ userId, active, changed, previous });
   }
   return decisions;
 }
@@ -123,14 +138,20 @@ export async function checkPings(
  *
  * Returns whether the state changed; the write and the broadcast happen only in
  * that case, so a steady grid produces neither rows nor events.
+ *
+ * `previous` is the row the caller already read, passed in so the shadow path
+ * does not read `ExtData` twice for the same user. `checkPings` always supplies
+ * it; the parameter is optional so the function stays callable on its own.
  */
 export async function updateGridState(
   userId: string,
   active: boolean,
   now: Date,
   writer: GridStateWriter,
+  previous?: LastGridState | null,
 ): Promise<boolean> {
-  const last = await writer.getLastGridState(userId);
+  const last =
+    previous === undefined ? await writer.getLastGridState(userId) : previous;
   if (active) {
     if (last === null || last.gridState === false) {
       await writer.addGridState(userId, true, now);

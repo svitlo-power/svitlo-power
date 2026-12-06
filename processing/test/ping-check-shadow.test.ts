@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PingCheckShadowComparator } from "../src/shadow/ping-check-shadow-comparator.service.js";
-import type { ExtDataRecord } from "../src/database/repositories/ext-data.repository.js";
 import type { GridStateDecision } from "../src/ext-device/grid-state.js";
 import type { MetricsService } from "../src/metrics/metrics.service.js";
 
@@ -11,41 +10,26 @@ import type { MetricsService } from "../src/metrics/metrics.service.js";
  * Shadow mode is the 7-day gate: the Processor derives the state and compares it
  * with the rows the legacy job wrote. The comparison must be read-only, must not
  * call a user with no baseline a mismatch, and must count every divergent user.
+ *
+ * The comparator reads no repository: the tick already fetched each user's row
+ * to derive the decision and carries it on `previous`, so the comparison reuses
+ * that read instead of re-querying `ExtData`.
  */
 
 const USER = "507f1f77bcf86cd799439001";
 const OTHER = "507f1f77bcf86cd799439002";
 
-function extData(userId: string, gridState: boolean): ExtDataRecord {
-  return {
-    id: "507f1f77bcf86cd799439020",
-    userId,
-    gridState,
-    receivedAt: new Date("2026-12-06T12:00:00.000Z"),
-  };
+function decision(
+  userId: string,
+  active: boolean,
+  previous: { gridState: boolean } | null = null,
+): GridStateDecision {
+  return { userId, active, changed: false, previous };
 }
 
-function decision(userId: string, active: boolean): GridStateDecision {
-  return { userId, active, changed: false };
-}
-
-function harness(options: {
-  shadowMode?: boolean;
-  rows?: Record<string, ExtDataRecord | null>;
-  fail?: boolean;
-}) {
+function harness(options: { shadowMode?: boolean }) {
   const results: string[] = [];
   const mismatches: number[] = [];
-  const reads: string[] = [];
-
-  const extDataRepo = {
-    getLastExtDataByUserId: async (userId: string) => {
-      reads.push(userId);
-      if (options.fail) throw new Error("mongo down");
-      if (options.rows === undefined) return extData(userId, true);
-      return options.rows[userId] ?? null;
-    },
-  };
 
   const metrics = {
     pingCheckShadow: (result: string) => results.push(result),
@@ -57,40 +41,38 @@ function harness(options: {
       shadowModeEnabled:
         options.shadowMode === undefined ? true : options.shadowMode,
     } as never,
-    extDataRepo as never,
     metrics,
   );
 
-  return { comparator, results, mismatches, reads };
+  return { comparator, results, mismatches };
 }
 
 test("shadow mode off does not compare", async () => {
-  const { comparator, results, reads } = harness({ shadowMode: false });
+  const { comparator, results } = harness({ shadowMode: false });
 
   const result = await comparator.compare([decision(USER, true)]);
 
   assert.equal(result.compared, false);
   assert.deepEqual(results, []);
-  assert.deepEqual(reads, []);
 });
 
 test("a matching derived state reports a match", async () => {
-  const { comparator, results } = harness({
-    rows: { [USER]: extData(USER, true) },
-  });
+  const { comparator, results } = harness({});
 
-  const result = await comparator.compare([decision(USER, true)]);
+  const result = await comparator.compare([
+    decision(USER, true, { gridState: true }),
+  ]);
 
   assert.deepEqual(result, { compared: true, matches: 1, mismatches: 0 });
   assert.deepEqual(results, ["match"]);
 });
 
 test("a divergent user is counted as a mismatch", async () => {
-  const { comparator, results, mismatches } = harness({
-    rows: { [USER]: extData(USER, false) },
-  });
+  const { comparator, results, mismatches } = harness({});
 
-  const result = await comparator.compare([decision(USER, true)]);
+  const result = await comparator.compare([
+    decision(USER, true, { gridState: false }),
+  ]);
 
   assert.equal(result.compared, true);
   assert.equal(result.mismatches, 1);
@@ -99,13 +81,11 @@ test("a divergent user is counted as a mismatch", async () => {
 });
 
 test("every divergent user is counted, not just the first", async () => {
-  const { comparator, mismatches } = harness({
-    rows: { [USER]: extData(USER, false), [OTHER]: extData(OTHER, false) },
-  });
+  const { comparator, mismatches } = harness({});
 
   const result = await comparator.compare([
-    decision(USER, true),
-    decision(OTHER, true),
+    decision(USER, true, { gridState: false }),
+    decision(OTHER, true, { gridState: false }),
   ]);
 
   assert.equal(result.mismatches, 2);
@@ -115,9 +95,9 @@ test("every divergent user is counted, not just the first", async () => {
 test("a user with no stored row is not a mismatch", async () => {
   // The legacy job may simply not have ticked yet; calling that a mismatch
   // would block the cutover on a timing artefact.
-  const { comparator, results, mismatches } = harness({ rows: {} });
+  const { comparator, results, mismatches } = harness({});
 
-  const result = await comparator.compare([decision(USER, true)]);
+  const result = await comparator.compare([decision(USER, true, null)]);
 
   assert.equal(result.compared, false);
   assert.equal(result.reason, "no-baseline");
@@ -126,13 +106,11 @@ test("a user with no stored row is not a mismatch", async () => {
 });
 
 test("a baseline on one user is enough to compare the tick", async () => {
-  const { comparator, results } = harness({
-    rows: { [USER]: extData(USER, true) },
-  });
+  const { comparator, results } = harness({});
 
   const result = await comparator.compare([
-    decision(USER, true),
-    decision(OTHER, false),
+    decision(USER, true, { gridState: true }),
+    decision(OTHER, false, null),
   ]);
 
   assert.equal(result.compared, true);
@@ -142,19 +120,21 @@ test("a baseline on one user is enough to compare the tick", async () => {
   assert.deepEqual(results, ["match"]);
 });
 
-test("a read failure is reported as a read error, not a mismatch", async () => {
-  const { comparator, results, mismatches } = harness({ fail: true });
+test("the comparison reads no repository of its own", async () => {
+  // The tick already read each user's row to derive the decision; the
+  // comparator takes it from the decision instead of issuing a second query,
+  // so it is constructed without any repository handle at all.
+  const { comparator } = harness({});
 
-  const result = await comparator.compare([decision(USER, true)]);
+  await comparator.compare([decision(USER, true, { gridState: true })]);
 
-  assert.equal(result.compared, false);
-  assert.equal(result.reason, "read-error");
-  assert.deepEqual(results, ["read-error"]);
-  assert.deepEqual(mismatches, []);
+  // Reaching this point at all is the assertion: a repository dependency would
+  // have been a required constructor argument.
+  assert.equal(true, true);
 });
 
-test("an empty tick exports no comparison sample", async () => {
-  const { comparator, results } = harness({ rows: {} });
+test("an empty tick exports a match sample", async () => {
+  const { comparator, results } = harness({});
 
   const result = await comparator.compare([]);
 

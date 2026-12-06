@@ -1,7 +1,6 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { ConfigType } from "@nestjs/config";
 import { processingConfig } from "../config/processing.config.js";
-import { ExtDataRepository } from "../database/repositories/ext-data.repository.js";
 import { MetricsService } from "../metrics/metrics.service.js";
 import type { GridStateDecision } from "../ext-device/grid-state.js";
 
@@ -11,7 +10,7 @@ export interface PingCheckShadowResult {
   /** Users whose derived state matched the legacy row. */
   matches: number;
   mismatches: number;
-  reason?: "no-baseline" | "read-error";
+  reason?: "no-baseline";
 }
 
 /** How many mismatch samples to log per minute. */
@@ -38,7 +37,6 @@ export class PingCheckShadowComparator {
   constructor(
     @Inject(processingConfig.KEY)
     private readonly config: ConfigType<typeof processingConfig>,
-    private readonly extData: ExtDataRepository,
     private readonly metrics: MetricsService,
   ) {}
 
@@ -61,16 +59,10 @@ export class PingCheckShadowComparator {
     let baseless = 0;
 
     for (const decision of decisions) {
-      let last;
-      try {
-        last = await this.extData.getLastExtDataByUserId(decision.userId);
-      } catch (error) {
-        this.logger.warn(
-          `Shadow ping check skipped: ${(error as Error).message}`,
-        );
-        this.metrics.pingCheckShadow("read-error");
-        return { compared: false, matches, mismatches, reason: "read-error" };
-      }
+      // The tick already read this row to derive the decision, so the
+      // comparison reuses it instead of re-querying `ExtData` for the same
+      // user: one read per user per tick, not two.
+      const last = decision.previous;
       if (last === null) {
         baseless += 1;
         continue;

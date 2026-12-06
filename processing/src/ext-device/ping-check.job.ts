@@ -12,6 +12,7 @@ import { ProcessingLease } from "../lease/processing-lease.service.js";
 import { MetricsService } from "../metrics/metrics.service.js";
 import { RedisEventsClient } from "../shared.js";
 import { PingCheckShadowComparator } from "../shadow/ping-check-shadow-comparator.service.js";
+import { RefreshCoordinator } from "../triggers/refresh-coordinator.service.js";
 import {
   ACTIVE_WINDOW_SECONDS,
   checkPings,
@@ -20,6 +21,9 @@ import {
   type GridStateWriter,
   type PingDevice,
 } from "./grid-state.js";
+
+/** Refresh reason published when a grid-state change alters the snapshot. */
+const STATION_CHANGE_REASON = "station-change";
 
 /** Outcome of one ping-check tick, for logs and tests. */
 export interface PingCheckTickResult {
@@ -76,6 +80,7 @@ export class PingCheckJob {
     private readonly devices: ExtDevicesRepository,
     private readonly extData: ExtDataRepository,
     private readonly shadow: PingCheckShadowComparator,
+    private readonly refresh: RefreshCoordinator,
     private readonly metrics: MetricsService,
   ) {}
 
@@ -152,6 +157,15 @@ export class PingCheckJob {
       );
     }
 
+    // A grid-state change alters `isGridAvailable` in the dashboard snapshot,
+    // so it has to rebuild it exactly as the legacy job's inline
+    // `refresh_and_publish()` did. Skipped in shadow mode: the back-end stays
+    // the only writer, so the shadow tick must not trigger a build.
+    const changedUsers = decisions.filter((decision) => decision.changed);
+    if (changedUsers.length > 0 && !result.shadow) {
+      await this.refreshDashboard(changedUsers.length);
+    }
+
     this.metrics.observePingCheckDuration(
       Number(process.hrtime.bigint() - startedAt) / 1e9,
     );
@@ -164,6 +178,44 @@ export class PingCheckJob {
       `Ping check tick: considered=${result.considered} changed=${result.changed} orphaned=${result.orphaned} window=${ACTIVE_WINDOW_SECONDS}s`,
     );
     return result;
+  }
+
+  /**
+   * Rebuilds the dashboard snapshot after a grid-state change.
+   *
+   * Fire-and-forget by design: the legacy `notify_data_changed` swallowed its
+   * own errors so a domain write never failed because Processing was
+   * unreachable, and a failed rebuild must not fail the ping tick either. The
+   * outcome is still recorded — `no-lease` (a standby) is not an error, while
+   * any other unpublished result is.
+   */
+  private async refreshDashboard(changedUsers: number): Promise<void> {
+    this.metrics.refreshNotification(STATION_CHANGE_REASON);
+    try {
+      const result = await this.refresh.request(
+        STATION_CHANGE_REASON,
+        "processing-ping-check",
+      );
+      if (result.published) {
+        this.metrics.setRefreshAcknowledgement(
+          result.version,
+          Date.now() / 1000,
+        );
+      } else if (result.reason === "no-lease") {
+        // A standby replica is not an error: with N replicas every tick would
+        // otherwise add N-1 "errors" indistinguishable from real failures.
+      } else {
+        this.metrics.refreshNotificationError(STATION_CHANGE_REASON);
+      }
+      this.logger.log(
+        `Ping check refreshed dashboard for ${changedUsers} user(s): published=${result.published} version=${result.version} reason=${result.reason ?? "ok"}`,
+      );
+    } catch (error) {
+      this.metrics.refreshNotificationError(STATION_CHANGE_REASON);
+      this.logger.warn(
+        `Ping check dashboard refresh failed: ${(error as Error).message}`,
+      );
+    }
   }
 
   /**

@@ -225,7 +225,6 @@ test("the ping check dependencies are the repositories they are given", () => {
   // check would silently stop covering it.
   assert.deepEqual(constructorCache.get(PingCheckShadowComparator.name), [
     "ConfigType",
-    ExtDataRepository.name,
     "MetricsService",
   ]);
   assert.deepEqual(constructorCache.get(PingCheckJob.name), [
@@ -235,6 +234,7 @@ test("the ping check dependencies are the repositories they are given", () => {
     ExtDevicesRepository.name,
     ExtDataRepository.name,
     "PingCheckShadowComparator",
+    "RefreshCoordinator",
     "MetricsService",
   ]);
 });

@@ -47,12 +47,21 @@ function harness(
     failDevices?: boolean;
     shadowMode?: boolean;
     comparison?: { compared: boolean; matches: number; mismatches: number };
+    refresh?: {
+      published: boolean;
+      version: number;
+      reason?: string;
+    };
+    failRefresh?: boolean;
   } = {},
 ) {
   const inserted: Array<[string, boolean, Date]> = [];
   const published: string[] = [];
   const leaseCalls: string[] = [];
   const compared: number[] = [];
+  const refreshed: string[] = [];
+  const acknowledged: number[] = [];
+  const refreshErrors: string[] = [];
 
   const config = {
     capabilities: {
@@ -100,6 +109,9 @@ function harness(
     pingCheckBroadcast: () => undefined,
     pingCheckError: () => undefined,
     jobExecution: () => undefined,
+    refreshNotification: () => undefined,
+    refreshNotificationError: (reason: string) => refreshErrors.push(reason),
+    setRefreshAcknowledgement: (version: number) => acknowledged.push(version),
   };
 
   const shadow = {
@@ -115,6 +127,20 @@ function harness(
     },
   };
 
+  const refresh = {
+    request: async (reason: string) => {
+      refreshed.push(reason);
+      if (overrides.failRefresh) throw new Error("redis down");
+      return (
+        overrides.refresh ?? {
+          published: true,
+          version: 7,
+          reason: undefined,
+        }
+      );
+    },
+  };
+
   const job = new PingCheckJob(
     config as never,
     lease as never,
@@ -122,10 +148,20 @@ function harness(
     devices as never,
     extDataRepo as never,
     shadow as never,
+    refresh as never,
     metrics as never,
   );
 
-  return { job, inserted, published, leaseCalls, compared };
+  return {
+    job,
+    inserted,
+    published,
+    leaseCalls,
+    compared,
+    refreshed,
+    acknowledged,
+    refreshErrors,
+  };
 }
 
 test("the tick is skipped while the flag is off", async () => {
@@ -183,7 +219,7 @@ test("a skipped tick does not renew a lease it never held", async () => {
 });
 
 test("grid-on with no history inserts a row and broadcasts once", async () => {
-  const { job, inserted, published } = harness();
+  const { job, inserted, published, refreshed, acknowledged } = harness();
 
   const result = await job.run(NOW);
 
@@ -196,21 +232,28 @@ test("grid-on with no history inserts a row and broadcasts once", async () => {
     published[0],
     'sse_public:{"type":"ext_data_updated","data":null,"private":false}',
   );
+  // The grid change alters `isGridAvailable`, so the snapshot must rebuild.
+  assert.deepEqual(refreshed, ["station-change"]);
+  assert.deepEqual(acknowledged, [7]);
 });
 
 test("an unchanged state inserts nothing and broadcasts nothing", async () => {
-  const { job, inserted, published } = harness({ last: extData(true) });
+  const { job, inserted, published, refreshed } = harness({
+    last: extData(true),
+  });
 
   const result = await job.run(NOW);
 
   assert.equal(result.changed, 0);
   assert.deepEqual(inserted, []);
   assert.deepEqual(published, []);
+  // Nothing changed, so there is nothing for Processing to rebuild.
+  assert.deepEqual(refreshed, []);
 });
 
 test("grid-off after a stored grid-on inserts a false row", async () => {
   const old = new Date(NOW.getTime() - 600_000);
-  const { job, inserted } = harness({
+  const { job, inserted, refreshed } = harness({
     devices: [extDevice({ updatedAt: old })],
     last: extData(true),
   });
@@ -219,6 +262,31 @@ test("grid-off after a stored grid-on inserts a false row", async () => {
 
   assert.equal(result.changed, 1);
   assert.deepEqual(inserted, [[USER, false, NOW]]);
+  assert.deepEqual(refreshed, ["station-change"]);
+});
+
+test("a failed snapshot refresh is recorded without failing the tick", async () => {
+  // A rebuild failure must not fail the ping tick: the ExtData row is already
+  // written, and the next change (or the reconciliation cron) rebuilds.
+  const { job, refreshErrors } = harness({ failRefresh: true });
+
+  const result = await job.run(NOW);
+
+  assert.equal(result.changed, 1);
+  assert.deepEqual(refreshErrors, ["station-change"]);
+});
+
+test("a standby refresh result is not recorded as an error", async () => {
+  // With N replicas every tick would otherwise add N-1 "errors" that are
+  // indistinguishable from real failures.
+  const { job, refreshErrors, acknowledged } = harness({
+    refresh: { published: false, version: 0, reason: "no-lease" },
+  });
+
+  await job.run(NOW);
+
+  assert.deepEqual(refreshErrors, []);
+  assert.deepEqual(acknowledged, []);
 });
 
 test("a device without a user is counted as orphaned and skipped", async () => {
@@ -251,7 +319,9 @@ test("a repository failure propagates so the scheduler records the error", async
 test("shadow mode derives and compares without writing anything", async () => {
   // The 7-day acceptance gate: the legacy back-end must stay the only writer,
   // so a shadow tick may not insert a row or broadcast an event.
-  const { job, inserted, published, compared } = harness({ shadowMode: true });
+  const { job, inserted, published, compared, refreshed } = harness({
+    shadowMode: true,
+  });
 
   const result = await job.run(NOW);
 
@@ -259,6 +329,8 @@ test("shadow mode derives and compares without writing anything", async () => {
   assert.deepEqual(inserted, []);
   assert.deepEqual(published, []);
   assert.deepEqual(compared, [1]);
+  // The back-end owns the rebuild too: a shadow tick must not trigger one.
+  assert.deepEqual(refreshed, []);
 });
 
 test("shadow mode still reports the derived decisions", async () => {
