@@ -1,0 +1,247 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { PingCheckJob } from "../src/ext-device/ping-check.job.js";
+import type { ExtDeviceRecord } from "../src/database/repositories/ext-devices.repository.js";
+import type { ExtDataRecord } from "../src/database/repositories/ext-data.repository.js";
+
+/**
+ * The Processor's ext-device ping tick.
+ *
+ * The legacy 30-second job stays on the back-end while the flag is off, so the
+ * two must never both write: these tests pin the flag gate, the lease fence and
+ * the "write only on change" rule #221's shadow validation depends on.
+ */
+
+const NOW = new Date("2026-12-06T12:00:00.000Z");
+const USER = "507f1f77bcf86cd799439001";
+
+function extDevice(overrides: Partial<ExtDeviceRecord> = {}): ExtDeviceRecord {
+  return {
+    id: "507f1f77bcf86cd799439010",
+    macAddress: "00:11:22:33:44:55",
+    fwVersion: "1.0.0",
+    fsVersion: "2.0.0",
+    uptime: 3600,
+    updatedAt: new Date(NOW.getTime() - 5_000),
+    userId: USER,
+    ...overrides,
+  };
+}
+
+function extData(gridState: boolean): ExtDataRecord {
+  return {
+    id: "507f1f77bcf86cd799439020",
+    userId: USER,
+    gridState,
+    receivedAt: NOW,
+  };
+}
+
+function harness(
+  overrides: {
+    devices?: ExtDeviceRecord[];
+    last?: ExtDataRecord | null;
+    capability?: boolean;
+    holder?: boolean;
+    acquire?: () => Promise<boolean>;
+    failDevices?: boolean;
+  } = {},
+) {
+  const inserted: Array<[string, boolean, Date]> = [];
+  const published: string[] = [];
+  const leaseCalls: string[] = [];
+
+  const config = {
+    capabilities: {
+      pingCheck:
+        overrides.capability === undefined ? true : overrides.capability,
+    },
+  };
+
+  const lease = {
+    isHolder: overrides.holder === undefined ? true : overrides.holder,
+    acquire: async () => {
+      leaseCalls.push("acquire");
+      return overrides.acquire ? overrides.acquire() : true;
+    },
+    start: () => leaseCalls.push("start"),
+    stopRenewing: () => leaseCalls.push("stopRenewing"),
+  };
+
+  const redis = {
+    publish: async (channel: string, payload: string) => {
+      published.push(`${channel}:${payload}`);
+      return 1;
+    },
+  };
+
+  const devices = {
+    getAllDevices: async () => {
+      if (overrides.failDevices) throw new Error("mongo down");
+      return overrides.devices ?? [extDevice()];
+    },
+  };
+
+  const extDataRepo = {
+    getLastExtDataByUserId: async () => overrides.last ?? null,
+    addExtData: async (userId: string, gridState: boolean, date: Date) => {
+      inserted.push([userId, gridState, date]);
+      return "507f1f77bcf86cd799439099";
+    },
+  };
+
+  const metrics = {
+    observePingCheckDuration: () => undefined,
+    pingCheckBroadcast: () => undefined,
+    pingCheckError: () => undefined,
+    jobExecution: () => undefined,
+  };
+
+  const job = new PingCheckJob(
+    config as never,
+    lease as never,
+    redis as never,
+    devices as never,
+    extDataRepo as never,
+    metrics as never,
+  );
+
+  return { job, inserted, published, leaseCalls };
+}
+
+test("the tick is skipped while the flag is off", async () => {
+  // The back-end owns the check in that state; both must not run.
+  const { job, inserted, published, leaseCalls } = harness({
+    capability: false,
+  });
+
+  const result = await job.run(NOW);
+
+  assert.equal(result.skipped, true);
+  assert.deepEqual(inserted, []);
+  assert.deepEqual(published, []);
+  assert.deepEqual(leaseCalls, []);
+});
+
+test("a standby replica does not write", async () => {
+  const { job, inserted } = harness({
+    holder: false,
+    acquire: async () => false,
+  });
+
+  const result = await job.run(NOW);
+
+  assert.equal(result.skipped, true);
+  assert.deepEqual(inserted, []);
+});
+
+test("a replica that can acquire the lease runs the tick", async () => {
+  const { job, inserted } = harness({
+    holder: false,
+    acquire: async () => true,
+  });
+
+  const result = await job.run(NOW);
+
+  assert.equal(result.skipped, false);
+  assert.equal(inserted.length, 1);
+});
+
+test("the tick renews its lease and stops renewing when it ends", async () => {
+  const { job, leaseCalls } = harness();
+
+  await job.run(NOW);
+
+  assert.deepEqual(leaseCalls, ["start", "stopRenewing"]);
+});
+
+test("a skipped tick does not renew a lease it never held", async () => {
+  const { job, leaseCalls } = harness({ capability: false });
+
+  await job.run(NOW);
+
+  assert.deepEqual(leaseCalls, []);
+});
+
+test("grid-on with no history inserts a row and broadcasts once", async () => {
+  const { job, inserted, published } = harness();
+
+  const result = await job.run(NOW);
+
+  assert.equal(result.considered, 1);
+  assert.equal(result.changed, 1);
+  assert.deepEqual(inserted, [[USER, true, NOW]]);
+  assert.equal(published.length, 1);
+  // Byte-for-byte the payload `EventsService.broadcast_public` writes.
+  assert.equal(
+    published[0],
+    'sse_public:{"type":"ext_data_updated","data":null,"private":false}',
+  );
+});
+
+test("an unchanged state inserts nothing and broadcasts nothing", async () => {
+  const { job, inserted, published } = harness({ last: extData(true) });
+
+  const result = await job.run(NOW);
+
+  assert.equal(result.changed, 0);
+  assert.deepEqual(inserted, []);
+  assert.deepEqual(published, []);
+});
+
+test("grid-off after a stored grid-on inserts a false row", async () => {
+  const old = new Date(NOW.getTime() - 600_000);
+  const { job, inserted } = harness({
+    devices: [extDevice({ updatedAt: old })],
+    last: extData(true),
+  });
+
+  const result = await job.run(NOW);
+
+  assert.equal(result.changed, 1);
+  assert.deepEqual(inserted, [[USER, false, NOW]]);
+});
+
+test("a device without a user is counted as orphaned and skipped", async () => {
+  const { job, inserted } = harness({
+    devices: [extDevice({ userId: null, macAddress: "aa:bb:cc:dd:ee:ff" })],
+  });
+
+  const result = await job.run(NOW);
+
+  assert.equal(result.orphaned, 1);
+  assert.equal(result.considered, 0);
+  assert.deepEqual(inserted, []);
+});
+
+test("a device with no updated_at fails the tick rather than going offline", async () => {
+  const { job, inserted } = harness({
+    devices: [extDevice({ updatedAt: null })],
+  });
+
+  await assert.rejects(() => job.run(NOW));
+  assert.deepEqual(inserted, []);
+});
+
+test("a repository failure propagates so the scheduler records the error", async () => {
+  const { job } = harness({ failDevices: true });
+
+  await assert.rejects(() => job.run(NOW), /mongo down/);
+});
+
+test("the schedule fires repeatedly on the interval", async () => {
+  const { job } = harness();
+  let ticks = 0;
+
+  const timer = job.schedule(20, async () => {
+    ticks += 1;
+    return null;
+  });
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 70));
+  } finally {
+    clearInterval(timer);
+  }
+
+  assert.ok(ticks >= 2, `expected at least 2 ticks, got ${ticks}`);
+});

@@ -19,7 +19,14 @@ export interface ExtDeviceRecord {
   fwVersion: string;
   fsVersion: string;
   uptime: number;
-  updatedAt: Date;
+  /**
+   * Last report time, or `null` when the document has none.
+   *
+   * The Python model allows `updated_at` to be `None` and `check_pings` does
+   * not guard against it, so the port keeps the value rather than inventing a
+   * timestamp that would silently mark the device offline.
+   */
+  updatedAt: Date | null;
   userId: string | null;
 }
 
@@ -77,7 +84,7 @@ function toExtDeviceRecord(
     fwVersion: document.fw_version,
     fsVersion: document.fs_version,
     uptime: document.uptime,
-    updatedAt: document.updated_at,
+    updatedAt: document.updated_at ?? null,
     userId: resolveLinkId(document.user),
   };
 }

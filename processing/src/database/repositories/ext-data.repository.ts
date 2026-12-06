@@ -12,7 +12,7 @@ import {
   ExtDataSchemaClass,
 } from "@svitlo-power/shared-typescript/schemas";
 import { Model, PipelineStage, Types } from "mongoose";
-import { documentId, LeanDocument } from "./repository.utils.js";
+import { documentId, LeanDocument, toObjectId } from "./repository.utils.js";
 
 /** `ExtData` view. */
 export interface ExtDataRecord {
@@ -110,6 +110,21 @@ export class ExtDataRepository {
   async delete(extDataId: string): Promise<boolean> {
     const result = await this.model.deleteOne({ _id: extDataId });
     return result.deletedCount > 0;
+  }
+
+  /**
+   * Most recent observation for a user, or `null`.
+   *
+   * Mirrors `ExtDataReadRepository.get_last_ext_data_by_user_id`, which sorts
+   * on `received_at` descending and takes the first document.
+   */
+  async getLastExtDataByUserId(userId: string): Promise<ExtDataRecord | null> {
+    const document = await this.model
+      .findOne({ user_id: toObjectId(userId) })
+      .sort({ received_at: -1 })
+      .lean<LeanDocument<ExtDataSchemaClass> | null>()
+      .exec();
+    return document === null ? null : toExtDataRecord(document);
   }
 
   /** Removes observations older than `keepDays`, as `delete_old_data` does. */

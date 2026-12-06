@@ -16,6 +16,13 @@ export const PROCESSING_LEASE = Symbol("PROCESSING_LEASE");
  * snapshot builds, and a snapshot rebuild must not delay delivery (#227).
  */
 export const MESSAGE_DELIVERY_LEASE = Symbol("MESSAGE_DELIVERY_LEASE");
+/**
+ * Lease fencing the ext-device ping check.
+ *
+ * A third independent fence: the ping tick is a 30s singleton job that must not
+ * block snapshot builds or message delivery (#221).
+ */
+export const PING_CHECK_LEASE = Symbol("PING_CHECK_LEASE");
 export const SNAPSHOT_BUILDER = Symbol("SNAPSHOT_BUILDER");
 export const SHADOW_COMPARATOR = Symbol("SHADOW_COMPARATOR");
 /**

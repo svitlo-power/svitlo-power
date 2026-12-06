@@ -9,17 +9,20 @@ import { MetricsService } from "../metrics/metrics.service.js";
 import {
   LEASE_KEY,
   MESSAGE_DELIVERY_LEASE_KEY,
+  PING_CHECK_LEASE_KEY,
   SHADOW_LEASE_KEY,
 } from "../shared.js";
 import {
   MESSAGE_DELIVERY_LEASE,
+  PING_CHECK_LEASE,
   PROCESSING_LEASE,
   REDIS_WRITER,
 } from "../tokens.js";
 import { ProcessingLease } from "./processing-lease.service.js";
 
 /** Which singleton job a lease fences; also the label its metrics carry. */
-export type LeaseScope = "Snapshot" | "Shadow" | "MessageDelivery";
+export type LeaseScope =
+  "Snapshot" | "Shadow" | "MessageDelivery" | "PingCheck";
 
 /**
  * Chooses the lease namespace for the configured mode.
@@ -104,7 +107,10 @@ export function leaseProvider(token: symbol, key: string, scope: LeaseScope) {
       MESSAGE_DELIVERY_LEASE_KEY,
       "MessageDelivery",
     ),
+    // A third fence: the 30s ping tick is a singleton job of its own, so a slow
+    // Mongo read must not stall snapshot builds or delivery (#221).
+    leaseProvider(PING_CHECK_LEASE, PING_CHECK_LEASE_KEY, "PingCheck"),
   ],
-  exports: [PROCESSING_LEASE, MESSAGE_DELIVERY_LEASE],
+  exports: [PROCESSING_LEASE, MESSAGE_DELIVERY_LEASE, PING_CHECK_LEASE],
 })
 export class LeaseModule {}

@@ -72,6 +72,85 @@ test("the delivery lease has its own held gauge", async () => {
   assert.equal(sample(body, "processing_shadow_lease_held"), "0");
 });
 
+test("the ping check lease has its own held gauge", async () => {
+  // A third independent fence (#221): a 30s tick must not share the snapshot or
+  // delivery gauge, or a held ping lease would read as a stalled snapshot.
+  const service = metrics(false);
+
+  assert.equal(
+    sample(
+      await service.registry.metrics(),
+      "processor_capability_ping_check_lease_held",
+    ),
+    "0",
+  );
+
+  service.setPingCheckLeaseHeld(true);
+  const body = await service.registry.metrics();
+
+  assert.equal(sample(body, "processor_capability_ping_check_lease_held"), "1");
+  assert.equal(sample(body, "processing_shadow_lease_held"), "0");
+  assert.equal(
+    sample(body, "processor_capability_message_delivery_lease_held"),
+    "0",
+  );
+});
+
+test("the ping check cutover gauge follows its own flag", async () => {
+  const owned = new MetricsService({
+    version: "0000.00.00",
+    shadowModeEnabled: false,
+    publishEnabled: false,
+    capabilities: { messageDelivery: false, pingCheck: true },
+  } as never);
+  assert.equal(
+    sample(
+      await owned.registry.metrics(),
+      "processor_capability_ping_check_cutover_status",
+    ),
+    "1",
+  );
+
+  const legacy = new MetricsService({
+    version: "0000.00.00",
+    shadowModeEnabled: false,
+    publishEnabled: false,
+    capabilities: { messageDelivery: false, pingCheck: false },
+  } as never);
+  assert.equal(
+    sample(
+      await legacy.registry.metrics(),
+      "processor_capability_ping_check_cutover_status",
+    ),
+    "0",
+  );
+});
+
+test("the ping check records duration, errors and broadcasts", async () => {
+  const service = metrics(false);
+
+  service.observePingCheckDuration(0.25);
+  service.pingCheckError("exception");
+  service.pingCheckBroadcast();
+  const body = await service.registry.metrics();
+
+  assert.match(
+    body,
+    /processor_capability_ping_check_duration_seconds_bucket\{le="0\.5"\} 1/,
+  );
+  assert.equal(
+    sample(
+      body,
+      'processor_capability_ping_check_errors_total{error_type="exception"}',
+    ),
+    "1",
+  );
+  assert.equal(
+    sample(body, "processor_capability_ping_check_broadcasts_total"),
+    "1",
+  );
+});
+
 test("a completed comparison replaces the seeded parity and timestamp", async () => {
   const service = metrics(true);
   const before = Date.now() / 1000;

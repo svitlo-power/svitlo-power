@@ -36,6 +36,15 @@ export const SNAPSHOT_REFRESH_CHANNEL = "processing:triggers:snapshot-refresh";
  */
 export const MESSAGE_DELIVERY_LEASE_KEY = "lock:processing:message-delivery:v1";
 
+/**
+ * Lease key for the Phase 6.5 ext-device ping check.
+ *
+ * A third independent fence, for the same reason the delivery one is separate:
+ * the ping tick is a 30-second singleton job, and making it share the snapshot
+ * lease would let a slow Mongo read stall dashboard builds.
+ */
+export const PING_CHECK_LEASE_KEY = "lock:processing:ping-check:v1";
+
 /** Payload of a `SNAPSHOT_REFRESH_CHANNEL` notification. */
 export interface SnapshotRefreshNotification {
   /** Why the data changed; used as a metric label and log field. */

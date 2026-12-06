@@ -69,6 +69,10 @@ export class ProcessingLease implements OnModuleDestroy {
       this.metrics.setMessageDeliveryLeaseHeld(held);
       return;
     }
+    if (this.scope === "PingCheck") {
+      this.metrics.setPingCheckLeaseHeld(held);
+      return;
+    }
     this.metrics.setShadowLeaseHeld(held);
   }
 
