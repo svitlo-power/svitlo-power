@@ -45,17 +45,22 @@ function harness(
     holder?: boolean;
     acquire?: () => Promise<boolean>;
     failDevices?: boolean;
+    shadowMode?: boolean;
+    comparison?: { compared: boolean; matches: number; mismatches: number };
   } = {},
 ) {
   const inserted: Array<[string, boolean, Date]> = [];
   const published: string[] = [];
   const leaseCalls: string[] = [];
+  const compared: number[] = [];
 
   const config = {
     capabilities: {
       pingCheck:
         overrides.capability === undefined ? true : overrides.capability,
     },
+    shadowModeEnabled:
+      overrides.shadowMode === undefined ? false : overrides.shadowMode,
   };
 
   const lease = {
@@ -97,16 +102,30 @@ function harness(
     jobExecution: () => undefined,
   };
 
+  const shadow = {
+    compare: async (decisions: unknown[]) => {
+      compared.push(decisions.length);
+      return (
+        overrides.comparison ?? {
+          compared: true,
+          matches: decisions.length,
+          mismatches: 0,
+        }
+      );
+    },
+  };
+
   const job = new PingCheckJob(
     config as never,
     lease as never,
     redis as never,
     devices as never,
     extDataRepo as never,
+    shadow as never,
     metrics as never,
   );
 
-  return { job, inserted, published, leaseCalls };
+  return { job, inserted, published, leaseCalls, compared };
 }
 
 test("the tick is skipped while the flag is off", async () => {
@@ -227,6 +246,40 @@ test("a repository failure propagates so the scheduler records the error", async
   const { job } = harness({ failDevices: true });
 
   await assert.rejects(() => job.run(NOW), /mongo down/);
+});
+
+test("shadow mode derives and compares without writing anything", async () => {
+  // The 7-day acceptance gate: the legacy back-end must stay the only writer,
+  // so a shadow tick may not insert a row or broadcast an event.
+  const { job, inserted, published, compared } = harness({ shadowMode: true });
+
+  const result = await job.run(NOW);
+
+  assert.equal(result.shadow, true);
+  assert.deepEqual(inserted, []);
+  assert.deepEqual(published, []);
+  assert.deepEqual(compared, [1]);
+});
+
+test("shadow mode still reports the derived decisions", async () => {
+  const { job } = harness({ shadowMode: true });
+
+  const result = await job.run(NOW);
+
+  assert.equal(result.considered, 1);
+  assert.deepEqual(
+    result.decisions.map((decision) => [decision.userId, decision.active]),
+    [[USER, true]],
+  );
+});
+
+test("shadow mode off never calls the comparator", async () => {
+  const { job, compared } = harness();
+
+  const result = await job.run(NOW);
+
+  assert.equal(result.shadow, false);
+  assert.deepEqual(compared, []);
 });
 
 test("the schedule fires repeatedly on the interval", async () => {

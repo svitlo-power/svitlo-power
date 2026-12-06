@@ -3,16 +3,24 @@ import { RepositoriesModule } from "../database/repositories/repositories.module
 import { RedisModule } from "../infrastructure/redis/redis.module.js";
 import { LeaseModule } from "../lease/lease.module.js";
 import { MetricsModule } from "../metrics/metrics.module.js";
+import { ShadowModule } from "../shadow/shadow.module.js";
 import { PingCheckJob } from "./ping-check.job.js";
 
 /**
  * Everything the ext-device ping check needs.
  *
  * Imported by the scheduler, which owns the 30-second cadence; the job itself
- * holds the {@link PING_CHECK_LEASE} that makes the tick single-writer.
+ * holds the {@link PING_CHECK_LEASE} that makes the tick single-writer, and
+ * compares against the legacy rows while shadow mode is on (#221).
  */
 @Module({
-  imports: [RepositoriesModule, RedisModule, LeaseModule, MetricsModule],
+  imports: [
+    RepositoriesModule,
+    RedisModule,
+    LeaseModule,
+    MetricsModule,
+    ShadowModule,
+  ],
   providers: [PingCheckJob],
   exports: [PingCheckJob],
 })

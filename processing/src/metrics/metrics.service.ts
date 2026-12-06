@@ -226,6 +226,24 @@ export class MetricsService {
     help: "ext_data_updated events published by the ping check",
     registers: [this.registry],
   });
+  private readonly pingCheckShadowTotal = new Counter({
+    name: "processor_capability_ping_check_shadow_total",
+    help: "Shadow ping check comparisons by outcome",
+    labelNames: ["result"],
+    registers: [this.registry],
+  });
+  private readonly pingCheckShadowMismatches = new Counter({
+    name: "processor_capability_ping_check_shadow_mismatches_total",
+    help: "Users whose derived grid state disagreed with the legacy ExtData row",
+    registers: [this.registry],
+  });
+  /**
+   * Timestamp of the last shadow comparison, created on first write.
+   *
+   * Registered eagerly it would export `0`, and `time() - 0` exceeds any
+   * freshness threshold, so the series is absent until a comparison happens.
+   */
+  private pingCheckShadowLastGauge: Gauge<string> | null = null;
 
   constructor(
     @Inject(processingConfig.KEY) config: ConfigType<typeof processingConfig>,
@@ -436,5 +454,23 @@ export class MetricsService {
 
   pingCheckBroadcast(): void {
     this.pingCheckBroadcasts.inc();
+  }
+
+  /** Records one shadow ping check comparison by outcome. */
+  pingCheckShadow(
+    result: "match" | "mismatch" | "no-baseline" | "read-error",
+  ): void {
+    this.pingCheckShadowTotal.labels({ result }).inc();
+    this.pingCheckShadowLastGauge ??= new Gauge({
+      name: "processor_capability_ping_check_shadow_last_timestamp_seconds",
+      help: "Unix timestamp of the last completed shadow ping check comparison",
+      registers: [this.registry],
+    });
+    this.pingCheckShadowLastGauge.set(Date.now() / 1000);
+  }
+
+  /** Counts users whose derived state disagreed with the legacy row. */
+  pingCheckShadowMismatch(): void {
+    this.pingCheckShadowMismatches.inc();
   }
 }

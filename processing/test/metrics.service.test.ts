@@ -151,6 +151,47 @@ test("the ping check records duration, errors and broadcasts", async () => {
   );
 });
 
+test("the shadow comparison exports no timestamp until one happens", async () => {
+  const service = metrics(false);
+  const before = await service.registry.metrics();
+
+  // An eager gauge would export `0`, and `time() - 0` exceeds any freshness
+  // threshold, so the series must be absent rather than misleading.
+  assert.equal(
+    sample(
+      before,
+      "processor_capability_ping_check_shadow_last_timestamp_seconds",
+    ),
+    undefined,
+  );
+
+  service.pingCheckShadow("match");
+  service.pingCheckShadowMismatch();
+  const body = await service.registry.metrics();
+
+  assert.equal(
+    sample(
+      body,
+      'processor_capability_ping_check_shadow_total{result="match"}',
+    ),
+    "1",
+  );
+  assert.equal(
+    sample(body, "processor_capability_ping_check_shadow_mismatches_total"),
+    "1",
+  );
+  const last = Number(
+    sample(
+      body,
+      "processor_capability_ping_check_shadow_last_timestamp_seconds",
+    ),
+  );
+  assert.ok(
+    Math.abs(Date.now() / 1000 - last) < 60,
+    `expected the comparison time, got ${last}`,
+  );
+});
+
 test("a completed comparison replaces the seeded parity and timestamp", async () => {
   const service = metrics(true);
   const before = Date.now() / 1000;

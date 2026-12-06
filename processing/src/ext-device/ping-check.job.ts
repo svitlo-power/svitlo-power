@@ -11,6 +11,7 @@ import { PING_CHECK_LEASE, REDIS_WRITER } from "../tokens.js";
 import { ProcessingLease } from "../lease/processing-lease.service.js";
 import { MetricsService } from "../metrics/metrics.service.js";
 import { RedisEventsClient } from "../shared.js";
+import { PingCheckShadowComparator } from "../shadow/ping-check-shadow-comparator.service.js";
 import {
   ACTIVE_WINDOW_SECONDS,
   checkPings,
@@ -30,6 +31,8 @@ export interface PingCheckTickResult {
   orphaned: number;
   /** True when this replica skipped the tick. */
   skipped: boolean;
+  /** True while the tick derived and compared without writing (shadow mode). */
+  shadow: boolean;
   /** Per-user decisions, exposed for the shadow comparison. */
   decisions: GridStateDecision[];
 }
@@ -44,6 +47,18 @@ export interface PingCheckTickResult {
  *
  * The device-facing `POST /api/ext-device/ping` route stays on the back-end;
  * only this scheduled check moves (#221).
+ *
+ * Two flags decide who writes, and they are independent:
+ *
+ * | `FEATURE_PING_CHECK_PROCESSING` | `FEATURE_PROCESSING_SHADOW_MODE` | Behaviour |
+ * | --- | --- | --- |
+ * | off | off | the back-end owns the check; this tick is inert |
+ * | on | off | the Processor writes; the legacy job is gated off |
+ * | on | on | **shadow**: the Processor derives and compares, writes nothing |
+ *
+ * The shadow row is the 7-day acceptance gate: a single divergent user blocks
+ * the cutover, so the comparison is read-only and can never influence the state
+ * it measures.
  *
  * `@nestjs/schedule` is in-process, so every replica ticks; the
  * {@link ProcessingLease} makes the work single-writer.
@@ -60,6 +75,7 @@ export class PingCheckJob {
     @Inject(REDIS_WRITER) private readonly redis: RedisClientType,
     private readonly devices: ExtDevicesRepository,
     private readonly extData: ExtDataRepository,
+    private readonly shadow: PingCheckShadowComparator,
     private readonly metrics: MetricsService,
   ) {}
 
@@ -87,6 +103,7 @@ export class PingCheckJob {
       changed: 0,
       orphaned: 0,
       skipped: false,
+      shadow: false,
       decisions: [],
     };
 
@@ -118,16 +135,7 @@ export class PingCheckJob {
   ): Promise<PingCheckTickResult> {
     const startedAt = process.hrtime.bigint();
     const devices = await this.devices.getAllDevices();
-    const writer: GridStateWriter = {
-      getLastGridState: async (userId) => {
-        const last = await this.extData.getLastExtDataByUserId(userId);
-        return last === null ? null : { gridState: last.gridState };
-      },
-      addGridState: async (userId, gridState, date) => {
-        await this.extData.addExtData(userId, gridState, date);
-      },
-      broadcastGridStateChanged: () => this.broadcastGridStateChanged(),
-    };
+    const writer = this.writer();
 
     const decisions = await checkPings(
       devices.map(toPingDevice),
@@ -135,6 +143,15 @@ export class PingCheckJob {
       now,
       (message) => this.logger.warn(message),
     );
+
+    result.shadow = this.config.shadowModeEnabled;
+    if (result.shadow) {
+      const comparison = await this.shadow.compare(decisions);
+      this.logger.log(
+        `Shadow ping check: derived=${decisions.length} matched=${comparison.matches} mismatches=${comparison.mismatches} reason=${comparison.reason ?? "compared"}`,
+      );
+    }
+
     this.metrics.observePingCheckDuration(
       Number(process.hrtime.bigint() - startedAt) / 1e9,
     );
@@ -147,6 +164,34 @@ export class PingCheckJob {
       `Ping check tick: considered=${result.considered} changed=${result.changed} orphaned=${result.orphaned} window=${ACTIVE_WINDOW_SECONDS}s`,
     );
     return result;
+  }
+
+  /**
+   * Builds the writer the tick's decisions are applied through.
+   *
+   * In shadow mode the write and the broadcast are both no-ops: the legacy
+   * back-end stays the only writer, so the comparison measures the port rather
+   * than the state the port itself produced.
+   */
+  private writer(): GridStateWriter {
+    const readLast = async (userId: string) => {
+      const last = await this.extData.getLastExtDataByUserId(userId);
+      return last === null ? null : { gridState: last.gridState };
+    };
+    if (this.config.shadowModeEnabled) {
+      return {
+        getLastGridState: readLast,
+        addGridState: async () => undefined,
+        broadcastGridStateChanged: async () => undefined,
+      };
+    }
+    return {
+      getLastGridState: readLast,
+      addGridState: async (userId, gridState, date) => {
+        await this.extData.addExtData(userId, gridState, date);
+      },
+      broadcastGridStateChanged: () => this.broadcastGridStateChanged(),
+    };
   }
 
   /**
