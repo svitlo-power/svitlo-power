@@ -253,8 +253,9 @@ function attachMethods(
 ): QuickJSHandle {
   if (typeof value !== "object" || value === null) return handle;
 
-  for (const key of Object.keys(value as Record<string, unknown>)) {
-    const member = (value as Record<string, unknown>)[key];
+  const host = value as Record<string, unknown>;
+  for (const key of Object.keys(host)) {
+    const member = host[key];
     if (typeof member !== "function") continue;
 
     const fn = toFunctionHandle(
@@ -263,6 +264,19 @@ function attachMethods(
     );
     context.setProp(handle, key, fn);
     fn.dispose();
+  }
+
+  // Recurse into nested plain objects and arrays so bound request methods
+  // on stations[] elements (and any deeper nesting) are re-attached too.
+  for (const key of Object.keys(host)) {
+    const member = host[key];
+    if (member === null || typeof member !== "object") continue;
+    const nested = context.getProp(handle, key);
+    try {
+      attachMethods(context, nested, member);
+    } finally {
+      nested.dispose();
+    }
   }
   return handle;
 }

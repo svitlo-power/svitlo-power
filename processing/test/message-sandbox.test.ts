@@ -260,6 +260,48 @@ test("a bound host method is callable from the guest", async () => {
   });
 });
 
+test("a bound method on an array element is callable from the guest", async () => {
+  await withSandbox({ logger }, (_runtime, context) => {
+    const handle = toHandle(context, {
+      stations: [
+        { name: "Kyiv", get_ext_grid_state: () => true },
+        { name: "Lviv", get_ext_grid_state: () => false },
+      ],
+    });
+    try {
+      const stations = context.getProp(handle, "stations");
+      try {
+        assert.equal(context.getLength(stations), 2);
+        const first = context.getProp(stations, 0);
+        try {
+          const fn = context.getProp(first, "get_ext_grid_state");
+          try {
+            assert.equal(context.typeof(fn), "function");
+            const call = context.callFunction(fn, context.undefined);
+            if (call.error) {
+              call.error.dispose();
+              assert.fail("the bound method threw");
+            }
+            try {
+              assert.equal(context.dump(call.value), true);
+            } finally {
+              call.value.dispose();
+            }
+          } finally {
+            fn.dispose();
+          }
+        } finally {
+          first.dispose();
+        }
+      } finally {
+        stations.dispose();
+      }
+    } finally {
+      handle.dispose();
+    }
+  });
+});
+
 test("a bound method exposes no host object or prototype", async () => {
   await withSandbox({ logger }, (_runtime, context) => {
     // The method closes over host state, but the guest must not be able to
