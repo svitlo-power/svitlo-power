@@ -233,6 +233,23 @@ export class StationsDataRepository {
     const threshold = reportIntervalSeconds * assumedOfflineReports;
     return elapsedSeconds > threshold ? "OFFLINE" : "NORMAL";
   }
+
+  /** Removes measurements older than `keepDays`, as `delete_old_data` does. */
+  async deleteOldData(keepDays: number): Promise<void> {
+    const timeout = new Date(Date.now() - keepDays * 24 * 60 * 60 * 1000);
+    await this.stationDataModel.deleteMany({
+      last_update_time: { $lt: timeout },
+    });
+  }
+
+  /** Ids of measurements older than `timeout`, for the shadow deletion list. */
+  async findOlderThanIds(timeout: Date): Promise<string[]> {
+    const documents = await this.stationDataModel
+      .find({ last_update_time: { $lt: timeout } })
+      .lean<{ _id: Types.ObjectId }[]>()
+      .exec();
+    return documents.map((document) => String(document._id));
+  }
 }
 
 /**

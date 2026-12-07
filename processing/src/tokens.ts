@@ -23,6 +23,13 @@ export const MESSAGE_DELIVERY_LEASE = Symbol("MESSAGE_DELIVERY_LEASE");
  * block snapshot builds or message delivery (#221).
  */
 export const PING_CHECK_LEASE = Symbol("PING_CHECK_LEASE");
+/**
+ * Lease fencing the retention cleanup job.
+ *
+ * A fourth independent fence: the daily cleanup is a singleton job that must
+ * not block snapshot builds, message delivery, or the ping check (#220).
+ */
+export const CLEANUP_LEASE = Symbol("CLEANUP_LEASE");
 export const SNAPSHOT_BUILDER = Symbol("SNAPSHOT_BUILDER");
 export const SHADOW_COMPARATOR = Symbol("SHADOW_COMPARATOR");
 /**

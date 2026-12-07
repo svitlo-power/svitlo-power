@@ -7,7 +7,9 @@ import { ProcessingModule } from "../processing/processing.module.js";
 import { MessageDeliveryScheduler } from "./message-delivery.scheduler.js";
 import { PingCheckScheduler } from "./ping-check.scheduler.js";
 import { SnapshotReconciliationJob } from "./jobs/snapshot-reconciliation.job.js";
+import { CleanupJob } from "./jobs/cleanup.job.js";
 import { SchedulerService } from "./scheduler.service.js";
+import { CleanupScheduler } from "./cleanup.scheduler.js";
 
 @Module({
   imports: [
@@ -22,7 +24,14 @@ import { SchedulerService } from "./scheduler.service.js";
     SchedulerService,
     MessageDeliveryScheduler,
     PingCheckScheduler,
+    CleanupJob,
+    CleanupScheduler,
   ],
-  exports: [SchedulerService, MessageDeliveryScheduler, PingCheckScheduler],
+  exports: [
+    SchedulerService,
+    MessageDeliveryScheduler,
+    PingCheckScheduler,
+    CleanupScheduler,
+  ],
 })
 export class SchedulerModule {}

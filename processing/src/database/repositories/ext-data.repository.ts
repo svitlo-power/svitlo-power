@@ -136,6 +136,15 @@ export class ExtDataRepository {
     const timeout = new Date(Date.now() - keepDays * 24 * 60 * 60 * 1000);
     await this.model.deleteMany({ received_at: { $lt: timeout } });
   }
+
+  /** Ids of observations older than `timeout`, for the shadow deletion list. */
+  async findOlderThanIds(timeout: Date): Promise<string[]> {
+    const documents = await this.model
+      .find({ received_at: { $lt: timeout } })
+      .lean<{ _id: Types.ObjectId }[]>()
+      .exec();
+    return documents.map((document) => String(document._id));
+  }
 }
 
 function referenceJoins(query: DataQuery): PipelineStage[] {

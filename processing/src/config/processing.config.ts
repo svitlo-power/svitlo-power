@@ -104,6 +104,8 @@ export interface ProcessingConfiguration {
   botTimezone: string;
   leaseTtlSeconds: number;
   leaseRenewIntervalSeconds: number;
+  /** Days of station/ext/message-delivery history to keep (default 3). */
+  statisticKeepDays: number;
   /**
    * Bound on one Telegram `sendMessage` call.
    *
@@ -187,6 +189,7 @@ export function validateEnvironment(
     PROCESSING_LOG_LEVEL: logLevel,
     INTERNAL_API_TOKEN: String(env.INTERNAL_API_TOKEN ?? ""),
     BOT_TIMEZONE: String(env.BOT_TIMEZONE ?? "utc"),
+    STATISTIC_KEEP_DAYS: positiveInteger(env, "STATISTIC_KEEP_DAYS", 3),
   };
 
   const ttl = Number(result.PROCESSING_LEASE_TTL_SECONDS);
@@ -247,6 +250,8 @@ export const processingConfig = registerAs(
       process.env.PROCESSING_LEASE_RENEW_INTERVAL_SECONDS ?? 10,
     ),
     telegramTimeoutMs: Number(process.env.TELEGRAM_TIMEOUT_MS ?? 10_000),
+    /** Days of station/ext/message-delivery history to keep (default 3). */
+    statisticKeepDays: Number(process.env.STATISTIC_KEEP_DAYS ?? 3),
     capabilities: readCapabilityFlags(process.env),
   }),
 );

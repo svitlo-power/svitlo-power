@@ -11,8 +11,10 @@ import {
   MESSAGE_DELIVERY_LEASE_KEY,
   PING_CHECK_LEASE_KEY,
   SHADOW_LEASE_KEY,
+  CLEANUP_LEASE_KEY,
 } from "../shared.js";
 import {
+  CLEANUP_LEASE,
   MESSAGE_DELIVERY_LEASE,
   PING_CHECK_LEASE,
   PROCESSING_LEASE,
@@ -22,7 +24,7 @@ import { ProcessingLease } from "./processing-lease.service.js";
 
 /** Which singleton job a lease fences; also the label its metrics carry. */
 export type LeaseScope =
-  "Snapshot" | "Shadow" | "MessageDelivery" | "PingCheck";
+  "Snapshot" | "Shadow" | "MessageDelivery" | "PingCheck" | "Cleanup";
 
 /**
  * Chooses the lease namespace for the configured mode.
@@ -110,7 +112,14 @@ export function leaseProvider(token: symbol, key: string, scope: LeaseScope) {
     // A third fence: the 30s ping tick is a singleton job of its own, so a slow
     // Mongo read must not stall snapshot builds or delivery (#221).
     leaseProvider(PING_CHECK_LEASE, PING_CHECK_LEASE_KEY, "PingCheck"),
+    // A fourth fence: the daily cleanup is a singleton job of its own (#220).
+    leaseProvider(CLEANUP_LEASE, CLEANUP_LEASE_KEY, "Cleanup"),
   ],
-  exports: [PROCESSING_LEASE, MESSAGE_DELIVERY_LEASE, PING_CHECK_LEASE],
+  exports: [
+    PROCESSING_LEASE,
+    MESSAGE_DELIVERY_LEASE,
+    PING_CHECK_LEASE,
+    CLEANUP_LEASE,
+  ],
 })
 export class LeaseModule {}

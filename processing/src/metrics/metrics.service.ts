@@ -140,6 +140,8 @@ export class MetricsService {
     help: "1 while this instance holds the ping check lease, 0 otherwise",
     registers: [this.registry],
   });
+  /** Held state of the retention cleanup lease (#220). */
+  private cleanupLeaseHeld: Gauge<string> | null = null;
   private readonly publishEnabled = new Gauge({
     name: "processing_publish_enabled",
     help: "1 when this instance publishes to the production snapshot keys, 0 otherwise",
@@ -257,6 +259,14 @@ export class MetricsService {
       registers: [this.registry],
     });
     this.pingCheckCutover.set(config.capabilities.pingCheck ? 1 : 0);
+    // Same polarity as delivery and ping check: the Processor owns cleanup once
+    // the flag is on, and the legacy job resumes when it is flipped back.
+    this.cleanupCutover ??= new Gauge({
+      name: "processor_capability_cleanup_cutover_status",
+      help: "1 when the Processor owns the retention cleanup, 0 while the legacy job does",
+      registers: [this.registry],
+    });
+    this.cleanupCutover.set(config.capabilities.cleanup ? 1 : 0);
     if (config.shadowModeEnabled) {
       // A replica that is expected to compare but has not yet completed one is
       // only "not stale" for the first 15 minutes after it starts.
@@ -371,6 +381,16 @@ export class MetricsService {
   /** Publishes whether this instance currently holds the ping check lease. */
   setPingCheckLeaseHeld(held: boolean): void {
     this.pingCheckLeaseHeld.set(held ? 1 : 0);
+  }
+
+  /** Publishes whether this instance currently holds the cleanup lease. */
+  setCleanupLeaseHeld(held: boolean): void {
+    this.cleanupLeaseHeld ??= new Gauge({
+      name: "processor_capability_cleanup_lease_held",
+      help: "1 while this instance holds the cleanup lease, 0 otherwise",
+      registers: [this.registry],
+    });
+    this.cleanupLeaseHeld.set(held ? 1 : 0);
   }
 
   /**
@@ -504,5 +524,54 @@ export class MetricsService {
       registers: [this.registry],
     });
     this.pingCheckShadowMismatches.inc();
+  }
+
+  /** Cleanup capability series, created on first write. */
+  private cleanupDurationHistogram: Histogram<string> | null = null;
+  private cleanupDeletedCounter: Counter<string> | null = null;
+  private cleanupErrorsCounter: Counter<string> | null = null;
+  private cleanupCutover: Gauge<string> | null = null;
+
+  /** Observes the duration of one cleanup tick. */
+  cleanupDuration(seconds: number): void {
+    this.cleanupDurationHistogram ??= new Histogram({
+      name: "processor_capability_cleanup_duration_seconds",
+      help: "Time spent running one retention cleanup tick",
+      buckets: [0.05, 0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0],
+      registers: [this.registry],
+    });
+    this.cleanupDurationHistogram.observe(seconds);
+  }
+
+  /** Counts documents deleted by one cleanup tick, by collection. */
+  cleanupDeleted(collection: string, deleted: number): void {
+    this.cleanupDeletedCounter ??= new Counter({
+      name: "processor_capability_cleanup_deleted_total",
+      help: "Documents deleted by the retention cleanup, by collection",
+      labelNames: ["collection"],
+      registers: [this.registry],
+    });
+    this.cleanupDeletedCounter.labels({ collection }).inc(deleted);
+  }
+
+  /** Counts cleanup ticks that failed. */
+  cleanupError(errorType: string): void {
+    this.cleanupErrorsCounter ??= new Counter({
+      name: "processor_capability_cleanup_errors_total",
+      help: "Retention cleanup ticks that failed",
+      labelNames: ["error_type"],
+      registers: [this.registry],
+    });
+    this.cleanupErrorsCounter.labels({ error_type: errorType }).inc();
+  }
+
+  /** Publishes whether the Processor owns cleanup (1) or the legacy job does (0). */
+  setCleanupCutover(owned: boolean): void {
+    this.cleanupCutover ??= new Gauge({
+      name: "processor_capability_cleanup_cutover_status",
+      help: "1 when the Processor owns the retention cleanup, 0 while the legacy job does",
+      registers: [this.registry],
+    });
+    this.cleanupCutover.set(owned ? 1 : 0);
   }
 }
