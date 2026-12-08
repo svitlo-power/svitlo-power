@@ -59,7 +59,7 @@ export function readCapabilityFlags(
     pingCheck: isTrue("FEATURE_PING_CHECK_PROCESSING"),
     // The back-end sends in-process while this flag is off, so the Processor
     // only takes over once it is on. 6.4 fixes the Python cleanup gate.
-    cleanup: !isTrue("FEATURE_CLEANUP_PROCESSING"),
+    cleanup: isTrue("FEATURE_CLEANUP_PROCESSING"),
     messageDelivery: isTrue("FEATURE_MESSAGE_DELIVERY_PROCESSING"),
   };
 }
