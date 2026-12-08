@@ -163,20 +163,20 @@ export class DeyePollingJob {
           const data = await client.getStationData(station.stationId);
           if (data === null || !data.success) continue;
           await this.stationData.addStationData(station.id, {
-            batteryPower: data.battery_power as number | undefined,
-            batterySoc: data.battery_soc as number | undefined,
-            chargePower: data.charge_power as number | undefined,
-            code: data.code as string | undefined,
-            consumptionPower: data.consumption_power as number | undefined,
-            dischargePower: data.discharge_power as number | undefined,
-            generationPower: data.generation_power as number | undefined,
-            gridPower: data.grid_power as number | undefined,
-            irradiateIntensity: data.irradiate_intensity as number | undefined,
-            lastUpdateTime: new Date((data.last_update_time as number) * 1000),
-            msg: data.msg as string | undefined,
-            purchasePower: data.purchase_power as number | undefined,
-            requestId: data.request_id as string | undefined,
-            wirePower: data.wire_power as number | undefined,
+            batteryPower: data.batteryPower,
+            batterySoc: data.batterySOC,
+            chargePower: data.chargePower,
+            code: data.code,
+            consumptionPower: data.consumptionPower,
+            dischargePower: data.dischargePower,
+            generationPower: data.generationPower,
+            gridPower: data.gridPower,
+            irradiateIntensity: data.irradiateIntensity,
+            lastUpdateTime: new Date(data.lastUpdateTime * 1000),
+            msg: data.msg,
+            purchasePower: data.purchasePower,
+            requestId: data.requestId,
+            wirePower: data.wirePower,
           });
           result.stationsUpdated += 1;
         }

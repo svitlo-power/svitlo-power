@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { DeyeStationData, DeyeStationList } from "./models.js";
 
 /**
  * Framework-agnostic Deye API client, ported from
@@ -26,11 +27,8 @@ export interface DeyeClient {
     endpoint: string,
     payload: Record<string, unknown>,
   ): Promise<Record<string, unknown> | null>;
-  getStationList(
-    page?: number,
-    size?: number,
-  ): Promise<Record<string, unknown> | null>;
-  getStationData(stationId: number): Promise<Record<string, unknown> | null>;
+  getStationList(page?: number, size?: number): Promise<DeyeStationList | null>;
+  getStationData(stationId: number): Promise<DeyeStationData | null>;
 }
 
 /**
@@ -146,16 +144,16 @@ export class BaseDeyeClient implements DeyeClient {
     return null;
   }
 
-  async getStationList(
-    page = 1,
-    size = 30,
-  ): Promise<Record<string, unknown> | null> {
-    return this.request("POST", "/station/list", { page, size });
+  async getStationList(page = 1, size = 30): Promise<DeyeStationList | null> {
+    return (await this.request("POST", "/station/list", {
+      page,
+      size,
+    })) as DeyeStationList | null;
   }
 
-  async getStationData(
-    stationId: number,
-  ): Promise<Record<string, unknown> | null> {
-    return this.request("POST", "/station/latest", { stationId: stationId });
+  async getStationData(stationId: number): Promise<DeyeStationData | null> {
+    return (await this.request("POST", "/station/latest", {
+      stationId: stationId,
+    })) as DeyeStationData | null;
   }
 }
