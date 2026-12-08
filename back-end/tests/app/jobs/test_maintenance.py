@@ -20,8 +20,9 @@ class TestRegister:
         mock_service.delete_old_data = AsyncMock()
 
         with patch("app.jobs.maintenance.MaintenanceService", return_value=mock_service):
-            # Enable the feature flag for this test
-            feature_flags.set_enabled(FeatureFlag.CLEANUP_PROCESSING, True)
+            # Disable the feature flag: the legacy job owns cleanup while the
+            # Processor does not (FEATURE_CLEANUP_PROCESSING off).
+            feature_flags.set_enabled(FeatureFlag.CLEANUP_PROCESSING, False)
             register(settings, injector)
 
         # Verify scheduler.add_job was called
@@ -44,7 +45,7 @@ class TestRegister:
         mock_service.delete_old_data = AsyncMock()
 
         with patch("app.jobs.maintenance.MaintenanceService", return_value=mock_service):
-            feature_flags.set_enabled(FeatureFlag.CLEANUP_PROCESSING, True)
+            feature_flags.set_enabled(FeatureFlag.CLEANUP_PROCESSING, False)
             register(settings, injector)
 
         injector.get.assert_called()
@@ -67,7 +68,8 @@ class TestRegister:
 
         injector.get.side_effect = get_side_effect
 
-        feature_flags.set_enabled(FeatureFlag.CLEANUP_PROCESSING, True)
+        # The legacy job owns cleanup while the flag is off.
+        feature_flags.set_enabled(FeatureFlag.CLEANUP_PROCESSING, False)
         register(settings, injector)
 
         # Get the job function and execute it
@@ -79,3 +81,31 @@ class TestRegister:
 
         # Verify the service was called with correct args
         mock_service.delete_old_data.assert_called_once_with(3)
+
+    def test_delete_old_data_job_skips_when_processor_owns_cleanup(self):
+        """Test that the job does not call the service when the Processor owns cleanup."""
+        settings = MagicMock()
+        settings.STATISTIC_KEEP_DAYS = 3
+        injector = MagicMock()
+        scheduler = MagicMock()
+
+        mock_service = MagicMock()
+        mock_service.delete_old_data = AsyncMock()
+
+        def get_side_effect(cls):
+            if cls is MaintenanceService:
+                return mock_service
+            return scheduler
+
+        injector.get.side_effect = get_side_effect
+
+        # With the flag on, the Processor owns cleanup; the legacy job idles.
+        feature_flags.set_enabled(FeatureFlag.CLEANUP_PROCESSING, True)
+        register(settings, injector)
+
+        call_kwargs = scheduler.add_job.call_args[1]
+        job_func = call_kwargs["func"]
+
+        asyncio.run(job_func())
+
+        mock_service.delete_old_data.assert_not_called()

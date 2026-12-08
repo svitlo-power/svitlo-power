@@ -4,7 +4,7 @@ import {
   MessageDeliveryDocument,
   MessageDeliverySchemaClass,
 } from "@svitlo-power/shared-typescript/schemas";
-import { Model } from "mongoose";
+import { Model, Types } from "mongoose";
 import { documentId, LeanDocument } from "./repository.utils.js";
 
 /** Lifecycle of one delivery attempt, mirroring `MessageDeliveryStatus`. */
@@ -122,6 +122,21 @@ export class MessageDeliveriesRepository {
       { delivery_id: deliveryId },
       { $set: { status: "sent", sent_at: sentAt, error: null } },
     );
+  }
+
+  /** Removes delivery ledger rows older than `keepDays`, as `delete_old_data` does. */
+  async deleteOldData(keepDays: number): Promise<void> {
+    const timeout = new Date(Date.now() - keepDays * 24 * 60 * 60 * 1000);
+    await this.model.deleteMany({ created_at: { $lt: timeout } });
+  }
+
+  /** Ids of delivery rows older than `timeout`, for the shadow deletion list. */
+  async findOlderThanIds(timeout: Date): Promise<string[]> {
+    const documents = await this.model
+      .find({ created_at: { $lt: timeout } })
+      .lean<{ _id: Types.ObjectId }[]>()
+      .exec();
+    return documents.map((document) => String(document._id));
   }
 
   /**

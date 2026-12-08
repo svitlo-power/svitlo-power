@@ -45,6 +45,13 @@ export const MESSAGE_DELIVERY_LEASE_KEY = "lock:processing:message-delivery:v1";
  */
 export const PING_CHECK_LEASE_KEY = "lock:processing:ping-check:v1";
 
+/**
+ * Lease key for the Phase 6.4 retention cleanup job.
+ *
+ * A fourth independent fence: the daily cleanup is a singleton job of its own, so a slow Mongo delete must not stall snapshot builds, delivery, or the ping check.
+ */
+export const CLEANUP_LEASE_KEY = "lock:processing:cleanup:v1";
+
 /** Payload of a `SNAPSHOT_REFRESH_CHANNEL` notification. */
 export interface SnapshotRefreshNotification {
   /** Why the data changed; used as a metric label and log field. */
