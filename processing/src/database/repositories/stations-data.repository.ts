@@ -242,6 +242,57 @@ export class StationsDataRepository {
     });
   }
 
+  /**
+   * Upserts one measurement on the pair (station._id, last_update_time),
+   * mirroring the legacy `add_station_data` upsert.
+   */
+  async addStationData(
+    stationId: string,
+    data: {
+      batteryPower?: number | null;
+      batterySoc?: number | null;
+      chargePower?: number | null;
+      code?: string | null;
+      consumptionPower?: number | null;
+      dischargePower?: number | null;
+      generationPower?: number | null;
+      gridPower?: number | null;
+      irradiateIntensity?: number | null;
+      lastUpdateTime: Date;
+      msg?: string | null;
+      purchasePower?: number | null;
+      requestId?: string | null;
+      wirePower?: number | null;
+    },
+  ): Promise<void> {
+    const existing = await this.stationDataModel
+      .findOne({
+        station_id: toObjectId(stationId),
+        last_update_time: data.lastUpdateTime,
+      })
+      .lean<StationDataSchemaClass>()
+      .exec();
+    if (existing) return;
+
+    await this.stationDataModel.create({
+      station_id: toObjectId(stationId),
+      battery_power: data.batteryPower ?? null,
+      battery_soc: data.batterySoc ?? null,
+      charge_power: data.chargePower ?? null,
+      code: data.code ?? null,
+      consumption_power: data.consumptionPower ?? null,
+      discharge_power: data.dischargePower ?? null,
+      generation_power: data.generationPower ?? null,
+      grid_power: data.gridPower ?? null,
+      irradiate_intensity: data.irradiateIntensity ?? null,
+      last_update_time: data.lastUpdateTime,
+      msg: data.msg ?? null,
+      purchase_power: data.purchasePower ?? null,
+      request_id: data.requestId ?? null,
+      wire_power: data.wirePower ?? null,
+    });
+  }
+
   /** Ids of measurements older than `timeout`, for the shadow deletion list. */
   async findOlderThanIds(timeout: Date): Promise<string[]> {
     const documents = await this.stationDataModel

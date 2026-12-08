@@ -30,6 +30,14 @@ export const PING_CHECK_LEASE = Symbol("PING_CHECK_LEASE");
  * not block snapshot builds, message delivery, or the ping check (#220).
  */
 export const CLEANUP_LEASE = Symbol("CLEANUP_LEASE");
+/**
+ * Lease fencing the Deye polling tick.
+ *
+ * A fifth independent fence: the Deye polling tick is a singleton job that
+ * must not block snapshot builds, message delivery, the ping check, or
+ * cleanup (#219).
+ */
+export const DEYE_POLLING_LEASE = Symbol("DEYE_POLLING_LEASE");
 export const SNAPSHOT_BUILDER = Symbol("SNAPSHOT_BUILDER");
 export const SHADOW_COMPARATOR = Symbol("SHADOW_COMPARATOR");
 /**

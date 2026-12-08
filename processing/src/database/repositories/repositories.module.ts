@@ -15,6 +15,7 @@ import { PushTopicsRepository } from "./push-topics.repository.js";
 import { SettingsRepository } from "./settings.repository.js";
 import { StationConnectionsRepository } from "./station-connections.repository.js";
 import { StationsDataRepository } from "./stations-data.repository.js";
+import { StationsRepository } from "./stations.repository.js";
 import { UsersRepository } from "./users.repository.js";
 import { VisitsCounterRepository } from "./visits-counter.repository.js";
 
@@ -43,12 +44,15 @@ import { VisitsCounterRepository } from "./visits-counter.repository.js";
     PushDevicesRepository,
     PushTopicsRepository,
     StationConnectionsRepository,
+    StationsDataRepository,
+    StationsRepository,
     UsersRepository,
     VisitsCounterRepository,
   ],
   exports: [
     DashboardRepository,
     StationsDataRepository,
+    StationsRepository,
     SettingsRepository,
     OutagesScheduleRepository,
     BotsRepository,

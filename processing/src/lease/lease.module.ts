@@ -12,9 +12,11 @@ import {
   PING_CHECK_LEASE_KEY,
   SHADOW_LEASE_KEY,
   CLEANUP_LEASE_KEY,
+  DEYE_POLLING_LEASE_KEY,
 } from "../shared.js";
 import {
   CLEANUP_LEASE,
+  DEYE_POLLING_LEASE,
   MESSAGE_DELIVERY_LEASE,
   PING_CHECK_LEASE,
   PROCESSING_LEASE,
@@ -24,7 +26,12 @@ import { ProcessingLease } from "./processing-lease.service.js";
 
 /** Which singleton job a lease fences; also the label its metrics carry. */
 export type LeaseScope =
-  "Snapshot" | "Shadow" | "MessageDelivery" | "PingCheck" | "Cleanup";
+  | "Snapshot"
+  | "Shadow"
+  | "MessageDelivery"
+  | "PingCheck"
+  | "Cleanup"
+  | "DeyePolling";
 
 /**
  * Chooses the lease namespace for the configured mode.
@@ -114,12 +121,15 @@ export function leaseProvider(token: symbol, key: string, scope: LeaseScope) {
     leaseProvider(PING_CHECK_LEASE, PING_CHECK_LEASE_KEY, "PingCheck"),
     // A fourth fence: the daily cleanup is a singleton job of its own (#220).
     leaseProvider(CLEANUP_LEASE, CLEANUP_LEASE_KEY, "Cleanup"),
+    // A fifth fence: the Deye polling tick is a singleton job of its own (#219).
+    leaseProvider(DEYE_POLLING_LEASE, DEYE_POLLING_LEASE_KEY, "DeyePolling"),
   ],
   exports: [
     PROCESSING_LEASE,
     MESSAGE_DELIVERY_LEASE,
     PING_CHECK_LEASE,
     CLEANUP_LEASE,
+    DEYE_POLLING_LEASE,
   ],
 })
 export class LeaseModule {}

@@ -114,6 +114,10 @@ export interface ProcessingConfiguration {
    * lease alive on an instance that is making no progress.
    */
   telegramTimeoutMs: number;
+  /** Key used to decrypt Deye connection credentials at rest. */
+  secretKey: string;
+  /** Interval between Deye polling ticks, in milliseconds (default 120s). */
+  deyeFetchIntervalMs: number;
   /**
    * Phase 6 capability ownership, with per-capability polarity. See
    * {@link readCapabilityFlags}.
@@ -190,6 +194,7 @@ export function validateEnvironment(
     INTERNAL_API_TOKEN: String(env.INTERNAL_API_TOKEN ?? ""),
     BOT_TIMEZONE: String(env.BOT_TIMEZONE ?? "utc"),
     STATISTIC_KEEP_DAYS: positiveInteger(env, "STATISTIC_KEEP_DAYS", 3),
+    SECRET_KEY: String(env.SECRET_KEY ?? ""),
   };
 
   const ttl = Number(result.PROCESSING_LEASE_TTL_SECONDS);
@@ -250,6 +255,10 @@ export const processingConfig = registerAs(
       process.env.PROCESSING_LEASE_RENEW_INTERVAL_SECONDS ?? 10,
     ),
     telegramTimeoutMs: Number(process.env.TELEGRAM_TIMEOUT_MS ?? 10_000),
+    /** Key used to decrypt Deye connection credentials at rest. */
+    secretKey: String(process.env.SECRET_KEY ?? ""),
+    /** Interval between Deye polling ticks, in milliseconds (default 120s). */
+    deyeFetchIntervalMs: Number(process.env.DEYE_FETCH_INTERVAL ?? 120) * 1000,
     /** Days of station/ext/message-delivery history to keep (default 3). */
     statisticKeepDays: Number(process.env.STATISTIC_KEEP_DAYS ?? 3),
     capabilities: readCapabilityFlags(process.env),
