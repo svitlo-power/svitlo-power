@@ -6,6 +6,7 @@ import {
   OnModuleDestroy,
 } from "@nestjs/common";
 import { ConfigType } from "@nestjs/config";
+import { CronJob } from "cron";
 import { processingConfig } from "../config/processing.config.js";
 import { MetricsService } from "../metrics/metrics.service.js";
 import { CleanupJob } from "./jobs/cleanup.job.js";
@@ -24,7 +25,7 @@ export class CleanupScheduler
   implements OnApplicationBootstrap, OnModuleDestroy
 {
   private readonly logger = new Logger(CleanupScheduler.name);
-  private timer: NodeJS.Timeout | null = null;
+  private timer: CronJob | null = null;
   /** Overlap guard, so a slow tick cannot overlap the next one. */
   private running = false;
 
@@ -47,7 +48,7 @@ export class CleanupScheduler
   }
 
   onModuleDestroy(): void {
-    if (this.timer) clearInterval(this.timer);
+    if (this.timer) this.timer.stop();
     this.timer = null;
   }
 

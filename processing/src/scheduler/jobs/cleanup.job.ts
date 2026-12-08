@@ -54,13 +54,13 @@ export class CleanupJob {
    * The legacy job is a cron at 00:10 daily, so a `cron` expression matches it
    * exactly rather than a `setInterval` that would drift.
    */
-  schedule(run: () => Promise<CleanupTickResult | null>): NodeJS.Timeout {
+  schedule(run: () => Promise<CleanupTickResult | null>): CronJob {
     // "0 10 0 * * *" = every day at 00:10:00, matching the legacy job.
     const job = new CronJob("0 10 0 * * *", async () => {
       void run();
     });
     job.start();
-    return job as unknown as NodeJS.Timeout;
+    return job;
   }
 
   /** Runs one cleanup tick. */
@@ -108,14 +108,13 @@ export class CleanupJob {
     const collections: Array<{
       name: string;
       ids: () => Promise<string[]>;
-      delete: () => Promise<number>;
+      delete: () => Promise<void>;
     }> = [
       {
         name: "station_data",
         ids: async () => this.stationsData.findOlderThanIds(timeout),
         delete: async () => {
           await this.stationsData.deleteOldData(keepDays);
-          return result.deleted["station_data"] ?? 0;
         },
       },
       {
@@ -123,7 +122,6 @@ export class CleanupJob {
         ids: async () => this.extData.findOlderThanIds(timeout),
         delete: async () => {
           await this.extData.deleteOldData(keepDays);
-          return result.deleted["ext_data"] ?? 0;
         },
       },
       {
@@ -131,7 +129,6 @@ export class CleanupJob {
         ids: async () => this.messageDeliveries.findOlderThanIds(timeout),
         delete: async () => {
           await this.messageDeliveries.deleteOldData(keepDays);
-          return result.deleted["message_deliveries"] ?? 0;
         },
       },
     ];
@@ -140,11 +137,13 @@ export class CleanupJob {
       result.considered.push(collection.name);
       const ids = await collection.ids();
       result.deleted[collection.name] = ids.length;
-      const deleted = await collection.delete();
-      result.deleted[collection.name] = deleted;
-      this.metrics.cleanupDeleted(collection.name, deleted);
+      await collection.delete();
+      this.metrics.cleanupDeleted(
+        collection.name,
+        result.deleted[collection.name],
+      );
       this.logger.log(
-        `Cleanup ${collection.name}: deleted=${deleted} older than ${timeout.toISOString()}`,
+        `Cleanup ${collection.name}: deleted=${result.deleted[collection.name]} older than ${timeout.toISOString()}`,
       );
     }
 
