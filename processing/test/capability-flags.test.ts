@@ -23,9 +23,11 @@ test("with no flags set the Processor owns nothing", () => {
     deyePolling: false,
     pingCheck: false,
     messageDelivery: false,
-    // Inverted: the legacy cleanup job runs while the flag is off, so the
-    // Processor must not take over.
-    cleanup: true,
+    // Cleanup follows the same convention as every other capability: the
+    // Processor owns it when the flag is on. The legacy gate was fixed to
+    // `if not is_enabled(...)` so exactly one owner is active for any flag
+    // value.
+    cleanup: false,
   });
 });
 
@@ -35,23 +37,26 @@ test("on-flags transfer ownership to the Processor", () => {
     FEATURE_ADMIN_CRUD_PROCESSING: "true",
     FEATURE_DEYE_POLLING_PROCESSING: "true",
     FEATURE_PING_CHECK_PROCESSING: "true",
+    FEATURE_CLEANUP_PROCESSING: "true",
     FEATURE_MESSAGE_DELIVERY_PROCESSING: "true",
   });
   assert.equal(flags.messagePreview, true);
   assert.equal(flags.adminCrud, true);
   assert.equal(flags.deyePolling, true);
   assert.equal(flags.pingCheck, true);
+  assert.equal(flags.cleanup, true);
   assert.equal(flags.messageDelivery, true);
 });
 
-test("cleanup is inverted: on means the legacy job still owns it", () => {
-  const flags = readCapabilityFlags({ FEATURE_CLEANUP_PROCESSING: "true" });
-  assert.equal(flags.cleanup, false);
-});
-
-test("setting a flag off hands cleanup to the Processor", () => {
-  const flags = readCapabilityFlags({ FEATURE_CLEANUP_PROCESSING: "false" });
-  assert.equal(flags.cleanup, true);
+test("cleanup follows the flag: on means the Processor owns it", () => {
+  assert.equal(
+    readCapabilityFlags({ FEATURE_CLEANUP_PROCESSING: "true" }).cleanup,
+    true,
+  );
+  assert.equal(
+    readCapabilityFlags({ FEATURE_CLEANUP_PROCESSING: "false" }).cleanup,
+    false,
+  );
 });
 
 test("message delivery follows the flag, not the legacy convention", () => {
