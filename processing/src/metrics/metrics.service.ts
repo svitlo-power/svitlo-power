@@ -142,6 +142,7 @@ export class MetricsService {
   });
   /** Held state of the retention cleanup lease (#220). */
   private cleanupLeaseHeld: Gauge<string> | null = null;
+  private deyePollingLeaseHeld: Gauge<string> | null = null;
   private readonly publishEnabled = new Gauge({
     name: "processing_publish_enabled",
     help: "1 when this instance publishes to the production snapshot keys, 0 otherwise",
@@ -267,6 +268,15 @@ export class MetricsService {
       registers: [this.registry],
     });
     this.cleanupCutover.set(config.capabilities.cleanup ? 1 : 0);
+    // Same polarity as delivery, ping check and cleanup: the Processor owns
+    // Deye polling once the flag is on, and the legacy job resumes when it is
+    // flipped back.
+    this.deyePollingCutover ??= new Gauge({
+      name: "processor_capability_deye_polling_cutover_status",
+      help: "1 when the Processor owns Deye polling, 0 while the legacy job does",
+      registers: [this.registry],
+    });
+    this.deyePollingCutover.set(config.capabilities.deyePolling ? 1 : 0);
     if (config.shadowModeEnabled) {
       // A replica that is expected to compare but has not yet completed one is
       // only "not stale" for the first 15 minutes after it starts.
@@ -391,6 +401,16 @@ export class MetricsService {
       registers: [this.registry],
     });
     this.cleanupLeaseHeld.set(held ? 1 : 0);
+  }
+
+  /** Publishes whether this instance currently holds the Deye polling lease. */
+  setDeyePollingLeaseHeld(held: boolean): void {
+    this.deyePollingLeaseHeld ??= new Gauge({
+      name: "processor_capability_deye_polling_lease_held",
+      help: "1 while this instance holds the Deye polling lease, 0 otherwise",
+      registers: [this.registry],
+    });
+    this.deyePollingLeaseHeld.set(held ? 1 : 0);
   }
 
   /**
@@ -531,6 +551,10 @@ export class MetricsService {
   private cleanupDeletedCounter: Counter<string> | null = null;
   private cleanupErrorsCounter: Counter<string> | null = null;
   private cleanupCutover: Gauge<string> | null = null;
+  /** Deye polling capability series, created on first write. */
+  private deyePollingDuration: Histogram<string> | null = null;
+  private deyePollingErrors: Counter<string> | null = null;
+  private deyePollingCutover: Gauge<string> | null = null;
 
   /** Observes the duration of one cleanup tick. */
   cleanupDuration(seconds: number): void {
@@ -573,5 +597,37 @@ export class MetricsService {
       registers: [this.registry],
     });
     this.cleanupCutover.set(owned ? 1 : 0);
+  }
+
+  /** Observes the duration of one Deye polling tick. */
+  observeDeyePollingDuration(seconds: number): void {
+    this.deyePollingDuration ??= new Histogram({
+      name: "processor_capability_deye_polling_duration_seconds",
+      help: "Time spent running one Deye polling tick",
+      buckets: [0.05, 0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0],
+      registers: [this.registry],
+    });
+    this.deyePollingDuration.observe(seconds);
+  }
+
+  /** Counts Deye polling ticks that failed. */
+  deyePollingError(errorType: string): void {
+    this.deyePollingErrors ??= new Counter({
+      name: "processor_capability_deye_polling_errors_total",
+      help: "Deye polling ticks that failed",
+      labelNames: ["error_type"],
+      registers: [this.registry],
+    });
+    this.deyePollingErrors.labels({ error_type: errorType }).inc();
+  }
+
+  /** Publishes whether the Processor owns Deye polling (1) or the legacy job does (0). */
+  setDeyePollingCutover(owned: boolean): void {
+    this.deyePollingCutover ??= new Gauge({
+      name: "processor_capability_deye_polling_cutover_status",
+      help: "1 when the Processor owns Deye polling, 0 while the legacy job does",
+      registers: [this.registry],
+    });
+    this.deyePollingCutover.set(owned ? 1 : 0);
   }
 }

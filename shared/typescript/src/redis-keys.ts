@@ -52,6 +52,14 @@ export const PING_CHECK_LEASE_KEY = "lock:processing:ping-check:v1";
  */
 export const CLEANUP_LEASE_KEY = "lock:processing:cleanup:v1";
 
+/**
+ * Lease key for the Phase 6.3a Deye polling job.
+ *
+ * A fifth independent fence: the Deye polling tick is a singleton job that
+ * must not block snapshot builds, delivery, the ping check, or cleanup (#219).
+ */
+export const DEYE_POLLING_LEASE_KEY = "lock:processing:deye-polling:v1";
+
 /** Payload of a `SNAPSHOT_REFRESH_CHANNEL` notification. */
 export interface SnapshotRefreshNotification {
   /** Why the data changed; used as a metric label and log field. */

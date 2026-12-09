@@ -10,8 +10,10 @@ import { MessageDeliveryScheduler } from "./message-delivery.scheduler.js";
 import { PingCheckScheduler } from "./ping-check.scheduler.js";
 import { SnapshotReconciliationJob } from "./jobs/snapshot-reconciliation.job.js";
 import { CleanupJob } from "./jobs/cleanup.job.js";
+import { DeyePollingJob } from "./jobs/deye-polling.job.js";
 import { SchedulerService } from "./scheduler.service.js";
 import { CleanupScheduler } from "./cleanup.scheduler.js";
+import { DeyePollingScheduler } from "./deye-polling.scheduler.js";
 
 @Module({
   imports: [
@@ -30,12 +32,15 @@ import { CleanupScheduler } from "./cleanup.scheduler.js";
     PingCheckScheduler,
     CleanupJob,
     CleanupScheduler,
+    DeyePollingJob,
+    DeyePollingScheduler,
   ],
   exports: [
     SchedulerService,
     MessageDeliveryScheduler,
     PingCheckScheduler,
     CleanupScheduler,
+    DeyePollingScheduler,
   ],
 })
 export class SchedulerModule {}
