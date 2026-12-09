@@ -40,13 +40,17 @@ export class DeyePollingScheduler
     private readonly metrics: MetricsService,
   ) {}
 
-  onApplicationBootstrap(): void {
+  async onApplicationBootstrap(): Promise<void> {
     if (!this.config.capabilities.deyePolling) {
       this.logger.log(
         "Deye polling disabled: the back-end owns it (FEATURE_DEYE_POLLING_PROCESSING is off)",
       );
       return;
     }
+    // Run an immediate tick on bootstrap, matching the legacy Python job's
+    // `next_run_time = datetime.now()` behavior. This avoids a measurement
+    // gap of up to one fetch interval during cutover.
+    await this.runExclusive();
     this.timer = this.job.schedule(this.config.deyeFetchIntervalMs, () =>
       this.runExclusive(),
     );
