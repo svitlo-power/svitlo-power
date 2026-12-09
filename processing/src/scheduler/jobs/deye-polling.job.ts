@@ -118,17 +118,12 @@ export class DeyePollingJob {
       stationsByConnection.set(key, list);
     }
 
+    // `SecretCipher` construction never throws for any string input, so build
+    // it once outside the loop rather than per connection.
+    const cipher = new SecretCipher(this.config.secretKey);
+
     for (const connection of connectionDocs) {
       result.considered += 1;
-      let cipher: SecretCipher;
-      try {
-        cipher = new SecretCipher(this.config.secretKey);
-      } catch {
-        // SECRET_KEY is not configured: every connection fails.
-        result.secretKeyMismatches += connectionDocs.length;
-        this.metrics.deyePollingError("secret-key-missing");
-        continue;
-      }
 
       let appSecret: string;
       let password: string;

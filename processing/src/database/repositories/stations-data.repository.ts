@@ -245,6 +245,10 @@ export class StationsDataRepository {
   /**
    * Upserts one measurement on the pair (station._id, last_update_time),
    * mirroring the legacy `add_station_data` upsert.
+   *
+   * `station_data` is a timeseries collection, which does not support upsert
+   * operations, so this uses check-then-act: read first, then insert only when
+   * no document exists for the (station_id, last_update_time) pair.
    */
   async addStationData(
     stationId: string,
