@@ -7,6 +7,7 @@ export * from "./iso-date.js";
 export * from "./json-float.js";
 export * from "./link-id.js";
 export * from "./object-id.js";
+export * from "./outages-schedule/index.js";
 export * from "./power-estimation.js";
 export * from "./query.js";
 export * from "./query-builder.js";
