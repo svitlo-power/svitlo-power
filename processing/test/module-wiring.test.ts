@@ -6,6 +6,8 @@ import { ExtDataRepository } from "../src/database/repositories/ext-data.reposit
 import { ExtDevicesRepository } from "../src/database/repositories/ext-devices.repository.js";
 import { PingCheckShadowComparator } from "../src/shadow/ping-check-shadow-comparator.service.js";
 import { PingCheckJob } from "../src/ext-device/ping-check.job.js";
+import { StationSyncService } from "../src/stations/station-sync.service.js";
+import { OutageScheduleFetchJob } from "../src/outages/outage-schedule-fetch.job.js";
 
 /**
  * Static provider-resolution check.
@@ -187,6 +189,8 @@ function resolvableFrom(
 const SUBJECTS: Array<[string, string[]]> = [
   ["ShadowModule", [PingCheckShadowComparator.name]],
   ["ExtDeviceModule", [PingCheckJob.name]],
+  ["StationsModule", [StationSyncService.name]],
+  ["OutagesModule", [OutageScheduleFetchJob.name]],
 ];
 
 for (const [moduleName, providerClasses] of SUBJECTS) {
@@ -234,6 +238,21 @@ test("the ping check dependencies are the repositories they are given", () => {
     ExtDevicesRepository.name,
     ExtDataRepository.name,
     "PingCheckShadowComparator",
+    "RefreshCoordinator",
+    "MetricsService",
+  ]);
+  assert.deepEqual(constructorCache.get(StationSyncService.name), [
+    "ConfigType",
+    "StationConnectionsRepository",
+    "StationsRepository",
+    "MetricsService",
+  ]);
+  assert.deepEqual(constructorCache.get(OutageScheduleFetchJob.name), [
+    "ConfigType",
+    "ProcessingLease",
+    "RedisClientType",
+    "SettingsRepository",
+    "OutagesScheduleRepository",
     "RefreshCoordinator",
     "MetricsService",
   ]);

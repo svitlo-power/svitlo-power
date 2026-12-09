@@ -72,6 +72,35 @@ export class SettingsRepository {
   }
 
   /**
+   * Sets a setting's value, mirroring `SettingsService.set_value`: the
+   * existing document's `value` and `updated_at` are updated and the setting
+   * is returned; a missing key returns null and writes nothing.
+   *
+   * The outage-schedule fetch uses this for the name-to-id rewrite (#226):
+   * after `setValue` it persists `setting_type = "number"` through
+   * {@link saveSetting}, exactly as the legacy job does.
+   */
+  async setValue(
+    key: string,
+    value: unknown,
+  ): Promise<SystemSettingSchemaClass | null> {
+    const setting = await this.model.findOne({ key }).exec();
+    if (setting === null) return null;
+    setting.value = value;
+    setting.updated_at = new Date();
+    await setting.save();
+    return setting.toObject() as SystemSettingSchemaClass;
+  }
+
+  /** Persists a setting document's fields, mirroring Beanie's `save()`. */
+  async saveSetting(
+    key: string,
+    fields: Partial<SystemSettingSchemaClass>,
+  ): Promise<void> {
+    await this.model.updateOne({ key }, { $set: fields });
+  }
+
+  /**
    * Localized text setting. An empty map is treated as unset, matching
    * `SettingsService.get_localizable_text`.
    */

@@ -143,6 +143,7 @@ export class MetricsService {
   /** Held state of the retention cleanup lease (#220). */
   private cleanupLeaseHeld: Gauge<string> | null = null;
   private deyePollingLeaseHeld: Gauge<string> | null = null;
+  private outageScheduleFetchLeaseHeld: Gauge<string> | null = null;
   private readonly publishEnabled = new Gauge({
     name: "processing_publish_enabled",
     help: "1 when this instance publishes to the production snapshot keys, 0 otherwise",
@@ -426,6 +427,16 @@ export class MetricsService {
       registers: [this.registry],
     });
     this.deyePollingLeaseHeld.set(held ? 1 : 0);
+  }
+
+  /** Publishes whether this instance currently holds the outage schedule lease. */
+  setOutageScheduleFetchLeaseHeld(held: boolean): void {
+    this.outageScheduleFetchLeaseHeld ??= new Gauge({
+      name: "processor_capability_outage_schedule_fetch_lease_held",
+      help: "1 while this instance holds the outage schedule fetch lease, 0 otherwise",
+      registers: [this.registry],
+    });
+    this.outageScheduleFetchLeaseHeld.set(held ? 1 : 0);
   }
 
   /**

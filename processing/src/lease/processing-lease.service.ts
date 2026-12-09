@@ -87,6 +87,10 @@ export class ProcessingLease implements OnModuleDestroy {
       this.metrics.setDeyePollingLeaseHeld(held);
       return;
     }
+    if (this.scope === "OutageSchedule") {
+      this.metrics.setOutageScheduleFetchLeaseHeld(held);
+      return;
+    }
     this.metrics.setShadowLeaseHeld(held);
   }
 

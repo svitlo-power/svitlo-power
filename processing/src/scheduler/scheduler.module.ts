@@ -6,6 +6,7 @@ import { ExtDeviceModule } from "../ext-device/ext-device.module.js";
 import { ProcessingModule } from "../processing/processing.module.js";
 import { LeaseModule } from "../lease/lease.module.js";
 import { RepositoriesModule } from "../database/repositories/repositories.module.js";
+import { OutagesModule } from "../outages/outages.module.js";
 import { StationsModule } from "../stations/stations.module.js";
 import { TriggersModule } from "../triggers/triggers.module.js";
 import { MessageDeliveryScheduler } from "./message-delivery.scheduler.js";
@@ -18,6 +19,7 @@ import { SchedulerService } from "./scheduler.service.js";
 import { CleanupScheduler } from "./cleanup.scheduler.js";
 import { DeyePollingScheduler } from "./deye-polling.scheduler.js";
 import { StationSyncScheduler } from "./station-sync.scheduler.js";
+import { OutageScheduleFetchScheduler } from "./outage-schedule-fetch.scheduler.js";
 
 @Module({
   imports: [
@@ -29,6 +31,7 @@ import { StationSyncScheduler } from "./station-sync.scheduler.js";
     LeaseModule,
     RepositoriesModule,
     StationsModule,
+    OutagesModule,
     TriggersModule,
   ],
   providers: [
@@ -42,6 +45,7 @@ import { StationSyncScheduler } from "./station-sync.scheduler.js";
     DeyePollingScheduler,
     StationSyncJob,
     StationSyncScheduler,
+    OutageScheduleFetchScheduler,
   ],
   exports: [
     SchedulerService,
@@ -50,6 +54,7 @@ import { StationSyncScheduler } from "./station-sync.scheduler.js";
     CleanupScheduler,
     DeyePollingScheduler,
     StationSyncScheduler,
+    OutageScheduleFetchScheduler,
   ],
 })
 export class SchedulerModule {}
