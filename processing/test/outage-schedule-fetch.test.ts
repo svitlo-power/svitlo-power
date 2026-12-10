@@ -145,7 +145,7 @@ function makeJob(
   } = {},
 ) {
   const config = {
-    capabilities: { adminCrud: true },
+    capabilities: { outageScheduleFetch: true },
     ...overrides.config,
   };
   const job = new OutageScheduleFetchJob(
@@ -208,7 +208,9 @@ test("asId mirrors the legacy helper", () => {
 });
 
 test("the tick is skipped while the flag is off", async () => {
-  const job = makeJob({ config: { capabilities: { adminCrud: false } } });
+  const job = makeJob({
+    config: { capabilities: { outageScheduleFetch: false } },
+  });
   const result = await job.run();
   assert.equal(result.skipped, true);
   assert.equal(result.reason, "flag-off");

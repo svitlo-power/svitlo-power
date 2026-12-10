@@ -371,6 +371,7 @@ convention:
 | ------------------------------------- | --------------------------------------- |
 | `FEATURE_MESSAGE_PREVIEW_PROCESSING`  | on (preview is request-driven)          |
 | `FEATURE_ADMIN_CRUD_PROCESSING`       | on                                      |
+| `FEATURE_OUTAGE_SCHEDULE_FETCH_PROCESSING` | on                                 |
 | `FEATURE_DEYE_POLLING_PROCESSING`     | on                                      |
 | `FEATURE_PING_CHECK_PROCESSING`       | on                                      |
 | `FEATURE_CLEANUP_PROCESSING`          | **off** (the legacy job is inverted)    |
@@ -446,14 +447,15 @@ tick, and a standby's `no-lease` result is not counted as an error.
 
 ### Station sync and outage schedule fetch (6.3b)
 
-Two cadence jobs move here, each behind the flag its legacy job already
-checks. There is no shadow mode for either: the flag flip is the cutover, and
-flipping it back hands the job to the legacy back-end on its next tick.
+Two cadence jobs move here, each behind its own flag. There is no shadow
+mode for either: the flag flip is the cutover, and flipping it back hands
+the job to the legacy back-end on its next tick. Unset means `false`, so the
+back-end owns both jobs until each flag is explicitly handed over.
 
 | Job                          | Flag                              | Cadence        | Lease                  |
 | ---------------------------- | --------------------------------- | -------------- | ---------------------- |
 | Station sync                 | `FEATURE_DEYE_POLLING_PROCESSING` | every 3 hours  | Deye polling lease     |
-| Outage schedule fetch        | `FEATURE_ADMIN_CRUD_PROCESSING`   | every 5 minutes | outage schedule lease |
+| Outage schedule fetch        | `FEATURE_OUTAGE_SCHEDULE_FETCH_PROCESSING` | every 5 minutes | outage schedule lease |
 
 **Station sync** ports `StationsService.sync_stations` +
 `StationsRepository.add_station`: for each connection **not** flagged

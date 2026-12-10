@@ -292,7 +292,9 @@ export class MetricsService {
       help: "1 when the Processor owns the outage schedule fetch, 0 while the legacy job does",
       registers: [this.registry],
     });
-    this.outageScheduleFetchCutover.set(config.capabilities.adminCrud ? 1 : 0);
+    this.outageScheduleFetchCutover.set(
+      config.capabilities.outageScheduleFetch ? 1 : 0,
+    );
     if (config.shadowModeEnabled) {
       // A replica that is expected to compare but has not yet completed one is
       // only "not stale" for the first 15 minutes after it starts.

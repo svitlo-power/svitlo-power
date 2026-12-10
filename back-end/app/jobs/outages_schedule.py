@@ -29,8 +29,8 @@ def register(_: Settings, injector: Injector):
     scheduler = injector.get(AsyncIOScheduler)
 
     async def update_outages_schedule():
-        # Only update outages schedule if admin CRUD migration is NOT enabled (legacy path)
-        if not feature_flags.is_enabled(FeatureFlag.ADMIN_CRUD_PROCESSING):
+        # Only update outages schedule if the Processing fetch is NOT enabled (legacy path)
+        if not feature_flags.is_enabled(FeatureFlag.OUTAGE_SCHEDULE_FETCH_PROCESSING):
             service = injector.get(OutagesScheduleService)
             settings = injector.get(SettingsService)
             enabled = await settings.get_boolean(

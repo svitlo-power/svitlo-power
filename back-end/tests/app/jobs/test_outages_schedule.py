@@ -87,7 +87,7 @@ class TestRegister:
     def test_update_outages_schedule_job_calls_service(self):
         """Test that update_outages_schedule job calls OutagesScheduleService.update."""
         from shared.features import feature_flags, FeatureFlag
-        feature_flags.set_enabled(FeatureFlag.ADMIN_CRUD_PROCESSING, False)
+        feature_flags.set_enabled(FeatureFlag.OUTAGE_SCHEDULE_FETCH_PROCESSING, False)
 
         settings = MagicMock()
         injector = MagicMock()
@@ -162,7 +162,7 @@ class TestRegister:
 
     def test_disabled_schedule_still_migrates_legacy_location_names(self):
         from shared.features import feature_flags, FeatureFlag
-        feature_flags.set_enabled(FeatureFlag.ADMIN_CRUD_PROCESSING, False)
+        feature_flags.set_enabled(FeatureFlag.OUTAGE_SCHEDULE_FETCH_PROCESSING, False)
 
         service = MagicMock()
         service.fetch_regions = AsyncMock(return_value=[{
@@ -192,7 +192,7 @@ class TestRegister:
 
     def test_update_outages_schedule_job_skips_unknown_region_or_provider(self):
         from shared.features import feature_flags, FeatureFlag
-        feature_flags.set_enabled(FeatureFlag.ADMIN_CRUD_PROCESSING, False)
+        feature_flags.set_enabled(FeatureFlag.OUTAGE_SCHEDULE_FETCH_PROCESSING, False)
 
         service = MagicMock()
         service.update = AsyncMock()
@@ -215,7 +215,7 @@ class TestRegister:
 
     def test_update_outages_schedule_job_logs_region_discovery_failures(self):
         from shared.features import feature_flags, FeatureFlag
-        feature_flags.set_enabled(FeatureFlag.ADMIN_CRUD_PROCESSING, False)
+        feature_flags.set_enabled(FeatureFlag.OUTAGE_SCHEDULE_FETCH_PROCESSING, False)
 
         service = MagicMock()
         service.fetch_regions = AsyncMock(side_effect=aiohttp.ClientError("offline"))
@@ -262,7 +262,7 @@ class TestOutagesScheduleSnapshotTrigger:
 
     def test_a_schedule_update_notifies_processing(self):
         from shared.features import feature_flags, FeatureFlag
-        feature_flags.set_enabled(FeatureFlag.ADMIN_CRUD_PROCESSING, False)
+        feature_flags.set_enabled(FeatureFlag.OUTAGE_SCHEDULE_FETCH_PROCESSING, False)
 
         job, snapshot_service = self._job()
         asyncio.run(job())

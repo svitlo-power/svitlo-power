@@ -78,8 +78,10 @@ Prerequisite for every other capability. Delivered once, not per capability.
    `FEATURE_ADMIN_CRUD_PROCESSING`, `FEATURE_DEYE_POLLING_PROCESSING`,
    `FEATURE_CLEANUP_PROCESSING`, `FEATURE_MESSAGE_DELIVERY_PROCESSING` already
    exist in `shared/python/shared/features`. 6.5 adds
-   `FEATURE_PING_CHECK_PROCESSING`. Processing reads the same variables so both
-   sides agree on who owns a capability.
+   `FEATURE_PING_CHECK_PROCESSING`; 6.3b adds
+   `FEATURE_OUTAGE_SCHEDULE_FETCH_PROCESSING` for the Yasno fetch, separate
+   from admin CRUD so it can cut over independently. Processing reads the
+   same variables so both sides agree on who owns a capability.
 
    All services read the **same shared `.env`**, so a flag is a single
    deployment-wide value; there is no per-service override. The polarity is
@@ -88,7 +90,7 @@ Prerequisite for every other capability. Delivered once, not per capability.
    | Flag | Legacy job | Legacy runs when | Processor runs when |
    | --- | --- | --- | --- |
    | `FEATURE_DEYE_POLLING_PROCESSING` | `check_deye_status`, `sync_deye_stations` | flag **off** | flag **on** |
-   | `FEATURE_ADMIN_CRUD_PROCESSING` | `update_outages_schedule` | flag **off** | flag **on** |
+   | `FEATURE_OUTAGE_SCHEDULE_FETCH_PROCESSING` | `update_outages_schedule` | flag **off** (or unset) | flag **on** |
    | `FEATURE_CLEANUP_PROCESSING` | `delete_old_data` | flag **on** (inverted) | flag **off** |
    | `FEATURE_MESSAGE_DELIVERY_PROCESSING` | `periodic_send_message` | flag **on** (inverted) | flag **off** |
    | `FEATURE_MESSAGE_PREVIEW_PROCESSING` | none (preview is request-driven) | n/a | proxy route only |
@@ -600,8 +602,10 @@ the "run on a cadence, write shared state" shape.
 | `update_outages_schedule` | Interval 5 min     | Resolve region/DSO settings, fetch Yasno schedules, write the Redis `outages_schedule` hash |
 
 Both already self-disable on `FEATURE_DEYE_POLLING_PROCESSING` /
-`FEATURE_ADMIN_CRUD_PROCESSING` (legacy runs when the flag is **off**); the
-Processor jobs read the same flags and run when it is **on**.
+`FEATURE_OUTAGE_SCHEDULE_FETCH_PROCESSING` (legacy runs when the flag is
+**off** or unset); the Processor jobs read the same flags and run when it is
+**on**. The Yasno fetch has its own flag, separate from admin CRUD, so it can
+cut over and roll back independently.
 
 ### Migration Steps
 
@@ -871,7 +875,7 @@ gates are inverted today. Use the table below, not a generic template.
 | 6.1 Message preview | `FEATURE_MESSAGE_PREVIEW_PROCESSING` | flag on (proxy route) | flag off | set flag **off** |
 | 6.2a/2b Admin CRUD | `FEATURE_ADMIN_CRUD_PROCESSING` + per-resource flag | flag on | flag off | set flag **off** |
 | 6.3a Deye polling | `FEATURE_DEYE_POLLING_PROCESSING` | flag on | flag off | set flag **off** |
-| 6.3b Station sync / Yasno | `FEATURE_DEYE_POLLING_PROCESSING` / `FEATURE_ADMIN_CRUD_PROCESSING` | flag on | flag off | set flag **off** |
+| 6.3b Station sync / Yasno | `FEATURE_DEYE_POLLING_PROCESSING` / `FEATURE_OUTAGE_SCHEDULE_FETCH_PROCESSING` | flag on | flag off (or unset) | set flag **off** |
 | 6.4 Cleanup | `FEATURE_CLEANUP_PROCESSING` | flag **off** (after the gate fix) | flag **on** | set flag **on** |
 | 6.5 Ping check | `FEATURE_PING_CHECK_PROCESSING` (new) | flag on | flag off | set flag **off** |
 | 6.6 Message delivery | `FEATURE_MESSAGE_DELIVERY_PROCESSING` | flag **off** (after the gate fix) | flag **on** | set flag **on** |

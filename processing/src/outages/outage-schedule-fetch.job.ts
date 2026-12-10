@@ -116,7 +116,7 @@ export class OutageScheduleFetchJob {
       queuesWritten: 0,
     };
 
-    if (!this.config.capabilities.adminCrud) {
+    if (!this.config.capabilities.outageScheduleFetch) {
       // The back-end owns the fetch while the flag is off.
       result.skipped = true;
       result.reason = "flag-off";

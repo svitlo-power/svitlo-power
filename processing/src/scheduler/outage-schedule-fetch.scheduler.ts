@@ -41,9 +41,9 @@ export class OutageScheduleFetchScheduler
   ) {}
 
   onApplicationBootstrap(): void {
-    if (!this.config.capabilities.adminCrud) {
+    if (!this.config.capabilities.outageScheduleFetch) {
       this.logger.log(
-        "Outage schedule fetch disabled: the back-end owns it (FEATURE_ADMIN_CRUD_PROCESSING is off)",
+        "Outage schedule fetch disabled: the back-end owns it (FEATURE_OUTAGE_SCHEDULE_FETCH_PROCESSING is off)",
       );
       return;
     }

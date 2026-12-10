@@ -28,6 +28,10 @@ class FeatureFlag(str, Enum):
     # Phase 6: Capability migration
     MESSAGE_PREVIEW_PROCESSING = "message_preview_processing"
     ADMIN_CRUD_PROCESSING = "admin_crud_processing"
+    # Phase 6.3b: the Yasno outage-schedule fetch has its own flag, separate
+    # from admin CRUD, so it can cut over (and roll back) independently.
+    # Unset means false: the back-end owns the fetch.
+    OUTAGE_SCHEDULE_FETCH_PROCESSING = "outage_schedule_fetch_processing"
     DEYE_POLLING_PROCESSING = "deye_polling_processing"
     # The scheduled ext-device ping check moves to the Processor; the
     # device-facing POST /api/ext-device/ping route stays on the back-end.
