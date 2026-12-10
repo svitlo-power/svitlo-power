@@ -2,6 +2,7 @@ services:
   svitlo-power-rds:
     image: redis:7
     container_name: svitlo-power-rds
+    restart: unless-stopped
     volumes:
       - svitlo_power_rds_data:/data
     command: ["redis-server", "--appendonly", "yes"]
