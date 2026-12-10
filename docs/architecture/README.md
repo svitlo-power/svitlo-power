@@ -28,6 +28,7 @@ This directory contains the complete specification set for the incremental migra
 | [snapshot-schema.json](snapshot-schema.json) | JSON Schema (draft-2020-12) for DashboardSnapshot v1 — buildings, config, outagesSchedules |
 | [redis-conventions.md](redis-conventions.md) | Redis key/channel naming, Lua scripts for atomic write + lease fence, monitoring |
 | [internal-app-api.md](internal-app-api.md) | Private app domain API contract and consumer configuration |
+| [grid-reporter-nestjs-rewrite.md](grid-reporter-nestjs-rewrite.md) | Phase 6.7 decision: keep grid-reporter separate, rewrite Python → NestJS; `/api/ext-data/grid-power` compatibility contract |
 | [../operations/phase5-cutover.md](../operations/phase5-cutover.md) | Phase 5 cutover and rollback procedure (flags, verification, freshness gate) |
 
 ## ADR Reference
