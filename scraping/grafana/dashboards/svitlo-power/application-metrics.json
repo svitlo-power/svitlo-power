@@ -1823,6 +1823,13 @@
           "legendFormat": "cutover",
           "range": true,
           "refId": "A"
+        },
+        {
+          "editorMode": "code",
+          "expr": "processor_capability_deye_polling_lease_held",
+          "legendFormat": "lease held",
+          "range": true,
+          "refId": "B"
         }
       ],
       "title": "Station sync ownership (1 = Processor owns it)",
@@ -2166,76 +2173,16 @@
           "legendFormat": "cutover",
           "range": true,
           "refId": "A"
-        }
-      ],
-      "title": "Outage schedule fetch ownership (1 = Processor owns it)",
-      "type": "stat"
-    },
-    {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "mappings": [],
-          "max": 1,
-          "min": 0,
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "red",
-                "value": 0
-              },
-              {
-                "color": "green",
-                "value": 1
-              }
-            ]
-          },
-          "unit": "short"
         },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 7,
-        "w": 12,
-        "x": 0,
-        "y": 85
-      },
-      "id": 26,
-      "options": {
-        "colorMode": "background",
-        "graphMode": "none",
-        "justifyMode": "center",
-        "orientation": "vertical",
-        "percentChangeColorMode": "standard",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "showPercentChange": false,
-        "textMode": "name",
-        "wideLayout": true
-      },
-      "pluginVersion": "12.1.1",
-      "targets": [
         {
           "editorMode": "code",
           "expr": "processor_capability_outage_schedule_fetch_lease_held",
           "legendFormat": "lease held",
           "range": true,
-          "refId": "A"
+          "refId": "B"
         }
       ],
-      "title": "Outage schedule fetch lease held",
+      "title": "Outage schedule fetch ownership (1 = Processor owns it)",
       "type": "stat"
     },
     {
@@ -2302,7 +2249,7 @@
       "gridPos": {
         "h": 7,
         "w": 12,
-        "x": 12,
+        "x": 0,
         "y": 85
       },
       "id": 27,
@@ -2332,7 +2279,7 @@
     }
   ],
   "preload": false,
-  "refresh": "15s",
+  "refresh": "10s",
   "schemaVersion": 41,
   "tags": [
     "svitlo-power",
