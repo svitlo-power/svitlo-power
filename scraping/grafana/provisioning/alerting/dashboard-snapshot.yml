@@ -134,3 +134,63 @@ groups:
           description: The Processing producer holds the lease but the production snapshot has not been refreshed in over 60 seconds, so clients are reading a stale dashboard.
         labels:
           severity: warning
+      # The Yasno fetch runs every 5 minutes while Processing owns it. Scoped
+      # to the cutover gauge so the rule stays silent while the back-end owns
+      # the fetch (the series is absent then, and NoData must not alert).
+      - uid: outage-schedule-fetch-errors
+        title: Outage schedule fetch errors
+        condition: A
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus
+              editorMode: code
+              expr: sum(rate(processor_capability_outage_schedule_fetch_errors_total{job="svitlo-power-processing"}[5m])) > 0 and on() (processor_capability_outage_schedule_fetch_cutover_status{job="svitlo-power-processing"} == 1)
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+              range: false
+              refId: A
+        noDataState: OK
+        execErrState: Alerting
+        for: 0s
+        annotations:
+          summary: Outage schedule fetches are failing
+          description: The Processing outage schedule fetch recorded errors in the last five minutes, so the Redis outages_schedule hash may be going stale.
+        labels:
+          severity: warning
+      - uid: outage-schedule-fetch-stale
+        title: Outage schedule fetch is stale
+        condition: A
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 900
+              to: 0
+            datasourceUid: prometheus
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus
+              editorMode: code
+              expr: (time() - max(processor_capability_outage_schedule_fetch_duration_seconds_count{job="svitlo-power-processing"}) > 900) and on() (processor_capability_outage_schedule_fetch_cutover_status{job="svitlo-power-processing"} == 1)
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+              range: false
+              refId: A
+        noDataState: OK
+        execErrState: Alerting
+        # The fetch interval is 300s, so a single missed tick is normal.
+        for: 5m
+        annotations:
+          summary: Outage schedule fetch has not completed recently
+          description: No outage schedule fetch tick has completed in over 15 minutes while Processing owns the fetch, so the Redis outages_schedule hash is likely stale.
+        labels:
+          severity: warning
