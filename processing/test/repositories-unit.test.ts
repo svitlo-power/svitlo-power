@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { Types } from "mongoose";
 import { BotsRepository } from "../src/database/repositories/bots.repository.js";
 import { ChatsRepository } from "../src/database/repositories/chats.repository.js";
+import { DashboardRepository } from "../src/database/repositories/dashboard.repository.js";
 import { ExtDataRepository } from "../src/database/repositories/ext-data.repository.js";
 import { ExtDevicesRepository } from "../src/database/repositories/ext-devices.repository.js";
 import { LoginHistoryRepository } from "../src/database/repositories/login-history.repository.js";
@@ -168,6 +169,51 @@ test("chats resolve the Beanie bot link from a DBRef", async () => {
   const chats = await repository.getAllowedChats();
   assert.equal(chats[0].botId, oid(botId));
   assert.equal(chats[0].chatId, "42");
+});
+
+/**
+ * `Building.station` is a Beanie `Link[Station]`, stored as a DBRef
+ * (`{ $ref: "stations", $id: ObjectId }`). Querying by the bare ObjectId
+ * never matches, so `get_ext_grid_state()` resolved to `false` for every
+ * station. The lookup must match the DBRef `$id` (and the live-driver
+ * `oid` spelling, plus a bare ObjectId for buildings written that way).
+ */
+test("the building lookup matches the Beanie station DBRef", async () => {
+  const stationId = id();
+  const userId = id();
+  const { model, calls } = fakeModel([], {
+    leanResult: {
+      _id: id(),
+      station: { $ref: "stations", $id: stationId },
+      report_users: [{ $ref: "users", $id: userId }],
+    },
+  });
+
+  const repository = new DashboardRepository(model, model);
+  const building = await repository.getBuildingByStationId(oid(stationId));
+
+  assert.deepEqual(building, { reportUserIds: [oid(userId)] });
+  const filter = calls[0].filter as {
+    $or?: Record<string, unknown>[];
+  };
+  assert.ok(Array.isArray(filter.$or), "expected an $or over link spellings");
+  const clauses = filter.$or ?? [];
+  assert.ok(
+    clauses.some((clause) => String(clause["station.$id"]) === oid(stationId)),
+    "expected a station.$id clause for the stored DBRef",
+  );
+  assert.ok(
+    clauses.some((clause) => String(clause.station) === oid(stationId)),
+    "expected a bare-ObjectId clause for bare-link buildings",
+  );
+});
+
+test("the building lookup returns null for a non-ObjectId station id", async () => {
+  const { model, calls } = fakeModel([]);
+  const repository = new DashboardRepository(model, model);
+
+  assert.equal(await repository.getBuildingByStationId("not-an-id"), null);
+  assert.equal(calls.length, 0, "no query must be issued for an invalid id");
 });
 
 test("an unknown link resolves to null rather than throwing", async () => {

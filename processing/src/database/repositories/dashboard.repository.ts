@@ -135,13 +135,24 @@ export class DashboardRepository {
    *
    * Mirrors `DashboardReadRepository.get_building_by_station_id`, which the
    * external grid state request uses to find the reporter users.
+   *
+   * `Building.station` is a Beanie `Link[Station]`, stored as a DBRef
+   * (`{ $ref: "stations", $id: ObjectId }`), not a bare ObjectId — Beanie
+   * resolves the link on read, so the Python `Building.station.id == …`
+   * query matches the DBRef's `$id`. Querying by the bare ObjectId never
+   * matches, the building comes back null, and `get_ext_grid_state()`
+   * silently resolves to `false`. The `$or` also covers buildings written
+   * with a bare ObjectId, which `resolveLinkId` accepts on read.
    */
   async getBuildingByStationId(
     stationId: string,
   ): Promise<{ reportUserIds: string[] } | null> {
     if (!isObjectId(stationId)) return null;
+    const oid = new Types.ObjectId(stationId);
     const document = await this.buildingModel
-      .findOne({ station: new Types.ObjectId(stationId) })
+      .findOne({
+        $or: [{ station: oid }, { "station.$id": oid }, { "station.oid": oid }],
+      })
       .lean<(BuildingSchemaClass & { _id: unknown }) | null>()
       .exec();
     return document === null
