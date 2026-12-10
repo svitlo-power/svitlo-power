@@ -1,4 +1,4 @@
-import { Logger, Module } from "@nestjs/common";
+import { Global, Logger, Module } from "@nestjs/common";
 import { ConfigType } from "@nestjs/config";
 import { randomUUID } from "node:crypto";
 import { RedisClientType } from "redis";
@@ -13,11 +13,13 @@ import {
   SHADOW_LEASE_KEY,
   CLEANUP_LEASE_KEY,
   DEYE_POLLING_LEASE_KEY,
+  OUTAGE_SCHEDULE_LEASE_KEY,
 } from "../shared.js";
 import {
   CLEANUP_LEASE,
   DEYE_POLLING_LEASE,
   MESSAGE_DELIVERY_LEASE,
+  OUTAGE_SCHEDULE_LEASE,
   PING_CHECK_LEASE,
   PROCESSING_LEASE,
   REDIS_WRITER,
@@ -31,7 +33,8 @@ export type LeaseScope =
   | "MessageDelivery"
   | "PingCheck"
   | "Cleanup"
-  | "DeyePolling";
+  | "DeyePolling"
+  | "OutageSchedule";
 
 /**
  * Chooses the lease namespace for the configured mode.
@@ -90,6 +93,10 @@ export function leaseProvider(token: symbol, key: string, scope: LeaseScope) {
   };
 }
 
+// Global so every consumer of a fence shares one lease instance: the Deye
+// polling job and the on-demand station-sync endpoint must contend on the
+// same token, not on two instances with different instance ids.
+@Global()
 @Module({
   imports: [RedisModule, MetricsModule],
   providers: [
@@ -123,6 +130,12 @@ export function leaseProvider(token: symbol, key: string, scope: LeaseScope) {
     leaseProvider(CLEANUP_LEASE, CLEANUP_LEASE_KEY, "Cleanup"),
     // A fifth fence: the Deye polling tick is a singleton job of its own (#219).
     leaseProvider(DEYE_POLLING_LEASE, DEYE_POLLING_LEASE_KEY, "DeyePolling"),
+    // A sixth fence: the outage schedule fetch is a singleton job of its own (#226).
+    leaseProvider(
+      OUTAGE_SCHEDULE_LEASE,
+      OUTAGE_SCHEDULE_LEASE_KEY,
+      "OutageSchedule",
+    ),
   ],
   exports: [
     PROCESSING_LEASE,
@@ -130,6 +143,7 @@ export function leaseProvider(token: symbol, key: string, scope: LeaseScope) {
     PING_CHECK_LEASE,
     CLEANUP_LEASE,
     DEYE_POLLING_LEASE,
+    OUTAGE_SCHEDULE_LEASE,
   ],
 })
 export class LeaseModule {}

@@ -21,6 +21,7 @@ function readVersion(): string {
  * | --- | --- |
  * | `FEATURE_MESSAGE_PREVIEW_PROCESSING` | on (preview is request-driven) |
  * | `FEATURE_ADMIN_CRUD_PROCESSING` | on |
+ * | `FEATURE_OUTAGE_SCHEDULE_FETCH_PROCESSING` | on |
  * | `FEATURE_DEYE_POLLING_PROCESSING` | on |
  * | `FEATURE_PING_CHECK_PROCESSING` | on |
  * | `FEATURE_MESSAGE_DELIVERY_PROCESSING` | on |
@@ -33,6 +34,8 @@ function readVersion(): string {
 export interface ProcessingCapabilityFlags {
   messagePreview: boolean;
   adminCrud: boolean;
+  /** Yasno outage-schedule fetch (#226). Unset means false: the back-end owns it. */
+  outageScheduleFetch: boolean;
   deyePolling: boolean;
   pingCheck: boolean;
   cleanup: boolean;
@@ -55,6 +58,9 @@ export function readCapabilityFlags(
     // Request-driven: the Processor serves preview when the flag is on.
     messagePreview: isTrue("FEATURE_MESSAGE_PREVIEW_PROCESSING"),
     adminCrud: isTrue("FEATURE_ADMIN_CRUD_PROCESSING"),
+    // Dedicated flag (#226): unset defaults to false, so the back-end owns
+    // the Yasno fetch until it is explicitly handed over.
+    outageScheduleFetch: isTrue("FEATURE_OUTAGE_SCHEDULE_FETCH_PROCESSING"),
     deyePolling: isTrue("FEATURE_DEYE_POLLING_PROCESSING"),
     pingCheck: isTrue("FEATURE_PING_CHECK_PROCESSING"),
     // The back-end sends in-process while this flag is off, so the Processor

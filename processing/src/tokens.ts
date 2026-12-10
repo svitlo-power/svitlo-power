@@ -38,6 +38,13 @@ export const CLEANUP_LEASE = Symbol("CLEANUP_LEASE");
  * cleanup (#219).
  */
 export const DEYE_POLLING_LEASE = Symbol("DEYE_POLLING_LEASE");
+/**
+ * Lease fencing the outage schedule fetch tick.
+ *
+ * A sixth independent fence: the 5-minute Yasno fetch must not block snapshot
+ * builds, message delivery, the ping check, cleanup, or Deye polling (#226).
+ */
+export const OUTAGE_SCHEDULE_LEASE = Symbol("OUTAGE_SCHEDULE_LEASE");
 export const SNAPSHOT_BUILDER = Symbol("SNAPSHOT_BUILDER");
 export const SHADOW_COMPARATOR = Symbol("SHADOW_COMPARATOR");
 /**

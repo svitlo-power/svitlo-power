@@ -182,6 +182,7 @@ handling and the Deye `station_id` vs. `StationData.station_id` asymmetry in
 | `GET /internal/v1/users[/{id}]`, `/users/{id}/login-history` | Domain users (Phase 6.0)                                                            |
 | `GET /internal/v1/push-topics`                               | Push topics (Phase 6.0)                                                             |
 | `GET /internal/v1/station-connections[/{id}]`                | Deye connections (Phase 6.0)                                                        |
+| `POST /internal/v1/stations/{id}/sync`                       | Sync one station's Deye connection now (Phase 6.3b). `{id}` is the Mongo `_id`.     |
 
 The full surface is published in
 [`contracts/processing-api.v1.openapi.json`](./contracts/processing-api.v1.openapi.json).
@@ -299,6 +300,15 @@ a `processing_shadow_` prefix and never collide:
 | `processor_capability_ping_check_shadow_mismatches_total`| Counter   | Users whose derived state disagreed with the legacy `ext_data` row                      |
 | `processor_capability_ping_check_shadow_comparable`      | Gauge     | 1 when the last shadow tick compared at least one user against a stored baseline, else 0 |
 | `processor_capability_ping_check_shadow_last_timestamp_seconds` | Gauge | Unix time of the last completed shadow comparison, absent until the first one        |
+| `processor_capability_station_sync_duration_seconds`       | Histogram | Time spent running one station sync                                                   |
+| `processor_capability_station_sync_errors_total`           | Counter   | Station sync runs that failed, by `error_type`                                        |
+| `processor_capability_station_sync_cutover_status`         | Gauge     | 1 when the Processor owns station sync, 0 while the back-end does                     |
+| `processor_capability_station_sync_stations_total`         | Counter   | Stations written by station sync, by `inserted`/`updated`/`failed`                    |
+| `processor_capability_outage_schedule_fetch_duration_seconds` | Histogram | Time spent running one outage schedule fetch tick                                  |
+| `processor_capability_outage_schedule_fetch_errors_total`  | Counter   | Outage schedule fetch ticks that failed, by `error_type`                              |
+| `processor_capability_outage_schedule_fetch_cutover_status` | Gauge    | 1 when the Processor owns the outage schedule fetch, 0 while the back-end does        |
+| `processor_capability_outage_schedule_fetch_runs_total`    | Counter   | Outage schedule fetch ticks by `updated`/`disabled`/`unconfigured`/`unavailable`/`failed` |
+| `processor_capability_outage_schedule_fetch_lease_held`    | Gauge     | 1 while this instance holds the outage schedule fetch lease                           |
 
 `processing_shadow_parity_rate` has no numeric value until the first comparison
 completes, and is set back to `NaN` whenever a comparison is skipped (no
@@ -361,6 +371,7 @@ convention:
 | ------------------------------------- | --------------------------------------- |
 | `FEATURE_MESSAGE_PREVIEW_PROCESSING`  | on (preview is request-driven)          |
 | `FEATURE_ADMIN_CRUD_PROCESSING`       | on                                      |
+| `FEATURE_OUTAGE_SCHEDULE_FETCH_PROCESSING` | on                                 |
 | `FEATURE_DEYE_POLLING_PROCESSING`     | on                                      |
 | `FEATURE_PING_CHECK_PROCESSING`       | on                                      |
 | `FEATURE_CLEANUP_PROCESSING`          | **off** (the legacy job is inverted)    |
@@ -433,6 +444,49 @@ tick rebuilds it through the same coalescing `RefreshCoordinator` the HTTP
 trigger uses — exactly as the legacy job's inline `refresh_and_publish()` did.
 The rebuild is fire-and-forget: a failed rebuild is recorded but never fails the
 tick, and a standby's `no-lease` result is not counted as an error.
+
+### Station sync and outage schedule fetch (6.3b)
+
+Two cadence jobs move here, each behind its own flag. There is no shadow
+mode for either: the flag flip is the cutover, and flipping it back hands
+the job to the legacy back-end on its next tick. Unset means `false`, so the
+back-end owns both jobs until each flag is explicitly handed over.
+
+| Job                          | Flag                              | Cadence        | Lease                  |
+| ---------------------------- | --------------------------------- | -------------- | ---------------------- |
+| Station sync                 | `FEATURE_DEYE_POLLING_PROCESSING` | every 3 hours  | Deye polling lease     |
+| Outage schedule fetch        | `FEATURE_OUTAGE_SCHEDULE_FETCH_PROCESSING` | every 5 minutes | outage schedule lease |
+
+**Station sync** ports `StationsService.sync_stations` +
+`StationsRepository.add_station`: for each connection **not** flagged
+`sync_stations_on_poll`, list its Deye stations and upsert them (new stations
+get `order = max(order) + 1`; known stations refresh only `connection_status`,
+`grid_interconnection_type`, `last_update_time` and `connection_id`).
+Connections flagged `sync_stations_on_poll` are synced by the polling tick
+instead, so this job must not touch them. It shares the Deye polling lease:
+sync and polling are two halves of one capability and must never run
+concurrently against the same connection.
+
+`POST /internal/v1/stations/{id}/sync` syncs one station's connection on
+demand and returns the station as stored. `{id}` is the station's Mongo
+`_id` — the id every other station route uses, not the Deye `station_id`.
+
+**Outage schedule fetch** ports `update_outages_schedule` whole, including
+the region/DSO resolution: it reads the three
+`dashboard_outages_schedule_*` settings, falls back to the legacy Kyiv (25) /
+Yasno (902) ids when the configured value is a name, rewrites a name-valued
+setting to the numeric id (persisting `setting_type = "number"`), and returns
+early when the schedule is disabled. It then fetches the Yasno schedule and
+writes the same Redis `outages_schedule` hash (one JSON `UnitSchedule` per
+queue field) the snapshot builder and every consumer read, broadcasts
+`outages_updated`, and rebuilds the snapshot. The Yasno client itself lives
+in `@svitlo-power/shared-typescript` (`src/outages-schedule`), ported with
+its Python unit tests.
+
+Both jobs rebuild the dashboard snapshot through `RefreshCoordinator` after
+writing, exactly as the legacy inline `refresh_and_publish()` did. The
+rebuild is fire-and-forget: a failed rebuild is recorded but never fails the
+tick.
 
 ### Shadow freshness
 

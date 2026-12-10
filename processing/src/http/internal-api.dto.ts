@@ -207,6 +207,26 @@ export class PushTopicResponseDto {
   @ApiProperty() order!: number;
 }
 
+/**
+ * Response of `POST /internal/v1/stations/{id}/sync` (#226).
+ *
+ * `{id}` is the station's Mongo `_id`. The sync refreshes the station through
+ * its Deye connection and returns the station as stored.
+ */
+export class StationSyncResponseDto {
+  @ApiProperty({ description: "Station Mongo `_id`." }) id!: string;
+  @ApiProperty({
+    nullable: true,
+    description: "Deye station id, used for API calls.",
+  })
+  stationId!: number | null;
+  @ApiProperty({
+    nullable: true,
+    description: "Owning Deye connection id.",
+  })
+  connectionId!: string | null;
+}
+
 export class StationConnectionResponseDto {
   @ApiProperty() id!: string;
   @ApiProperty() name!: string;

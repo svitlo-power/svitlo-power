@@ -1,7 +1,6 @@
 import { Module } from "@nestjs/common";
 import { ConfigType } from "@nestjs/config";
 import { processingConfig } from "../config/processing.config.js";
-import { LeaseModule } from "../lease/lease.module.js";
 import { MetricsModule } from "../metrics/metrics.module.js";
 import { ShadowModule } from "../shadow/shadow.module.js";
 import { ShadowPublisher } from "../shadow/shadow-publisher.service.js";
@@ -27,7 +26,7 @@ export function selectActivePublisher(
 }
 
 @Module({
-  imports: [LeaseModule, MetricsModule, ShadowModule, SnapshotModule],
+  imports: [MetricsModule, ShadowModule, SnapshotModule],
   providers: [
     ProcessingService,
     {

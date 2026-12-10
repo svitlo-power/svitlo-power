@@ -2,10 +2,13 @@ import { Module } from "@nestjs/common";
 import { RepositoriesModule } from "../database/repositories/repositories.module.js";
 import { MessageDeliveryModule } from "../messages/delivery/message-delivery.module.js";
 import { MetricsModule } from "../metrics/metrics.module.js";
+import { StationsModule } from "../stations/stations.module.js";
+import { TriggersModule } from "../triggers/triggers.module.js";
 import { InternalReadController } from "./internal-read.controller.js";
 import { MessageDeliverController } from "./message-deliver.controller.js";
 import { MessagePreviewController } from "./message-preview.controller.js";
 import { MessagePreviewService } from "./message-preview.service.js";
+import { StationSyncController } from "./station-sync.controller.js";
 
 /**
  * The Phase 6 `/internal/v1` surface.
@@ -17,11 +20,18 @@ import { MessagePreviewService } from "./message-preview.service.js";
  * endpoint and the tick use one renderer and one delivery path.
  */
 @Module({
-  imports: [RepositoriesModule, MetricsModule, MessageDeliveryModule],
+  imports: [
+    RepositoriesModule,
+    MetricsModule,
+    MessageDeliveryModule,
+    StationsModule,
+    TriggersModule,
+  ],
   controllers: [
     InternalReadController,
     MessagePreviewController,
     MessageDeliverController,
+    StationSyncController,
   ],
   providers: [MessagePreviewService],
 })

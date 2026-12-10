@@ -143,6 +143,7 @@ export class MetricsService {
   /** Held state of the retention cleanup lease (#220). */
   private cleanupLeaseHeld: Gauge<string> | null = null;
   private deyePollingLeaseHeld: Gauge<string> | null = null;
+  private outageScheduleFetchLeaseHeld: Gauge<string> | null = null;
   private readonly publishEnabled = new Gauge({
     name: "processing_publish_enabled",
     help: "1 when this instance publishes to the production snapshot keys, 0 otherwise",
@@ -277,6 +278,23 @@ export class MetricsService {
       registers: [this.registry],
     });
     this.deyePollingCutover.set(config.capabilities.deyePolling ? 1 : 0);
+    // Station sync shares the Deye polling flag (#226): the Processor owns it
+    // once the flag is on, and the legacy cron resumes when it is flipped back.
+    this.stationSyncCutover ??= new Gauge({
+      name: "processor_capability_station_sync_cutover_status",
+      help: "1 when the Processor owns station sync, 0 while the legacy job does",
+      registers: [this.registry],
+    });
+    this.stationSyncCutover.set(config.capabilities.deyePolling ? 1 : 0);
+    // The outage schedule fetch has its own flag (#226), separate from admin CRUD.
+    this.outageScheduleFetchCutover ??= new Gauge({
+      name: "processor_capability_outage_schedule_fetch_cutover_status",
+      help: "1 when the Processor owns the outage schedule fetch, 0 while the legacy job does",
+      registers: [this.registry],
+    });
+    this.outageScheduleFetchCutover.set(
+      config.capabilities.outageScheduleFetch ? 1 : 0,
+    );
     if (config.shadowModeEnabled) {
       // A replica that is expected to compare but has not yet completed one is
       // only "not stale" for the first 15 minutes after it starts.
@@ -411,6 +429,16 @@ export class MetricsService {
       registers: [this.registry],
     });
     this.deyePollingLeaseHeld.set(held ? 1 : 0);
+  }
+
+  /** Publishes whether this instance currently holds the outage schedule lease. */
+  setOutageScheduleFetchLeaseHeld(held: boolean): void {
+    this.outageScheduleFetchLeaseHeld ??= new Gauge({
+      name: "processor_capability_outage_schedule_fetch_lease_held",
+      help: "1 while this instance holds the outage schedule fetch lease, 0 otherwise",
+      registers: [this.registry],
+    });
+    this.outageScheduleFetchLeaseHeld.set(held ? 1 : 0);
   }
 
   /**
@@ -555,6 +583,16 @@ export class MetricsService {
   private deyePollingDuration: Histogram<string> | null = null;
   private deyePollingErrors: Counter<string> | null = null;
   private deyePollingCutover: Gauge<string> | null = null;
+  /** Station sync capability series (#226), created on first write. */
+  private stationSyncDuration: Histogram<string> | null = null;
+  private stationSyncErrors: Counter<string> | null = null;
+  private stationSyncCutover: Gauge<string> | null = null;
+  private stationSyncStationsCounter: Counter<string> | null = null;
+  /** Outage schedule fetch capability series (#226), created on first write. */
+  private outageScheduleFetchDuration: Histogram<string> | null = null;
+  private outageScheduleFetchErrors: Counter<string> | null = null;
+  private outageScheduleFetchCutover: Gauge<string> | null = null;
+  private outageScheduleFetchRuns: Counter<string> | null = null;
 
   /** Observes the duration of one cleanup tick. */
   cleanupDuration(seconds: number): void {
@@ -629,5 +667,96 @@ export class MetricsService {
       registers: [this.registry],
     });
     this.deyePollingCutover.set(owned ? 1 : 0);
+  }
+
+  /** Observes the duration of one station sync run. */
+  observeStationSyncDuration(seconds: number): void {
+    this.stationSyncDuration ??= new Histogram({
+      name: "processor_capability_station_sync_duration_seconds",
+      help: "Time spent running one station sync",
+      buckets: [0.05, 0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0],
+      registers: [this.registry],
+    });
+    this.stationSyncDuration.observe(seconds);
+  }
+
+  /** Counts station sync runs that failed. */
+  stationSyncError(errorType: string): void {
+    this.stationSyncErrors ??= new Counter({
+      name: "processor_capability_station_sync_errors_total",
+      help: "Station sync runs that failed",
+      labelNames: ["error_type"],
+      registers: [this.registry],
+    });
+    this.stationSyncErrors.labels({ error_type: errorType }).inc();
+  }
+
+  /** Publishes whether the Processor owns station sync (1) or the legacy job does (0). */
+  setStationSyncCutover(owned: boolean): void {
+    this.stationSyncCutover ??= new Gauge({
+      name: "processor_capability_station_sync_cutover_status",
+      help: "1 when the Processor owns station sync, 0 while the legacy job does",
+      registers: [this.registry],
+    });
+    this.stationSyncCutover.set(owned ? 1 : 0);
+  }
+
+  /** Counts stations written by one sync run, by outcome. */
+  stationSyncStations(
+    result: "inserted" | "updated" | "failed",
+    count: number,
+  ): void {
+    this.stationSyncStationsCounter ??= new Counter({
+      name: "processor_capability_station_sync_stations_total",
+      help: "Stations written by station sync, by outcome",
+      labelNames: ["result"],
+      registers: [this.registry],
+    });
+    this.stationSyncStationsCounter.labels({ result }).inc(count);
+  }
+
+  /** Observes the duration of one outage schedule fetch tick. */
+  observeOutageScheduleFetchDuration(seconds: number): void {
+    this.outageScheduleFetchDuration ??= new Histogram({
+      name: "processor_capability_outage_schedule_fetch_duration_seconds",
+      help: "Time spent running one outage schedule fetch tick",
+      buckets: [0.05, 0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0],
+      registers: [this.registry],
+    });
+    this.outageScheduleFetchDuration.observe(seconds);
+  }
+
+  /** Counts outage schedule fetch ticks that failed. */
+  outageScheduleFetchError(errorType: string): void {
+    this.outageScheduleFetchErrors ??= new Counter({
+      name: "processor_capability_outage_schedule_fetch_errors_total",
+      help: "Outage schedule fetch ticks that failed",
+      labelNames: ["error_type"],
+      registers: [this.registry],
+    });
+    this.outageScheduleFetchErrors.labels({ error_type: errorType }).inc();
+  }
+
+  /** Publishes whether the Processor owns the outage schedule fetch (1) or the legacy job does (0). */
+  setOutageScheduleFetchCutover(owned: boolean): void {
+    this.outageScheduleFetchCutover ??= new Gauge({
+      name: "processor_capability_outage_schedule_fetch_cutover_status",
+      help: "1 when the Processor owns the outage schedule fetch, 0 while the legacy job does",
+      registers: [this.registry],
+    });
+    this.outageScheduleFetchCutover.set(owned ? 1 : 0);
+  }
+
+  /** Counts outage schedule fetch ticks by outcome. */
+  outageScheduleFetchRun(
+    result: "updated" | "disabled" | "unconfigured" | "unavailable" | "failed",
+  ): void {
+    this.outageScheduleFetchRuns ??= new Counter({
+      name: "processor_capability_outage_schedule_fetch_runs_total",
+      help: "Outage schedule fetch ticks by outcome",
+      labelNames: ["result"],
+      registers: [this.registry],
+    });
+    this.outageScheduleFetchRuns.labels({ result }).inc();
   }
 }

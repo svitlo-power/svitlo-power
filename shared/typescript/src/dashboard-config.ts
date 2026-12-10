@@ -101,10 +101,11 @@ export function migrateLegacyOutagesSchedule(value: unknown): unknown {
 }
 
 /** Keeps only `Definite` slots, matching `SchedulesResponse.clean_slots`. */
-export function keepOnlyDefiniteSlots<T extends { slots: { type: string }[] }>(
-  schedule: Record<string, { days: T[] }>,
-): Record<string, { days: T[] }> {
-  const result: Record<string, { days: T[] }> = {};
+export function keepOnlyDefiniteSlots<
+  T extends { slots: { type: string }[] },
+  U extends { days: T[] },
+>(schedule: Record<string, U>): Record<string, U> {
+  const result: Record<string, U> = {};
   for (const [queue, unit] of Object.entries(schedule)) {
     result[queue] = {
       ...unit,
@@ -112,7 +113,7 @@ export function keepOnlyDefiniteSlots<T extends { slots: { type: string }[] }>(
         ...day,
         slots: day.slots.filter((slot) => slot.type === "Definite"),
       })),
-    };
+    } as U;
   }
   return result;
 }

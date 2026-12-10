@@ -20,6 +20,7 @@ test("with no flags set the Processor owns nothing", () => {
   assert.deepEqual(flags, {
     messagePreview: false,
     adminCrud: false,
+    outageScheduleFetch: false,
     deyePolling: false,
     pingCheck: false,
     messageDelivery: false,
@@ -35,6 +36,7 @@ test("on-flags transfer ownership to the Processor", () => {
   const flags = readCapabilityFlags({
     FEATURE_MESSAGE_PREVIEW_PROCESSING: "true",
     FEATURE_ADMIN_CRUD_PROCESSING: "true",
+    FEATURE_OUTAGE_SCHEDULE_FETCH_PROCESSING: "true",
     FEATURE_DEYE_POLLING_PROCESSING: "true",
     FEATURE_PING_CHECK_PROCESSING: "true",
     FEATURE_CLEANUP_PROCESSING: "true",
@@ -42,6 +44,7 @@ test("on-flags transfer ownership to the Processor", () => {
   });
   assert.equal(flags.messagePreview, true);
   assert.equal(flags.adminCrud, true);
+  assert.equal(flags.outageScheduleFetch, true);
   assert.equal(flags.deyePolling, true);
   assert.equal(flags.pingCheck, true);
   assert.equal(flags.cleanup, true);
@@ -84,6 +87,28 @@ test("flag parsing is case-insensitive and defaults to false", () => {
   assert.equal(flags.messagePreview, false);
 });
 
+test("the outage schedule fetch defaults to the back-end when unset", () => {
+  // Unset means false: the legacy job owns the Yasno fetch until the flag is
+  // explicitly handed over (#226).
+  assert.equal(readCapabilityFlags({}).outageScheduleFetch, false);
+  assert.equal(
+    readCapabilityFlags({ FEATURE_OUTAGE_SCHEDULE_FETCH_PROCESSING: "false" })
+      .outageScheduleFetch,
+    false,
+  );
+  assert.equal(
+    readCapabilityFlags({ FEATURE_OUTAGE_SCHEDULE_FETCH_PROCESSING: "true" })
+      .outageScheduleFetch,
+    true,
+  );
+  // The admin CRUD flag no longer gates the fetch.
+  assert.equal(
+    readCapabilityFlags({ FEATURE_ADMIN_CRUD_PROCESSING: "true" })
+      .outageScheduleFetch,
+    false,
+  );
+});
+
 test("every Phase 6 flag is represented", () => {
   // Guards against adding a flag to .env.sample without encoding its polarity.
   const flags: Record<string, boolean> = { ...readCapabilityFlags({}) };
@@ -93,6 +118,7 @@ test("every Phase 6 flag is represented", () => {
     "deyePolling",
     "messageDelivery",
     "messagePreview",
+    "outageScheduleFetch",
     "pingCheck",
   ]);
 });

@@ -1,5 +1,4 @@
 import { Module } from "@nestjs/common";
-import { LeaseModule } from "../../lease/lease.module.js";
 import { MessageDeliveryJob } from "./message-delivery.job.js";
 import { MessageDeliveryService } from "./message-delivery.service.js";
 import { MessageRenderService } from "./message-render.service.js";
@@ -20,7 +19,7 @@ import { MESSAGE_SENDERS } from "../../tokens.js";
  * instead of naming one.
  */
 @Module({
-  imports: [RepositoriesModule, LeaseModule, MetricsModule],
+  imports: [RepositoriesModule, MetricsModule],
   providers: [
     MessageRenderService,
     TelegramSender,

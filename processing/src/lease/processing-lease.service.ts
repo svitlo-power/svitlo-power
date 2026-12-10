@@ -87,6 +87,10 @@ export class ProcessingLease implements OnModuleDestroy {
       this.metrics.setDeyePollingLeaseHeld(held);
       return;
     }
+    if (this.scope === "OutageSchedule") {
+      this.metrics.setOutageScheduleFetchLeaseHeld(held);
+      return;
+    }
     this.metrics.setShadowLeaseHeld(held);
   }
 
@@ -127,10 +131,12 @@ export class ProcessingLease implements OnModuleDestroy {
     this.setHeld(true);
     this.options.onAcquired?.();
     for (const listener of this.acquiredListeners) listener();
-    // Renewal is armed for the process lifetime; a tick that only needs the
-    // lease for its own duration calls `startScoped()` and `stopRenewing()`
-    // instead, so an idle replica does not keep a lease alive.
-    this.start();
+    // Renewal is deliberately NOT armed here. Every fenced unit of work
+    // (polling tick, station sync, on-demand sync) calls `startScoped()` for
+    // its own duration and `stopRenewing()` when it ends, which drops the
+    // token so the next tick — on any replica — can acquire. Arming a
+    // process-lifetime renewal here would pin the lease to this instance
+    // forever and starve every other consumer of the same fence.
     return true;
   }
 

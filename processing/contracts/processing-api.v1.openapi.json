@@ -643,6 +643,90 @@
         "summary": "Send an already-rendered message once. Idempotent per `deliveryId`.",
         "tags": ["internal-v1"]
       }
+    },
+    "/internal/v1/stations/{id}/sync": {
+      "post": {
+        "operationId": "StationSyncController_syncStation",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StationSyncResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No station with that Mongo `_id`, or it has no connection.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another replica holds the Deye polling lease; retry after the current tick finishes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The Deye station list could not be fetched.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Station sync is owned by the back-end (`FEATURE_DEYE_POLLING_PROCESSING` is off).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Sync one station's Deye connection now and return the station as stored.",
+        "tags": ["internal-v1"]
+      }
     }
   },
   "components": {
@@ -1129,6 +1213,26 @@
           }
         },
         "required": ["success", "deliveryId", "status", "lastSentTime"]
+      },
+      "StationSyncResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Station Mongo `_id`."
+          },
+          "stationId": {
+            "type": "object",
+            "nullable": true,
+            "description": "Deye station id, used for API calls."
+          },
+          "connectionId": {
+            "type": "object",
+            "nullable": true,
+            "description": "Owning Deye connection id."
+          }
+        },
+        "required": ["id", "stationId", "connectionId"]
       }
     }
   }
