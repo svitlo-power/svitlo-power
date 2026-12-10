@@ -239,6 +239,34 @@ test("GetExtGridStateRequest resolves true when a reporter has grid state", asyn
   assert.equal(result, true);
 });
 
+test("GetExtGridStateRequest resolves true when any reporter has grid state", async () => {
+  const request = new GetExtGridStateRequest(STATION_ID);
+  const seen: string[][] = [];
+  const result = await request.resolve(
+    makeContext({
+      buildings: {
+        getBuildingByStationId: async (stationId) => {
+          // The request must look the building up by the station document
+          // id it was bound with, not by an empty or external id.
+          assert.equal(stationId, STATION_ID);
+          return { reportUserIds: ["user-a", "user-b"] };
+        },
+      },
+      extData: {
+        getLastExtDataByUserIds: async (userIds) => {
+          seen.push(userIds);
+          return new Map([
+            ["user-a", { gridState: false }],
+            ["user-b", { gridState: true }],
+          ]);
+        },
+      },
+    }),
+  );
+  assert.equal(result, true);
+  assert.deepEqual(seen, [["user-a", "user-b"]]);
+});
+
 test("GetExtGridStateRequest resolves false without a building", async () => {
   const request = new GetExtGridStateRequest("1");
   assert.equal(await request.resolve(makeContext()), false);
