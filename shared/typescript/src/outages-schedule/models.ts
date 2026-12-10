@@ -60,11 +60,12 @@ export function parseSlot(value: unknown): OutagesSlot {
     throw new YasnoValidationError("Slot must be an object");
   }
   const { start, end, type } = value;
-  if (typeof start !== "number" || !Number.isFinite(start)) {
-    throw new YasnoValidationError("Slot start must be a number");
+  // Pydantic's `int` fields reject fractional values, so the port does too.
+  if (typeof start !== "number" || !Number.isInteger(start)) {
+    throw new YasnoValidationError("Slot start must be an integer");
   }
-  if (typeof end !== "number" || !Number.isFinite(end)) {
-    throw new YasnoValidationError("Slot end must be a number");
+  if (typeof end !== "number" || !Number.isInteger(end)) {
+    throw new YasnoValidationError("Slot end must be an integer");
   }
   if (!isSlotType(type)) {
     throw new YasnoValidationError(`Unknown slot type: ${String(type)}`);

@@ -261,6 +261,75 @@ test("syncStationById returns null for an unknown station", async () => {
   assert.equal(result, null);
 });
 
+test("a failing connection does not abort the rest of the sync", async () => {
+  const repo = stationsRepo();
+  const m = metrics();
+  const service = makeService({
+    connections: connections([
+      connection({ id: "conn-1", name: "Dead" }),
+      connection({ id: "conn-2", name: "Alive" }),
+    ]),
+    stations: repo,
+    metrics: m,
+  });
+
+  let factoryCalls = 0;
+  const result = await service.syncStations(null, () => {
+    factoryCalls += 1;
+    if (factoryCalls === 1) {
+      return {
+        ...fakeClient(stationList([])),
+        init: async () => {
+          throw new Error("connection refused");
+        },
+      };
+    }
+    return fakeClient(stationList([deyeStation(7)]));
+  });
+
+  assert.equal(result.considered, 2);
+  assert.equal(result.connectionFailures, 1);
+  assert.equal(result.inserted, 1);
+  assert.deepEqual(repo.added, [{ deyeId: 7, connectionId: "conn-2" }]);
+  assert.ok(
+    m.calls.some(
+      ([name, errorType]) =>
+        name === "stationSyncError" && errorType === "connection-failed",
+    ),
+    "expected a connection-failed metric call",
+  );
+});
+
+test("syncStations pages through the full station list", async () => {
+  const repo = stationsRepo();
+  const service = makeService({ stations: repo });
+  const pages: number[] = [];
+
+  const result = await service.syncStations(null, () => ({
+    ...fakeClient(null),
+    getStationList: async (page: number) => {
+      pages.push(page);
+      if (page === 1) {
+        return {
+          ...stationList([deyeStation(1)]),
+          total: 31,
+        };
+      }
+      return {
+        ...stationList([deyeStation(31)]),
+        total: 31,
+      };
+    },
+  }));
+
+  assert.deepEqual(pages, [1, 2]);
+  assert.equal(result.inserted, 2);
+  assert.deepEqual(repo.added, [
+    { deyeId: 1, connectionId: "conn-1" },
+    { deyeId: 31, connectionId: "conn-1" },
+  ]);
+});
+
 function makeJob(
   overrides: {
     config?: Record<string, unknown>;
@@ -359,6 +428,36 @@ test("the tick is a no-op when every connection syncs on poll", async () => {
   assert.equal(syncCalls, 0);
 });
 
+function makeController(
+  overrides: {
+    config?: Record<string, unknown>;
+    lease?: ReturnType<typeof lease>;
+    sync?: unknown;
+    refresh?: unknown;
+    metrics?: ReturnType<typeof metrics>;
+  } = {},
+) {
+  const config = {
+    capabilities: { deyePolling: true },
+    ...overrides.config,
+  };
+  return new StationSyncController(
+    config as never,
+    overrides.lease ?? lease(),
+    (overrides.sync ?? {
+      syncStationById: async () => ({
+        id: "mongo-1",
+        stationId: 1,
+        connectionId: "conn-1",
+      }),
+    }) as never,
+    (overrides.refresh ?? {
+      request: async () => ({ published: true, version: 3, reason: null }),
+    }) as never,
+    overrides.metrics ?? metrics(),
+  );
+}
+
 test("on-demand sync returns the station and refreshes the snapshot", async () => {
   const station: StationRecord = {
     id: "mongo-1",
@@ -366,18 +465,15 @@ test("on-demand sync returns the station and refreshes the snapshot", async () =
     connectionId: "conn-1",
   };
   let refreshCalls = 0;
-  const controller = new StationSyncController(
-    {
-      syncStationById: async () => station,
-    } as never,
-    {
+  const controller = makeController({
+    sync: { syncStationById: async () => station },
+    refresh: {
       request: async () => {
         refreshCalls += 1;
         return { published: true, version: 3, reason: null };
       },
-    } as never,
-    metrics(),
-  );
+    },
+  });
 
   const result = await controller.syncStation("mongo-1");
   assert.deepEqual(result, station);
@@ -385,16 +481,50 @@ test("on-demand sync returns the station and refreshes the snapshot", async () =
 });
 
 test("on-demand sync answers 404 for an unknown station", async () => {
-  const controller = new StationSyncController(
-    { syncStationById: async () => null } as never,
-    {
-      request: async () => ({ published: true, version: 1, reason: null }),
-    } as never,
-    metrics(),
-  );
+  const controller = makeController({
+    sync: { syncStationById: async () => null },
+  });
 
   await assert.rejects(controller.syncStation("missing"), (error: unknown) => {
     const status = (error as { getStatus?: () => number }).getStatus?.();
     return status === 404;
   });
+});
+
+test("on-demand sync is refused while the back-end owns station sync", async () => {
+  let syncCalls = 0;
+  const controller = makeController({
+    config: { capabilities: { deyePolling: false } },
+    sync: {
+      syncStationById: async () => {
+        syncCalls += 1;
+        return null;
+      },
+    },
+  });
+
+  await assert.rejects(controller.syncStation("mongo-1"), (error: unknown) => {
+    const status = (error as { getStatus?: () => number }).getStatus?.();
+    return status === 503;
+  });
+  assert.equal(syncCalls, 0);
+});
+
+test("on-demand sync is refused while another replica holds the lease", async () => {
+  let syncCalls = 0;
+  const controller = makeController({
+    lease: lease({ holder: false, acquire: async () => false }),
+    sync: {
+      syncStationById: async () => {
+        syncCalls += 1;
+        return null;
+      },
+    },
+  });
+
+  await assert.rejects(controller.syncStation("mongo-1"), (error: unknown) => {
+    const status = (error as { getStatus?: () => number }).getStatus?.();
+    return status === 409;
+  });
+  assert.equal(syncCalls, 0);
 });

@@ -60,14 +60,26 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
+ * First truthy value, mirroring Python's `or` chain: an empty string or a
+ * `0` id falls through to the next key, exactly as `item.get("value") or
+ * item.get("name")` does in `fetch_regions`.
+ */
+function firstTruthy(...values: unknown[]): unknown {
+  for (const value of values) {
+    if (value) return value;
+  }
+  return undefined;
+}
+
+/**
  * Normalises one raw provider entry, mirroring the list comprehension in
  * `fetch_regions`: entries without a usable id or name are dropped.
  */
 function normaliseProvider(value: unknown): YasnoProvider | null {
   if (!isRecord(value)) return null;
-  const id = value.id ?? value.dsoId;
-  const name = value.name ?? value.value;
-  if (id === null || id === undefined || name === null || name === undefined) {
+  const id = firstTruthy(value.id, value.dsoId);
+  const name = firstTruthy(value.name, value.value);
+  if (id === undefined || name === undefined) {
     return null;
   }
   return { id: Number(id), name: String(name) };
@@ -90,17 +102,12 @@ export function normaliseRegions(data: unknown): YasnoRegion[] {
   const regions: YasnoRegion[] = [];
   for (const item of list) {
     if (!isRecord(item)) continue;
-    const name = item.value ?? item.name ?? item.regionName;
-    const regionId = item.id ?? item.regionId;
-    if (
-      name === null ||
-      name === undefined ||
-      regionId === null ||
-      regionId === undefined
-    ) {
+    const name = firstTruthy(item.value, item.name, item.regionName);
+    const regionId = firstTruthy(item.id, item.regionId);
+    if (name === undefined || regionId === undefined) {
       continue;
     }
-    const providers = item.dsos ?? item.providers ?? [];
+    const providers = firstTruthy(item.dsos, item.providers) ?? [];
     regions.push({
       id: Number(regionId),
       value: String(name),
@@ -176,6 +183,28 @@ export class YasnoClient {
   }
 
   /**
+   * Regions from the cache when fresh, fetching (single-flight) otherwise.
+   *
+   * The outage-schedule fetch resolves region/DSO from settings on every
+   * 5-minute tick; once the settings hold numeric ids the region list only
+   * validates them, so re-fetching it every tick is wasted work. This is the
+   * cached path the tick uses; {@link fetchRegions} stays the forced refresh.
+   */
+  async getRegions(): Promise<YasnoRegion[]> {
+    if (
+      this.regions !== null &&
+      this.regionsFetchedAt !== null &&
+      this.now() - this.regionsFetchedAt <= REGIONS_CACHE_TTL_MS
+    ) {
+      return this.regions;
+    }
+    this.regionsPromise ??= this.fetchRegions().finally(() => {
+      this.regionsPromise = null;
+    });
+    return this.regionsPromise;
+  }
+
+  /**
    * Providers for a region from the recent region list.
    *
    * Throws when the cache is cold or expired, mirroring
@@ -199,18 +228,7 @@ export class YasnoClient {
 
   /** Providers for a region, fetching the region list when the cache is stale. */
   async fetchProvidersForRegion(regionName: string): Promise<YasnoProvider[]> {
-    if (
-      this.regions === null ||
-      this.regionsFetchedAt === null ||
-      this.now() - this.regionsFetchedAt > REGIONS_CACHE_TTL_MS
-    ) {
-      // Single-flight, mirroring the Python `_regions_lock`: concurrent
-      // callers share one fetch instead of stampeding Yasno.
-      this.regionsPromise ??= this.fetchRegions().finally(() => {
-        this.regionsPromise = null;
-      });
-      await this.regionsPromise;
-    }
+    await this.getRegions();
     return this.getProvidersForRegion(regionName);
   }
 

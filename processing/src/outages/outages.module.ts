@@ -1,7 +1,6 @@
 import { Module } from "@nestjs/common";
 import { RepositoriesModule } from "../database/repositories/repositories.module.js";
 import { RedisModule } from "../infrastructure/redis/redis.module.js";
-import { LeaseModule } from "../lease/lease.module.js";
 import { MetricsModule } from "../metrics/metrics.module.js";
 import { TriggersModule } from "../triggers/triggers.module.js";
 import { OutageScheduleFetchJob } from "./outage-schedule-fetch.job.js";
@@ -17,13 +16,7 @@ import { OutageScheduleFetchJob } from "./outage-schedule-fetch.job.js";
  * `refresh_and_publish()` did.
  */
 @Module({
-  imports: [
-    RepositoriesModule,
-    RedisModule,
-    LeaseModule,
-    MetricsModule,
-    TriggersModule,
-  ],
+  imports: [RepositoriesModule, RedisModule, MetricsModule, TriggersModule],
   providers: [OutageScheduleFetchJob],
   exports: [OutageScheduleFetchJob],
 })

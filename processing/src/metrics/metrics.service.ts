@@ -286,7 +286,7 @@ export class MetricsService {
       registers: [this.registry],
     });
     this.stationSyncCutover.set(config.capabilities.deyePolling ? 1 : 0);
-    // The outage schedule fetch shares the admin CRUD flag (#226).
+    // The outage schedule fetch has its own flag (#226), separate from admin CRUD.
     this.outageScheduleFetchCutover ??= new Gauge({
       name: "processor_capability_outage_schedule_fetch_cutover_status",
       help: "1 when the Processor owns the outage schedule fetch, 0 while the legacy job does",

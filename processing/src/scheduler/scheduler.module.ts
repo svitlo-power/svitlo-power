@@ -4,7 +4,6 @@ import { MetricsModule } from "../metrics/metrics.module.js";
 import { MessageDeliveryModule } from "../messages/delivery/message-delivery.module.js";
 import { ExtDeviceModule } from "../ext-device/ext-device.module.js";
 import { ProcessingModule } from "../processing/processing.module.js";
-import { LeaseModule } from "../lease/lease.module.js";
 import { RepositoriesModule } from "../database/repositories/repositories.module.js";
 import { OutagesModule } from "../outages/outages.module.js";
 import { StationsModule } from "../stations/stations.module.js";
@@ -28,7 +27,6 @@ import { OutageScheduleFetchScheduler } from "./outage-schedule-fetch.scheduler.
     ProcessingModule,
     MessageDeliveryModule,
     ExtDeviceModule,
-    LeaseModule,
     RepositoriesModule,
     StationsModule,
     OutagesModule,

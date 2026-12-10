@@ -24,6 +24,12 @@ import { MessageRenderService } from "../messages/delivery/message-render.servic
 import { MessageSenderRegistry } from "../messages/delivery/message-sender-registry.js";
 import { MessagePreviewController } from "./message-preview.controller.js";
 import { MessagePreviewService } from "./message-preview.service.js";
+import { StationSyncController } from "./station-sync.controller.js";
+import { StationSyncService } from "../stations/station-sync.service.js";
+import { StationsRepository } from "../database/repositories/stations.repository.js";
+import { RefreshCoordinator } from "../triggers/refresh-coordinator.service.js";
+import { ProcessingLease } from "../lease/processing-lease.service.js";
+import { DEYE_POLLING_LEASE } from "../tokens.js";
 
 /**
  * Declares the `/internal/v1` surface **without** the infrastructure modules.
@@ -43,6 +49,7 @@ import { MessagePreviewService } from "./message-preview.service.js";
     InternalReadController,
     MessagePreviewController,
     MessageDeliverController,
+    StationSyncController,
   ],
   providers: [
     { provide: BotsRepository, useValue: {} },
@@ -58,6 +65,10 @@ import { MessagePreviewService } from "./message-preview.service.js";
     { provide: StationsDataRepository, useValue: {} },
     { provide: UsersRepository, useValue: {} },
     { provide: MessagePreviewService, useValue: {} },
+    { provide: StationSyncService, useValue: {} },
+    { provide: StationsRepository, useValue: {} },
+    { provide: RefreshCoordinator, useValue: {} },
+    { provide: DEYE_POLLING_LEASE, useValue: {} as ProcessingLease },
     { provide: MessageDeliveryService, useValue: {} },
     { provide: MessageRenderService, useValue: {} },
     { provide: MessageSenderRegistry, useValue: {} },

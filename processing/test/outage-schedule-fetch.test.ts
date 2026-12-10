@@ -173,7 +173,7 @@ function yasnoClient(
   } = {},
 ) {
   return {
-    fetchRegions: async () => {
+    getRegions: async () => {
       if (overrides.regionsError) throw overrides.regionsError;
       return overrides.regions ?? KYIV_REGIONS;
     },
@@ -275,7 +275,7 @@ test("a disabled schedule still migrates legacy location names without fetching"
     settings: fakeSettings,
     schedules: fakeSchedules,
     yasno: {
-      fetchRegions: async () => KYIV_REGIONS,
+      getRegions: async () => KYIV_REGIONS,
       fetchSchedule: async () => {
         scheduleCalls += 1;
         return {};

@@ -178,7 +178,7 @@ export class OutageScheduleFetchJob {
 
       let regions: YasnoRegion[];
       try {
-        regions = await this.yasno.fetchRegions();
+        regions = await this.yasno.getRegions();
       } catch (error) {
         this.logger.warn(
           `Unable to discover outage schedule region/provider: ${(error as Error).message}`,

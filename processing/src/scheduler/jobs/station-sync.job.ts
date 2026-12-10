@@ -71,6 +71,7 @@ export class StationSyncJob {
       updated: 0,
       failed: 0,
       secretKeyMismatches: 0,
+      connectionFailures: 0,
       skipped: false,
     };
 

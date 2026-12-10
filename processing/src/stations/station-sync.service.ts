@@ -26,7 +26,12 @@ export interface StationSyncResult {
   failed: number;
   /** Connections skipped due to a SECRET_KEY mismatch. */
   secretKeyMismatches: number;
+  /** Connections whose Deye call failed; the rest of the sync still ran. */
+  connectionFailures: number;
 }
+
+/** Page size for the Deye station list, matching the legacy client default. */
+const STATION_LIST_PAGE_SIZE = 30;
 
 /**
  * Builds a Deye client for one connection's decrypted credentials.
@@ -77,6 +82,7 @@ export class StationSyncService {
       updated: 0,
       failed: 0,
       secretKeyMismatches: 0,
+      connectionFailures: 0,
     };
     const startedAt = process.hrtime.bigint();
 
@@ -114,27 +120,16 @@ export class StationSyncService {
       const client = clientFactory(creds);
       try {
         await client.init();
-        const list = await client.getStationList();
-        if (list === null || !list.success) {
-          this.logger.warn(
-            `Station sync: Deye station list unavailable for connection '${connection.name}'`,
-          );
-          continue;
-        }
-        for (const station of list.stationList) {
-          const before = await this.stations.getStationByDeyeId(station.id);
-          const stored = await this.stations.addStation(station, connection.id);
-          if (stored === null) {
-            result.failed += 1;
-            this.metrics.stationSyncStations("failed", 1);
-          } else if (before === null) {
-            result.inserted += 1;
-            this.metrics.stationSyncStations("inserted", 1);
-          } else {
-            result.updated += 1;
-            this.metrics.stationSyncStations("updated", 1);
-          }
-        }
+        await this.syncConnectionStations(client, connection, result);
+      } catch (error) {
+        // One dead connection must not abort the rest of the sync: station
+        // sync is the path that discovers new stations, so a failure here
+        // would silently block every later connection.
+        result.connectionFailures += 1;
+        this.metrics.stationSyncError("connection-failed");
+        this.logger.error(
+          `Station sync failed for connection '${connection.name}' (${connection.id}): ${(error as Error).message}`,
+        );
       } finally {
         await client.shutdown();
       }
@@ -144,9 +139,56 @@ export class StationSyncService {
       Number(process.hrtime.bigint() - startedAt) / 1e9,
     );
     this.logger.log(
-      `Station sync: considered=${result.considered} inserted=${result.inserted} updated=${result.updated} failed=${result.failed} secretKeyMismatches=${result.secretKeyMismatches}`,
+      `Station sync: considered=${result.considered} inserted=${result.inserted} updated=${result.updated} failed=${result.failed} secretKeyMismatches=${result.secretKeyMismatches} connectionFailures=${result.connectionFailures}`,
     );
     return result;
+  }
+
+  /**
+   * Syncs every station of one connection, paging through the Deye list
+   * until `total` is covered.
+   *
+   * The legacy client fetched only the first page (30 stations); a
+   * connection with more silently never synced the rest. Paging here keeps
+   * the port honest: `total` from the first page bounds the walk, and an
+   * empty page stops it even if `total` disagrees.
+   */
+  private async syncConnectionStations(
+    client: DeyeClient,
+    connection: { id: string; name: string },
+    result: StationSyncResult,
+  ): Promise<void> {
+    let page = 1;
+    let total: number | null = null;
+    for (;;) {
+      const list = await client.getStationList(page, STATION_LIST_PAGE_SIZE);
+      if (list === null || !list.success) {
+        this.logger.warn(
+          `Station sync: Deye station list unavailable for connection '${connection.name}' (page ${page})`,
+        );
+        return;
+      }
+      total ??= list.total;
+      if (list.stationList.length === 0) return;
+
+      for (const station of list.stationList) {
+        const before = await this.stations.getStationByDeyeId(station.id);
+        const stored = await this.stations.addStation(station, connection.id);
+        if (stored === null) {
+          result.failed += 1;
+          this.metrics.stationSyncStations("failed", 1);
+        } else if (before === null) {
+          result.inserted += 1;
+          this.metrics.stationSyncStations("inserted", 1);
+        } else {
+          result.updated += 1;
+          this.metrics.stationSyncStations("updated", 1);
+        }
+      }
+
+      if (page * STATION_LIST_PAGE_SIZE >= total) return;
+      page += 1;
+    }
   }
 
   /**

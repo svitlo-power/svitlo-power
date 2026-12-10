@@ -9,6 +9,7 @@ import {
   validateEnvironment,
 } from "./config/processing.config.js";
 import { HealthModule } from "./health/health.module.js";
+import { LeaseModule } from "./lease/lease.module.js";
 import { InternalApiModule } from "./http/internal-api.module.js";
 import { InternalTokenGuard } from "./http/internal-token.guard.js";
 import { MetricsModule } from "./metrics/metrics.module.js";
@@ -65,6 +66,9 @@ import { TriggersModule } from "./triggers/triggers.module.js";
       }),
     }),
     MetricsModule,
+    // Imported once at the root: LeaseModule is global, so every fence has
+    // exactly one instance shared by the scheduler jobs and the HTTP layer.
+    LeaseModule,
     ProcessingModule,
     SchedulerModule,
     TriggersModule,

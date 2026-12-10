@@ -1,7 +1,6 @@
 import { Module } from "@nestjs/common";
 import { RepositoriesModule } from "../database/repositories/repositories.module.js";
 import { RedisModule } from "../infrastructure/redis/redis.module.js";
-import { LeaseModule } from "../lease/lease.module.js";
 import { MetricsModule } from "../metrics/metrics.module.js";
 import { ShadowModule } from "../shadow/shadow.module.js";
 import { TriggersModule } from "../triggers/triggers.module.js";
@@ -22,7 +21,6 @@ import { PingCheckJob } from "./ping-check.job.js";
   imports: [
     RepositoriesModule,
     RedisModule,
-    LeaseModule,
     MetricsModule,
     ShadowModule,
     TriggersModule,

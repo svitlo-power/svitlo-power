@@ -1,4 +1,4 @@
-import { Logger, Module } from "@nestjs/common";
+import { Global, Logger, Module } from "@nestjs/common";
 import { ConfigType } from "@nestjs/config";
 import { randomUUID } from "node:crypto";
 import { RedisClientType } from "redis";
@@ -93,6 +93,10 @@ export function leaseProvider(token: symbol, key: string, scope: LeaseScope) {
   };
 }
 
+// Global so every consumer of a fence shares one lease instance: the Deye
+// polling job and the on-demand station-sync endpoint must contend on the
+// same token, not on two instances with different instance ids.
+@Global()
 @Module({
   imports: [RedisModule, MetricsModule],
   providers: [

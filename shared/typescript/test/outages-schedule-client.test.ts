@@ -110,6 +110,53 @@ test("normaliseRegions normalises the supported payload shapes", () => {
   ]);
 });
 
+test("normaliseRegions falls through falsy values like Python's or-chain", () => {
+  const result = normaliseRegions([
+    {
+      id: 0,
+      regionId: 25,
+      value: "",
+      name: "Kyiv",
+      dsos: [
+        { id: 0, dsoId: 902, name: "", value: "Yasno" },
+        { id: 903, name: "Other" },
+      ],
+    },
+  ]);
+
+  assert.deepEqual(result, [
+    {
+      id: 25,
+      value: "Kyiv",
+      label: "Kyiv",
+      dsos: [
+        { id: 902, name: "Yasno" },
+        { id: 903, name: "Other" },
+      ],
+    },
+  ]);
+});
+
+test("getRegions serves the cache within the TTL and refetches after it", async () => {
+  let now = 1_000_000;
+  let calls = 0;
+  const client = new YasnoClient({
+    now: () => now,
+    fetchJson: async () => {
+      calls += 1;
+      return [{ id: 25, value: "Kyiv", dsos: [] }];
+    },
+  });
+
+  await client.getRegions();
+  await client.getRegions();
+  assert.equal(calls, 1);
+
+  now += 300_001;
+  await client.getRegions();
+  assert.equal(calls, 2);
+});
+
 test("normaliseRegions rejects an unexpected payload", () => {
   assert.throws(
     () => normaliseRegions({ regions: "invalid" }),
@@ -232,6 +279,25 @@ test("parseSchedulesResponse keeps only Definite slots", () => {
   assert.deepEqual(parsed["41.1"]?.days[0]?.slots, [
     { start: 0, end: 4, type: "Definite" },
   ]);
+});
+
+test("parseSchedulesResponse rejects fractional slot bounds", () => {
+  assert.throws(
+    () =>
+      parseSchedulesResponse({
+        q: {
+          days: [
+            {
+              slots: [{ start: 0, end: 1.5, type: "Definite" }],
+              date: "2026-12-09T00:00:00Z",
+              status: "ScheduleApplies",
+            },
+          ],
+          updatedOn: "2026-12-09T10:00:00Z",
+        },
+      }),
+    YasnoValidationError,
+  );
 });
 
 test("parseSchedulesResponse rejects an invalid day date", () => {

@@ -151,7 +151,7 @@ groups:
                 type: prometheus
                 uid: prometheus
               editorMode: code
-              expr: sum(rate(processor_capability_outage_schedule_fetch_errors_total{job="svitlo-power-processing"}[5m])) > 0 and on() (processor_capability_outage_schedule_fetch_cutover_status{job="svitlo-power-processing"} == 1)
+              expr: sum(rate(processor_capability_outage_schedule_fetch_errors_total{job="svitlo-power-processing"}[5m])) > 0 and on(instance) (processor_capability_outage_schedule_fetch_cutover_status{job="svitlo-power-processing"} == 1)
               instant: true
               intervalMs: 1000
               maxDataPoints: 43200
@@ -179,7 +179,7 @@ groups:
                 type: prometheus
                 uid: prometheus
               editorMode: code
-              expr: (time() - max(processor_capability_outage_schedule_fetch_duration_seconds_count{job="svitlo-power-processing"}) > 900) and on() (processor_capability_outage_schedule_fetch_cutover_status{job="svitlo-power-processing"} == 1)
+              expr: (time() - max by (instance) (processor_capability_outage_schedule_fetch_duration_seconds_count{job="svitlo-power-processing"}) > 900) and on(instance) (processor_capability_outage_schedule_fetch_cutover_status{job="svitlo-power-processing"} == 1)
               instant: true
               intervalMs: 1000
               maxDataPoints: 43200
