@@ -440,6 +440,8 @@ export class BuildingWithSummaryResponseDto extends BuildingSummaryResponseDto {
 /** Body of `POST /internal/v1/buildings/summary`. Mirrors `BuildingsSummaryRequest`. */
 export class BuildingsSummaryRequestDto {
   @ApiProperty({ type: [String], description: "Building ids to summarize." })
+  @IsArray()
+  @IsString({ each: true })
   buildingIds!: string[];
 }
 

@@ -12,6 +12,7 @@ import {
   LoginHistoryResponseDto,
   StationConnectionResponseDto,
 } from "./internal-api.dto.js";
+import { formatPythonIso } from "./legacy-time.js";
 
 /**
  * Read surface of the Phase 6 internal API that has no admin-UI enrichment.
@@ -21,8 +22,9 @@ import {
  * live in {@link AdminReadController} since Phase 6.2a (#217): they mirror the
  * legacy admin responses, including Telegram-resolved names, so the back-end
  * proxy can forward them unchanged. Login history and Deye station
- * connections have no legacy admin list route to mirror, so they stay here
- * in their plain repository shape.
+ * connections stay here in their plain repository shape (the back-end
+ * proxies both since the #217 follow-up; the route response models strip
+ * the extra fields).
  */
 @ApiTags("internal-v1")
 @ApiBearerAuth("internal-token")
@@ -43,7 +45,13 @@ export class InternalReadController {
       "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
   })
   async getLoginHistory(@Param("id") id: string) {
-    return this.loginHistory.getLoginHistory(id);
+    const records = await this.loginHistory.getLoginHistory(id);
+    // The legacy admin payload serializes `loginTime` as a naive
+    // `datetime.isoformat()`; match it so the proxy is byte-identical.
+    return records.map((record) => ({
+      ...record,
+      loginTime: formatPythonIso(record.loginTime, false),
+    }));
   }
 
   @Get("station-connections")

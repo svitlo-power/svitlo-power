@@ -5,7 +5,10 @@ import { test } from "node:test";
 import { ValidationPipe } from "@nestjs/common";
 import { Types } from "mongoose";
 import { AdminReadService } from "../src/http/admin-read.service.js";
-import { ExtDataQueryDto } from "../src/http/admin-read.dto.js";
+import {
+  BuildingsSummaryRequestDto,
+  ExtDataQueryDto,
+} from "../src/http/admin-read.dto.js";
 import { toDataQuery } from "../src/http/ext-data-query.js";
 import { TelegramInfoService } from "../src/messages/delivery/telegram-info.service.js";
 import { COLUMN_DATA_TYPE } from "@svitlo-power/shared-typescript";
@@ -397,7 +400,7 @@ test("settings are grouped by category with the legacy snake_case shape", async 
   assert.equal(setting.setting_type, "localizable_text");
   assert.equal(setting.category_id, "cat-1");
   // Legacy naive-UTC isoformat: no zone suffix, six fractional digits.
-  assert.equal(setting.created_at, "2026-01-01T00:00:00.000000");
+  assert.equal(setting.created_at, "2026-01-01T00:00:00");
 });
 
 test("dashboard config mirrors the legacy get_config shape", async () => {
@@ -429,6 +432,20 @@ test("ext-data query DTO passes the global ValidationPipe with filters", async (
   });
   assert.equal(dto.filters?.[0].value, "true");
   assert.equal(dto.filters?.[0].dataType, COLUMN_DATA_TYPE.Boolean);
+});
+
+test("buildings summary DTO passes the global ValidationPipe", async () => {
+  // Same regression class as the ext-data filter: a DTO field with only
+  // `@ApiProperty` is rejected by `forbidNonWhitelisted`.
+  const pipe = new ValidationPipe({
+    whitelist: true,
+    forbidNonWhitelisted: true,
+  });
+  const dto = await pipe.transform(
+    { buildingIds: ["507f1f77bcf86cd799439011"] },
+    { type: "body", metatype: BuildingsSummaryRequestDto, data: "" },
+  );
+  assert.deepEqual(dto.buildingIds, ["507f1f77bcf86cd799439011"]);
 });
 
 test("the contract publishes every Phase 6.2a read endpoint", () => {
@@ -656,7 +673,7 @@ test("push devices and visit stats mirror the legacy shapes", async () => {
   const [device] = await service.listPushDevices();
   assert.equal(device.platform, "android");
   assert.deepEqual(device.buildings, []);
-  assert.equal(device.createdAt, "2026-01-01T00:00:00.000Z");
+  assert.equal(device.createdAt, "2026-01-01T00:00:00");
   const stats = await service.getVisitStats();
   assert.deepEqual(stats, { totalVisitors: 42, dailyVisitors: 3 });
 });

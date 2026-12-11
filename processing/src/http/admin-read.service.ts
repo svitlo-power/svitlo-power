@@ -39,6 +39,7 @@ import type {
   StationsDataQueryDto,
 } from "./admin-read.dto.js";
 import { toDataQuery } from "./ext-data-query.js";
+import { formatLegacyTimestamp, formatPythonIso } from "./legacy-time.js";
 
 const CHARGE_SOURCE_NONE: ChargeSource = "None";
 const CHARGE_SOURCE_GRID: ChargeSource = "Grid";
@@ -350,7 +351,10 @@ export class AdminReadService {
     const recordsCount = query.recordsCount ?? 250;
     const language = query.language ?? "en";
     const connectionNames = await this.stationConnections.getConnectionNames();
-    const stations = await this.stations.getAdminStations(connectionNames);
+    const allStations = await this.stations.getAdminStations(connectionNames);
+    // The legacy route reads through the repository default, which keeps
+    // enabled stations only.
+    const stations = allStations.filter((station) => station.enabled);
     const series = await Promise.all(
       stations.map(async (station) => {
         const records = await this.fetchStationRecords(station.id, query);
@@ -389,13 +393,17 @@ export class AdminReadService {
         stationName: station.stationName,
         connectionStatus: station.connectionStatus,
         gridInterconnectionType: station.gridInterconnectionType,
-        lastUpdateTime: station.lastUpdateTime?.toISOString() ?? null,
+        lastUpdateTime: station.lastUpdateTime
+          ? formatPythonIso(station.lastUpdateTime, false)
+          : null,
         installedCapacity: station.installedCapacity,
         batteryCapacity: station.batteryCapacity,
       },
       data: records.map((record) => ({
         ...record,
-        lastUpdateTime: record.lastUpdateTime?.toISOString() ?? null,
+        lastUpdateTime: record.lastUpdateTime
+          ? formatPythonIso(record.lastUpdateTime, false)
+          : null,
       })),
       dataCount: records.length,
     };
@@ -477,8 +485,8 @@ export class AdminReadService {
       disabledTopics: device.disabledTopics,
       buildings: device.buildingIds,
       appVersion: device.appVersion,
-      createdAt: device.createdAt.toISOString(),
-      lastSeen: device.lastSeen.toISOString(),
+      createdAt: formatPythonIso(device.createdAt, false),
+      lastSeen: formatPythonIso(device.lastSeen, false),
     }));
   }
 
@@ -1103,7 +1111,7 @@ function downsampleRecords(
     dischargePower: record.dischargePower ?? 0,
     chargePower: record.chargePower === null ? 0 : Math.abs(record.chargePower),
     consumptionPower: record.consumptionPower ?? 0,
-    date: (record.lastUpdateTime ?? new Date(0)).toISOString(),
+    date: formatPythonIso(record.lastUpdateTime ?? new Date(0), true),
   });
 
   if (!maxRecords || records.length <= maxRecords) {
@@ -1135,28 +1143,13 @@ function downsampleRecords(
         r.chargePower === null ? 0 : Math.abs(r.chargePower),
       ),
       consumptionPower: mean((r) => r.consumptionPower),
-      date: new Date(
-        startTime + ((i + 1) * totalDuration) / (nSegments + 1),
-      ).toISOString(),
+      date: formatPythonIso(
+        new Date(startTime + ((i + 1) * totalDuration) / (nSegments + 1)),
+        true,
+      ),
     });
   }
 
   result.push(toPoint(records[records.length - 1]));
   return result;
-}
-
-/**
- * Naive-UTC `datetime.isoformat()` shape: `YYYY-MM-DDTHH:mm:ss.ffffff`.
- *
- * The legacy timestamps carry no zone suffix and six fractional digits;
- * matching that keeps the proxied payload byte-identical to the legacy one.
- */
-function formatLegacyTimestamp(
-  value: Date | string | null | undefined,
-): string {
-  if (value === null || value === undefined) return "";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  const base = date.toISOString().slice(0, -1); // drop the trailing Z
-  return `${base}000`;
 }
