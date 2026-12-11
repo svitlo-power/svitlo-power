@@ -16,6 +16,7 @@ export interface UserRecord {
   isAdmin: boolean;
   reportMode: "ping" | "event" | null;
   hasApiKey: boolean;
+  apiKey: string | null;
 }
 
 /**
@@ -73,7 +74,7 @@ function toUserRecord(document: LeanDocument<UserSchemaClass>): UserRecord {
     isReporter: document.is_reporter,
     isAdmin: document.is_admin,
     reportMode: document.report_mode ?? null,
-    // The API key is a credential; only its presence is exposed.
     hasApiKey: document.api_key !== null && document.api_key !== undefined,
+    apiKey: document.api_key ?? null,
   };
 }

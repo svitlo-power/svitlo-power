@@ -42,6 +42,25 @@ def config(base_url: str, token: str | None = "token", timeout: float = 5.0):
     )
 
 
+async def test_empty_body_decodes_to_none():
+    """NestJS serializes a `null` return as an empty body.
+
+    Single-item Processing reads answer `null` for "absent"; the client must
+    surface that as None, not as an empty string, or proxy callers cannot
+    translate it to their legacy 404.
+    """
+
+    async def handler(request):
+        return web.Response(status=200, text="")
+
+    runner, base_url = await serve(handler)
+    try:
+        async with ProcessingClient(config(base_url)) as client:
+            assert await client.get("/internal/v1/buildings/507f1f77bcf86cd799439011") is None
+    finally:
+        await runner.cleanup()
+
+
 async def test_get_sends_the_bearer_token():
     seen = {}
 

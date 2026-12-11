@@ -4,6 +4,8 @@ import { MessageDeliveryModule } from "../messages/delivery/message-delivery.mod
 import { MetricsModule } from "../metrics/metrics.module.js";
 import { StationsModule } from "../stations/stations.module.js";
 import { TriggersModule } from "../triggers/triggers.module.js";
+import { AdminReadController } from "./admin-read.controller.js";
+import { AdminReadService } from "./admin-read.service.js";
 import { InternalReadController } from "./internal-read.controller.js";
 import { MessageDeliverController } from "./message-deliver.controller.js";
 import { MessagePreviewController } from "./message-preview.controller.js";
@@ -29,10 +31,11 @@ import { StationSyncController } from "./station-sync.controller.js";
   ],
   controllers: [
     InternalReadController,
+    AdminReadController,
     MessagePreviewController,
     MessageDeliverController,
     StationSyncController,
   ],
-  providers: [MessagePreviewService],
+  providers: [MessagePreviewService, AdminReadService],
 })
 export class InternalApiModule {}

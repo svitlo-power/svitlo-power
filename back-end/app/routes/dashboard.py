@@ -6,8 +6,11 @@ from fastapi_injector import Injected
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.services import DashboardService
+from app.settings import Settings
 from app.utils.jwt_dependencies import get_current_jwt_optional, jwt_required
+from app.routes.admin_reads import call_processing, get_or_404, via_processing
 from app.models.api import SaveBuildingRequest, PowerLogsRequest, PowerLogsResponse
+from shared.features import FeatureFlag
 from shared.models.api.dashboard import (
     BuildingResponse,
     BuildingSummaryResponse,
@@ -33,9 +36,18 @@ def register(app: FastAPI):
     @app.get("/api/dashboard/buildings")
     async def get_buildings(
         dashboard = Injected(DashboardService),
+        settings = Injected(Settings),
         current_claims: dict | None = Depends(get_current_jwt_optional),
     ) -> List[BuildingResponse]:
         all = current_claims.get("sub", False) is not None if current_claims else False
+        if via_processing(FeatureFlag.BUILDINGS_VIA_PROCESSING):
+            return await call_processing(
+                settings,
+                "buildings.list",
+                lambda client: client.get(
+                    "/internal/v1/buildings", params={"all": str(all).lower()}
+                ),
+            )
         return await dashboard.get_buildings(all=all)
 
 
@@ -43,21 +55,53 @@ def register(app: FastAPI):
     async def get_buildings_summary(
         body: BuildingsSummaryRequest,
         dashboard = Injected(DashboardService),
+        settings = Injected(Settings),
     ) -> List[BuildingSummaryResponse]:
+        if via_processing(FeatureFlag.BUILDING_SUMMARIES_VIA_PROCESSING):
+            return await call_processing(
+                settings,
+                "buildings.summary",
+                lambda client: client.post(
+                    "/internal/v1/buildings/summary",
+                    {"buildingIds": [str(b) for b in body.building_ids]},
+                ),
+            )
         return await dashboard.get_buildings_summary(body.building_ids)
 
 
     @app.get("/api/buildings/buildings")
     async def get_buildings_data(
         dashboard = Injected(DashboardService),
+        settings = Injected(Settings),
     ) -> List[BuildingWithSummaryResponse]:
+        if via_processing(FeatureFlag.BUILDING_SUMMARIES_VIA_PROCESSING):
+            return await call_processing(
+                settings,
+                "buildings.withSummary",
+                lambda client: client.get("/internal/v1/buildings/with-summary"),
+            )
         return await dashboard.get_buildings_with_summary()
 
 
     @app.get("/api/buildings/dashboardConfig")
     async def get_legacy_dashboard_config(
         dashboard = Injected(DashboardService),
+        settings = Injected(Settings),
     ) -> LegacyDashboardConfigResponse:
+        if via_processing(FeatureFlag.DASHBOARD_CONFIG_VIA_PROCESSING):
+            # The Processing payload carries the flat legacy fields
+            # alongside the nested schedule, so the alias reshapes it
+            # without a second call.
+            config = await call_processing(
+                settings,
+                "dashboardConfig.get",
+                lambda client: client.get("/internal/v1/dashboard-config"),
+            )
+            return LegacyDashboardConfigResponse(
+                title=config["title"],
+                enable_outages_schedule=config["enableOutagesSchedule"],
+                outages_schedule_queue=config["outagesScheduleQueue"],
+            )
         configs = await dashboard.get_config()
         return LegacyDashboardConfigResponse(
             title=configs.title,
@@ -69,7 +113,16 @@ def register(app: FastAPI):
     @app.get("/api/dashboard/config")
     async def get_dashboard_config(
         dashboard = Injected(DashboardService),
+        settings = Injected(Settings),
     ) -> DashboardConfigResponse:
+        if via_processing(FeatureFlag.DASHBOARD_CONFIG_VIA_PROCESSING):
+            # The route's response model strips the flat legacy fields,
+            # exactly as the legacy serialization excludes them.
+            return await call_processing(
+                settings,
+                "dashboardConfig.get",
+                lambda client: client.get("/internal/v1/dashboard-config"),
+            )
         return await dashboard.get_config()
 
 
@@ -87,7 +140,15 @@ def register(app: FastAPI):
         building_id: PydanticObjectId,
         _ = Depends(jwt_required),
         dashboard = Injected(DashboardService),
+        settings = Injected(Settings),
     ) -> EditBuildingResponse:
+        if via_processing(FeatureFlag.BUILDINGS_VIA_PROCESSING):
+            return await get_or_404(
+                settings,
+                "buildings.get",
+                f"/internal/v1/buildings/{building_id}",
+                "Building not found",
+            )
         building = await dashboard.get_building(building_id)
         if not building:
             raise HTTPException(status_code=404, detail="Building not found")
@@ -131,6 +192,7 @@ def register(app: FastAPI):
         building_id: PydanticObjectId,
         body: PowerLogsRequest,
         dashboard = Injected(DashboardService),
+        settings = Injected(Settings),
     ) -> PowerLogsResponse:
         try:
             start_date = datetime.fromisoformat(body.start_date.replace("Z", "+00:00"))
@@ -141,8 +203,23 @@ def register(app: FastAPI):
 
             if start_date >= end_date:
                 raise HTTPException(status_code=400, detail="startDate must be before endDate")
+        except HTTPException:
+            raise
         except Exception as e:
             raise HTTPException(status_code=400, detail=f"Invalid date format: {str(e)}")
+
+        if via_processing(FeatureFlag.POWER_LOGS_VIA_PROCESSING):
+            # The Processing answers 404 itself when the building is unknown
+            # or has no reporters; `call_processing` passes that status
+            # through, so the legacy 404 contract is preserved.
+            return await call_processing(
+                settings,
+                "powerLogs.query",
+                lambda client: client.post(
+                    f"/internal/v1/buildings/{building_id}/power-logs",
+                    {"startDate": body.start_date, "endDate": body.end_date},
+                ),
+            )
 
         power_logs = await dashboard.get_power_logs(building_id, start_date, end_date)
         if not power_logs:

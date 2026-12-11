@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import {
   IsBoolean,
+  IsDefined,
   IsIn,
   IsInt,
   IsOptional,
@@ -106,6 +107,10 @@ export class FilterConfigDto {
     description:
       "Date filters take a DateValue or DateRangeValue; other types take a scalar or ObjectId string.",
   })
+  // `@IsDefined` whitelists the field for the global ValidationPipe
+  // (`forbidNonWhitelisted`): without a validator decorator the pipe
+  // rejects every filter value as an unknown property.
+  @IsDefined()
   value!: unknown;
 }
 
@@ -283,4 +288,10 @@ export class UserResponseDto {
       "Whether an API key is set. The key itself is a credential and is never returned.",
   })
   hasApiKey!: boolean;
+  @ApiProperty({
+    nullable: true,
+    description:
+      "Stored reporter API key. Carried only on the admin read surface (#217), which mirrors the legacy `apiKey` field the admin UI displays; the domain view above keeps exposing presence only.",
+  })
+  apiKey!: string | null;
 }

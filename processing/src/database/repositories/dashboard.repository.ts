@@ -116,6 +116,22 @@ export class DashboardRepository {
   }
 
   /**
+   * Loads one building by document id, or null when absent.
+   *
+   * Mirrors `DashboardReadRepository.get_building`, which the admin edit
+   * route uses. The `station` and `report_users` links are resolved to ids
+   * exactly as {@link getBuildings} resolves them.
+   */
+  async getBuildingById(id: string): Promise<BuildingRecord | null> {
+    if (!isObjectId(id)) return null;
+    const document = await this.buildingModel
+      .findById(new Types.ObjectId(id))
+      .lean<(BuildingSchemaClass & { _id: unknown }) | null>()
+      .exec();
+    return document === null ? null : toBuildingRecord(document);
+  }
+
+  /**
    * Loads a single station by document id.
    *
    * Mirrors `StationsReadRepository.get_station`, which the discharge estimate

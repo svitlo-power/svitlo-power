@@ -24,6 +24,9 @@ import { MessageRenderService } from "../messages/delivery/message-render.servic
 import { MessageSenderRegistry } from "../messages/delivery/message-sender-registry.js";
 import { MessagePreviewController } from "./message-preview.controller.js";
 import { MessagePreviewService } from "./message-preview.service.js";
+import { AdminReadController } from "./admin-read.controller.js";
+import { AdminReadService } from "./admin-read.service.js";
+import { TelegramInfoService } from "../messages/delivery/telegram-info.service.js";
 import { StationSyncController } from "./station-sync.controller.js";
 import { StationSyncService } from "../stations/station-sync.service.js";
 import { StationsRepository } from "../database/repositories/stations.repository.js";
@@ -47,6 +50,7 @@ import { DEYE_POLLING_LEASE } from "../tokens.js";
   imports: [ConfigModule.forRoot({ isGlobal: true, load: [processingConfig] })],
   controllers: [
     InternalReadController,
+    AdminReadController,
     MessagePreviewController,
     MessageDeliverController,
     StationSyncController,
@@ -65,6 +69,8 @@ import { DEYE_POLLING_LEASE } from "../tokens.js";
     { provide: StationsDataRepository, useValue: {} },
     { provide: UsersRepository, useValue: {} },
     { provide: MessagePreviewService, useValue: {} },
+    { provide: AdminReadService, useValue: {} },
+    { provide: TelegramInfoService, useValue: {} },
     { provide: StationSyncService, useValue: {} },
     { provide: StationsRepository, useValue: {} },
     { provide: RefreshCoordinator, useValue: {} },

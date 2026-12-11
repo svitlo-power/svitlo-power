@@ -16,7 +16,10 @@ from app.models.api import (
     PushTopicStateRequest,
 )
 from app.services import PushService, PushMessage
+from app.settings import Settings
+from app.routes.admin_reads import call_processing, via_processing
 from app.utils.jwt_dependencies import jwt_required
+from shared.features import FeatureFlag
 
 
 logger = logging.getLogger(__name__)
@@ -82,7 +85,16 @@ def register(app: FastAPI):
     async def get_all_topics(
         _ = Depends(jwt_required),
         push = Injected(PushService),
+        settings = Injected(Settings),
     ) -> List[PushTopicAdminResponse]:
+        if via_processing(FeatureFlag.PUSH_TOPICS_VIA_PROCESSING):
+            # Only the admin list moves. The public enabled-only topics
+            # route and the device routes stay on the back-end.
+            return await call_processing(
+                settings,
+                "pushTopics.list",
+                lambda client: client.get("/internal/v1/push-topics"),
+            )
         return await push.get_all_topics()
 
 
@@ -102,7 +114,14 @@ def register(app: FastAPI):
     async def get_devices(
         _ = Depends(jwt_required),
         push = Injected(PushService),
+        settings = Injected(Settings),
     ) -> List[PushDeviceResponse]:
+        if via_processing(FeatureFlag.PUSH_DEVICES_VIA_PROCESSING):
+            return await call_processing(
+                settings,
+                "pushDevices.list",
+                lambda client: client.get("/internal/v1/push-devices"),
+            )
         return await push.get_all_devices()
 
 

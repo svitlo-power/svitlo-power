@@ -18,6 +18,32 @@ export interface StationRecord {
 }
 
 /**
+ * Full admin view of a station, mirroring the legacy
+ * `POST /api/stations/stations` response item.
+ *
+ * `connectionName` is resolved by the caller from the station-connections
+ * repository, exactly as the legacy route resolves it.
+ */
+export interface StationAdminRecord {
+  id: string;
+  /** Deye station id, used for API calls. */
+  stationId: number | null;
+  stationName: string | null;
+  stationAlias: Record<string, string> | null;
+  connectionStatus: string | null;
+  gridInterconnectionType: string | null;
+  lastUpdateTime: Date | null;
+  installedCapacity: number | null;
+  batteryCapacity: number;
+  dischargeTargetSoc: number | null;
+  chargeTargetSoc: number | null;
+  enabled: boolean;
+  order: number;
+  connectionId: string | null;
+  connectionName: string | null;
+}
+
+/**
  * Access to stations.
  *
  * Reads mirror `StationsReadRepository.get_stations` from `shared/python`;
@@ -41,6 +67,40 @@ export class StationsRepository {
       .lean<LeanDocument<StationSchemaClass>[]>()
       .exec();
     return documents.map(toStationRecord);
+  }
+
+  /**
+   * All stations for the admin list, `order`-sorted.
+   *
+   * Mirrors `StationsReadRepository.get_stations(all=True)` plus the legacy
+   * route's `connectionName` resolution and `batteryCapacity or 0.0`
+   * default. `connectionNames` maps connection id to display name.
+   */
+  async getAdminStations(
+    connectionNames: Map<string, string>,
+  ): Promise<StationAdminRecord[]> {
+    const documents = await this.model
+      .find()
+      .sort({ order: 1 })
+      .lean<LeanDocument<StationSchemaClass>[]>()
+      .exec();
+    return documents.map((document) =>
+      toStationAdminRecord(document, connectionNames),
+    );
+  }
+
+  /** One station for the admin view, or null when absent. */
+  async getAdminStation(
+    stationId: string,
+    connectionNames: Map<string, string>,
+  ): Promise<StationAdminRecord | null> {
+    const document = await this.model
+      .findById(stationId)
+      .lean<LeanDocument<StationSchemaClass> | null>()
+      .exec();
+    return document === null
+      ? null
+      : toStationAdminRecord(document, connectionNames);
   }
 
   /** One station by its Mongo `_id`, or null when absent. */
@@ -157,5 +217,34 @@ function toStationRecord(
     connectionId: document.connection_id
       ? String(document.connection_id)
       : null,
+  };
+}
+
+function toStationAdminRecord(
+  document: LeanDocument<StationSchemaClass>,
+  connectionNames: Map<string, string>,
+): StationAdminRecord {
+  const connectionId = document.connection_id
+    ? String(document.connection_id)
+    : null;
+  return {
+    id: documentId(document),
+    stationId: document.station_id ?? null,
+    stationName: document.station_name ?? null,
+    stationAlias: document.station_alias ?? null,
+    connectionStatus: document.connection_status ?? null,
+    gridInterconnectionType: document.grid_interconnection_type ?? null,
+    lastUpdateTime: document.last_update_time ?? null,
+    installedCapacity: document.installed_capacity ?? null,
+    batteryCapacity: document.battery_capacity ?? 0,
+    dischargeTargetSoc: document.discharge_target_soc ?? null,
+    chargeTargetSoc: document.charge_target_soc ?? null,
+    enabled: document.enabled,
+    order: document.order,
+    connectionId,
+    connectionName:
+      connectionId === null
+        ? null
+        : (connectionNames.get(connectionId) ?? null),
   };
 }

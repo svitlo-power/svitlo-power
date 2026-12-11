@@ -64,6 +64,24 @@ export class ChatsRepository {
     return documents.map(toAllowedChatRecord);
   }
 
+  /** One allowed chat by id, or null when absent. */
+  async getAllowedChat(id: string): Promise<AllowedChatRecord | null> {
+    const document = await this.allowedChatModel
+      .findById(id)
+      .lean<LeanDocument<AllowedChatSchemaClass> | null>()
+      .exec();
+    return document === null ? null : toAllowedChatRecord(document);
+  }
+
+  /** One chat request by id, or null when absent. */
+  async getChatRequest(id: string): Promise<ChatRequestRecord | null> {
+    const document = await this.chatRequestModel
+      .findById(id)
+      .lean<LeanDocument<ChatRequestSchemaClass> | null>()
+      .exec();
+    return document === null ? null : toChatRequestRecord(document);
+  }
+
   /** Whether this chat is already allowed for the given bot. */
   async getIsChatAllowed(chatId: string, botId: string): Promise<boolean> {
     const document = await this.allowedChatModel
