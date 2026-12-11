@@ -173,14 +173,22 @@ handling and the Deye `station_id` vs. `StationData.station_id` asymmetry in
 | `GET /health/ready`                                          | Readiness probe (Redis + last build)                                                |
 | `GET /health`                                                | Detailed health report                                                              |
 | `POST /internal/v1/snapshots/refresh`                        | Coalesced refresh trigger                                                           |
-| `GET /internal/v1/bots[/{id}]`                               | Bots (Phase 6.0 read surface)                                                       |
-| `GET /internal/v1/allowed-chats`, `/chat-requests`           | Chats (Phase 6.0)                                                                   |
-| `GET /internal/v1/messages[/{id}]`                           | Messages (Phase 6.0)                                                                |
+| `GET /internal/v1/bots[/{id}]`                               | Bots with Telegram-resolved names (Phase 6.2a admin reads)                          |
+| `GET /internal/v1/allowed-chats[/{id}]`, `/chat-requests[/{id}]`, `/chats/{id}` | Chats with Telegram-resolved names (Phase 6.2a)                        |
+| `GET /internal/v1/messages[/{id}]`                           | Messages with Telegram-resolved names (Phase 6.2a)                                  |
 | `POST /internal/v1/messages/preview`                         | Render a message preview with QuickJS (Phase 6.1). Never sends, queues or persists. |
 | `POST /internal/v1/messages/deliver`                         | Send an already-rendered message once (Phase 6.6). Idempotent per `deliveryId`.     |
-| `GET /internal/v1/ext-devices`                               | Reporting devices (Phase 6.0)                                                       |
-| `GET /internal/v1/users[/{id}]`, `/users/{id}/login-history` | Domain users (Phase 6.0)                                                            |
-| `GET /internal/v1/push-topics`                               | Push topics (Phase 6.0)                                                             |
+| `GET /internal/v1/buildings[/{id}]`                          | Buildings for the admin UI (Phase 6.2a)                                             |
+| `POST /internal/v1/buildings/{id}/power-logs`                | Date-range power-logs query (Phase 6.2a). Cannot be served from a snapshot.         |
+| `GET /internal/v1/stations[/{id}]`                           | Stations for the admin UI, with `connectionName` (Phase 6.2a)                       |
+| `GET /internal/v1/outage-schedules/regions`                  | Yasno regions with providers. Live fetch (Phase 6.2a)                               |
+| `GET /internal/v1/outage-schedules/providers/{region}`       | Yasno providers for a region. Live fetch (Phase 6.2a)                               |
+| `GET /internal/v1/outage-schedules/queues/{regionId}/{dsoId}` | Yasno queue names. Live fetch (Phase 6.2a)                                         |
+| `GET /internal/v1/outage-schedules/schedule/{queue}`         | Cached schedule for a queue, from the Redis hash (Phase 6.2a)                       |
+| `POST /internal/v1/ext-data/query`, `GET /internal/v1/ext-data/{id}` | Paginated ext-data query + single record (Phase 6.2a)                    |
+| `GET /internal/v1/ext-devices[/{id}]`                        | Reporting devices with latest grid state (Phase 6.2a)                               |
+| `GET /internal/v1/users[/{id}]`, `/users/{id}/login-history` | Domain users (Phase 6.2a admin shape; login history stays Phase 6.0)                |
+| `GET /internal/v1/push-topics[/{key}]`                       | Push topics with subscriber counts (Phase 6.2a)                                     |
 | `GET /internal/v1/station-connections[/{id}]`                | Deye connections (Phase 6.0)                                                        |
 | `POST /internal/v1/stations/{id}/sync`                       | Sync one station's Deye connection now (Phase 6.3b). `{id}` is the Mongo `_id`.     |
 
@@ -571,6 +579,43 @@ npm run contract:update -w svitlo-power-processing
 
 `test/openapi-contract.test.ts` fails when the committed file no longer matches
 what the service serves.
+
+### Admin reads (6.2a, #217)
+
+The admin read paths moved behind this API one resource at a time. The
+back-end keeps the admin JWT check and forwards to `/internal/v1` when the
+resource's flag is on; the payloads mirror the legacy admin responses
+(Telegram-resolved bot/chat/channel names with the legacy
+`"Invalid … identifier"` fallbacks, station `connectionName`, ext-device
+`gridState`, push-topic `subscribers`, user `apiKey`), so the admin UI
+cannot observe the cutover.
+
+| Resource       | Flag                              | Legacy route(s) served through Processing when on        |
+| -------------- | --------------------------------- | -------------------------------------------------------- |
+| Buildings      | `FEATURE_BUILDINGS_VIA_PROCESSING` | `GET /api/dashboard/buildings[/{id}]`                    |
+| Power logs     | `FEATURE_POWER_LOGS_VIA_PROCESSING` | `POST /api/dashboard/buildings/{id}/power-logs` (and alias) |
+| Stations       | `FEATURE_STATIONS_VIA_PROCESSING` | `POST /api/stations/stations`                            |
+| Outage schedules | `FEATURE_OUTAGE_SCHEDULES_VIA_PROCESSING` | `GET /api/outagesSchedule/regions|providers/{region}|queues/{region}/{dso}|outagesSchedule/{queue}` |
+| Users          | `FEATURE_USERS_VIA_PROCESSING`    | `POST /api/users/users` (acting admin still filtered out) |
+| Bots           | `FEATURE_BOTS_VIA_PROCESSING`     | `GET /api/bots`                                          |
+| Chats          | `FEATURE_CHATS_VIA_PROCESSING`    | `POST /api/chats/allowedChats`, `POST /api/chats/chatRequests` |
+| Messages       | `FEATURE_MESSAGES_VIA_PROCESSING` | `GET /api/messages/messages`, `GET /api/messages/message/{id}` |
+| Ext data       | `FEATURE_EXT_DATA_VIA_PROCESSING` | `POST /api/ext-data/list`, `GET /api/ext-data/{id}` (reads only) |
+| Ext devices    | `FEATURE_EXT_DEVICES_VIA_PROCESSING` | `GET /api/ext-device`                                 |
+| Push topics    | `FEATURE_PUSH_TOPICS_VIA_PROCESSING` | `GET /api/push/topics/all` (admin list only)          |
+
+All flags default off: the back-end reads MongoDB directly, exactly as
+before 6.2a. **Rollback is a flag flip** (`FEATURE_<RESOURCE>_VIA_PROCESSING=false`
++ back-end restart) — no deploy, well under the 2-minute budget. A Processing
+failure surfaces as `502`/`503` from the proxy; it never silently falls back
+to MongoDB, so a broken cutover stays visible.
+
+Writes are untouched by 6.2a (they move in 6.2b), and the grid-reporter
+contract survives unchanged: `POST /api/ext-data/grid-power` and
+`POST /api/ext-device/ping` stay on the back-end, as do the public push
+device/topic routes. The legacy MongoDB read code stays in place as the
+rollback path until each resource's cutover is verified in production;
+removing it is the 6.2b exit condition, not part of this issue.
 
 ## Development
 
