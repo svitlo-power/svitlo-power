@@ -15,5 +15,6 @@ export * from "./station-connection.schema.js";
 export * from "./station-data.schema.js";
 export * from "./station.schema.js";
 export * from "./system-setting.schema.js";
+export * from "./system-setting-category.schema.js";
 export * from "./user.schema.js";
 export * from "./visit-counter.schema.js";

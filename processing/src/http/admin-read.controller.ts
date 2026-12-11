@@ -23,6 +23,7 @@ import {
   BotAdminResponseDto,
   BuildingResponseDto,
   ChatRequestAdminResponseDto,
+  DashboardConfigResponseDto,
   ExtDataPageResponseDto,
   ExtDataQueryDto,
   ExtDataResponseDto,
@@ -32,6 +33,8 @@ import {
   PowerLogsRequestDto,
   PowerLogsResponseDto,
   PushTopicAdminResponseDto,
+  SettingResponseDto,
+  SettingsGroupedResponseDto,
   StationAdminResponseDto,
   UnitScheduleDto,
   UserAdminResponseDto,
@@ -521,6 +524,57 @@ export class AdminReadController {
   })
   async getPushTopic(@Param("key") key: string) {
     return this.adminReads.getPushTopic(key);
+  }
+
+  // -- Settings ------------------------------------------------------------
+
+  @Get("settings")
+  @ApiOperation({
+    summary:
+      "Settings grouped by category. Optional repeated `?keys=` filter, as the legacy route accepts.",
+  })
+  @ApiResponse({ status: 200, type: SettingsGroupedResponseDto })
+  @ApiResponse({
+    status: 401,
+    type: ErrorResponseDto,
+    description: UNAUTHORIZED_DESCRIPTION,
+  })
+  async listSettings(@Query("keys") keys?: string | string[]) {
+    const keyList =
+      keys === undefined
+        ? undefined
+        : (Array.isArray(keys) ? keys : [keys]).flatMap((value) =>
+            value.split(","),
+          );
+    return this.adminReads.listSettings(keyList);
+  }
+
+  @Get("settings/:key")
+  @ApiOperation({ summary: "Single setting by key, or `null` when absent." })
+  @ApiResponse({ status: 200, type: SettingResponseDto })
+  @ApiResponse({
+    status: 401,
+    type: ErrorResponseDto,
+    description: UNAUTHORIZED_DESCRIPTION,
+  })
+  async getSetting(@Param("key") key: string) {
+    return this.adminReads.getSetting(key);
+  }
+
+  // -- Dashboard config ------------------------------------------------------
+
+  @Get("dashboard-config")
+  @ApiOperation({
+    summary: "Dashboard config built from settings (title + outages schedule).",
+  })
+  @ApiResponse({ status: 200, type: DashboardConfigResponseDto })
+  @ApiResponse({
+    status: 401,
+    type: ErrorResponseDto,
+    description: UNAUTHORIZED_DESCRIPTION,
+  })
+  async getDashboardConfig() {
+    return this.adminReads.getDashboardConfig();
   }
 }
 

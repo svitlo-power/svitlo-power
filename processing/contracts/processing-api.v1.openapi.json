@@ -1331,6 +1331,120 @@
         "tags": ["internal-v1"]
       }
     },
+    "/internal/v1/settings": {
+      "get": {
+        "operationId": "AdminReadController_listSettings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsGroupedResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Settings grouped by category. Optional repeated `?keys=` filter, as the legacy route accepts.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/settings/{key}": {
+      "get": {
+        "operationId": "AdminReadController_getSetting",
+        "parameters": [
+          {
+            "name": "key",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Single setting by key, or `null` when absent.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/dashboard-config": {
+      "get": {
+        "operationId": "AdminReadController_getDashboardConfig",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardConfigResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Dashboard config built from settings (title + outages schedule).",
+        "tags": ["internal-v1"]
+      }
+    },
     "/internal/v1/messages/preview": {
       "post": {
         "operationId": "MessagePreviewController_preview",
@@ -2328,6 +2442,143 @@
           "enabled",
           "order",
           "subscribers"
+        ]
+      },
+      "SettingsGroupedResponseDto": {
+        "type": "object",
+        "properties": {
+          "categories": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CategorySettingsResponseDto"
+            }
+          }
+        },
+        "required": ["categories"]
+      },
+      "SettingResponseDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "description": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "setting_type": {
+            "type": "string",
+            "enum": [
+              "number",
+              "text",
+              "datetime",
+              "timestamp",
+              "boolean",
+              "select",
+              "localizable_text"
+            ]
+          },
+          "default_value": {
+            "type": "object",
+            "description": "Default value (`SystemSettingValue`)."
+          },
+          "value": {
+            "type": "object",
+            "nullable": true,
+            "description": "Current value, or null when unset (`SystemSettingValue`)."
+          },
+          "validation": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": true,
+            "description": "Validation rules (min/max, regex, options), when present."
+          },
+          "editable": {
+            "type": "boolean"
+          },
+          "category_id": {
+            "type": "string",
+            "description": "Owning category id."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "description",
+          "setting_type",
+          "default_value",
+          "value",
+          "validation",
+          "editable",
+          "category_id",
+          "created_at",
+          "updated_at"
+        ]
+      },
+      "OutagesScheduleConfigDto": {
+        "type": "object",
+        "properties": {
+          "enable": {
+            "type": "boolean"
+          },
+          "regionId": {
+            "type": "object",
+            "nullable": true,
+            "description": "Yasno region id (number) or legacy region name (string)."
+          },
+          "dsoId": {
+            "type": "object",
+            "nullable": true,
+            "description": "Yasno provider id (number) or legacy provider name (string)."
+          },
+          "queue": {
+            "type": "object",
+            "nullable": true
+          }
+        },
+        "required": ["enable", "regionId", "dsoId", "queue"]
+      },
+      "DashboardConfigResponseDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "outagesSchedule": {
+            "$ref": "#/components/schemas/OutagesScheduleConfigDto"
+          },
+          "enableOutagesSchedule": {
+            "type": "boolean"
+          },
+          "outagesScheduleQueue": {
+            "type": "object",
+            "nullable": true
+          }
+        },
+        "required": [
+          "title",
+          "outagesSchedule",
+          "enableOutagesSchedule",
+          "outagesScheduleQueue"
         ]
       },
       "MessagePreviewRequestDto": {

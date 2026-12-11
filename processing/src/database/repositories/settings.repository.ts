@@ -1,10 +1,19 @@
 import { Injectable } from "@nestjs/common";
 import { InjectModel } from "@nestjs/mongoose";
 import {
+  SystemSettingCategoryDocument,
+  SystemSettingCategorySchemaClass,
   SystemSettingDocument,
   SystemSettingSchemaClass,
 } from "@svitlo-power/shared-typescript/schemas";
 import { Model } from "mongoose";
+
+/** `SystemSettingCategory` view. */
+export interface SystemSettingCategoryRecord {
+  id: string;
+  key: string;
+  label: Record<string, string>;
+}
 
 /**
  * Read-only access to `system_settings`.
@@ -18,7 +27,36 @@ export class SettingsRepository {
   constructor(
     @InjectModel("SystemSetting")
     private readonly model: Model<SystemSettingDocument>,
+    @InjectModel("SystemSettingCategory")
+    private readonly categoryModel: Model<SystemSettingCategoryDocument>,
   ) {}
+
+  /** Every setting document, unfiltered. */
+  async getAllSettings(): Promise<SystemSettingSchemaClass[]> {
+    return this.model.find().lean<SystemSettingSchemaClass[]>().exec();
+  }
+
+  /** One setting by key, or null when absent. */
+  async getSetting(key: string): Promise<SystemSettingSchemaClass | null> {
+    const document = await this.model
+      .findOne({ key })
+      .lean<SystemSettingSchemaClass | null>()
+      .exec();
+    return document ?? null;
+  }
+
+  /** Every settings category. */
+  async getCategories(): Promise<SystemSettingCategoryRecord[]> {
+    const documents = await this.categoryModel
+      .find()
+      .lean<(SystemSettingCategorySchemaClass & { _id: unknown })[]>()
+      .exec();
+    return documents.map((document) => ({
+      id: String(document._id),
+      key: document.key,
+      label: document.label ?? {},
+    }));
+  }
 
   async getSettingsByKeys(
     keys: string[],

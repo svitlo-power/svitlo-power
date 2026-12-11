@@ -288,6 +288,103 @@ export class YasnoProviderDto {
   @ApiProperty() name!: string;
 }
 
+/**
+ * Mirrors `SettingResponse` (`back-end/app/models/api/settings.py`).
+ *
+ * `value`/`defaultValue` are `SystemSettingValue`: number, string, boolean,
+ * datetime (ISO string on the wire) or a localized-text map.
+ */
+export class SettingResponseDto {
+  @ApiProperty() key!: string;
+  @ApiProperty({ type: "object", additionalProperties: { type: "string" } })
+  label!: Record<string, string>;
+  @ApiProperty({ type: "object", additionalProperties: { type: "string" } })
+  description!: Record<string, string>;
+  @ApiProperty({
+    enum: [
+      "number",
+      "text",
+      "datetime",
+      "timestamp",
+      "boolean",
+      "select",
+      "localizable_text",
+    ],
+  })
+  setting_type!: string;
+  @ApiProperty({ description: "Default value (`SystemSettingValue`)." })
+  default_value!: unknown;
+  @ApiProperty({
+    nullable: true,
+    description: "Current value, or null when unset (`SystemSettingValue`).",
+  })
+  value!: unknown;
+  @ApiProperty({
+    nullable: true,
+    type: "object",
+    additionalProperties: true,
+    description: "Validation rules (min/max, regex, options), when present.",
+  })
+  validation!: Record<string, unknown> | null;
+  @ApiProperty() editable!: boolean;
+  @ApiProperty({ description: "Owning category id." })
+  category_id!: string;
+  @ApiProperty({ type: String, format: "date-time" }) created_at!: string;
+  @ApiProperty({ type: String, format: "date-time" }) updated_at!: string;
+}
+
+/** Mirrors `CategorySettingsResponse`. */
+export class CategorySettingsResponseDto {
+  @ApiProperty() id!: string;
+  @ApiProperty({ type: "object", additionalProperties: { type: "string" } })
+  label!: Record<string, string>;
+  @ApiProperty({ type: [SettingResponseDto] }) settings!: SettingResponseDto[];
+}
+
+/** Mirrors `SettingsGroupedResponse`. */
+export class SettingsGroupedResponseDto {
+  @ApiProperty({
+    type: "object",
+    additionalProperties: {
+      $ref: "#/components/schemas/CategorySettingsResponseDto",
+    },
+  })
+  categories!: Record<string, CategorySettingsResponseDto>;
+}
+
+/** Mirrors `OutagesScheduleConfig`. */
+export class OutagesScheduleConfigDto {
+  @ApiProperty() enable!: boolean;
+  @ApiProperty({
+    nullable: true,
+    description: "Yasno region id (number) or legacy region name (string).",
+  })
+  regionId!: number | string | null;
+  @ApiProperty({
+    nullable: true,
+    description: "Yasno provider id (number) or legacy provider name (string).",
+  })
+  dsoId!: number | string | null;
+  @ApiProperty({ nullable: true }) queue!: string | null;
+}
+
+/**
+ * Mirrors `DashboardConfigResponse` (shared dashboard API).
+ *
+ * `enableOutagesSchedule`/`outagesScheduleQueue` are excluded from the
+ * legacy serialization; they are carried here so the back-end's legacy
+ * alias route (`GET /api/buildings/dashboardConfig`) can reshape the
+ * payload without a second call.
+ */
+export class DashboardConfigResponseDto {
+  @ApiProperty({ type: "object", additionalProperties: { type: "string" } })
+  title!: Record<string, string>;
+  @ApiProperty({ type: OutagesScheduleConfigDto })
+  outagesSchedule!: OutagesScheduleConfigDto;
+  @ApiProperty() enableOutagesSchedule!: boolean;
+  @ApiProperty({ nullable: true }) outagesScheduleQueue!: string | null;
+}
+
 /** Mirrors `UnitSchedule` from the Redis `outages_schedule` hash. */
 export class UnitScheduleDto {
   @ApiProperty({

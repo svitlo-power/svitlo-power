@@ -1,5 +1,11 @@
 import { Injectable, Optional } from "@nestjs/common";
-import { YasnoClient } from "@svitlo-power/shared-typescript";
+import {
+  buildDashboardConfig,
+  DASHBOARD_SETTING_KEYS,
+  DEFAULT_DASHBOARD_TITLE,
+  YasnoClient,
+} from "@svitlo-power/shared-typescript";
+import type { SystemSettingSchemaClass } from "@svitlo-power/shared-typescript/schemas";
 import { BotsRepository } from "../database/repositories/bots.repository.js";
 import { ChatsRepository } from "../database/repositories/chats.repository.js";
 import { DashboardRepository } from "../database/repositories/dashboard.repository.js";
@@ -9,6 +15,7 @@ import { MessagesRepository } from "../database/repositories/messages.repository
 import { OutagesScheduleRepository } from "../database/repositories/outages-schedule.repository.js";
 import { PushDevicesRepository } from "../database/repositories/push-devices.repository.js";
 import { PushTopicsRepository } from "../database/repositories/push-topics.repository.js";
+import { SettingsRepository } from "../database/repositories/settings.repository.js";
 import { StationConnectionsRepository } from "../database/repositories/station-connections.repository.js";
 import { StationsDataRepository } from "../database/repositories/stations-data.repository.js";
 import { StationsRepository } from "../database/repositories/stations.repository.js";
@@ -51,6 +58,7 @@ export class AdminReadService {
     private readonly users: UsersRepository,
     private readonly schedules: OutagesScheduleRepository,
     private readonly telegram: TelegramInfoService,
+    private readonly settings: SettingsRepository,
     // Optional so Nest does not try to inject the client type; tests pass a
     // fake Yasno client explicitly.
     @Optional() yasno?: YasnoClient,
@@ -522,6 +530,88 @@ export class AdminReadService {
     return Math.trunc(total);
   }
 
+  // -- Settings ------------------------------------------------------------
+
+  /**
+   * Settings grouped by category, mirroring
+   * `SettingsService.get_settings_grouped_by_category`.
+   *
+   * A setting without a category, or pointing at a missing category, throws
+   * exactly as the legacy service does (the route answers 500); silently
+   * dropping it would hide data corruption from the admin UI.
+   */
+  async listSettings(keys?: string[]) {
+    const settings =
+      keys !== undefined && keys.length > 0
+        ? [...(await this.settings.getSettingsByKeys(keys)).values()]
+        : await this.settings.getAllSettings();
+    const categories = await this.settings.getCategories();
+    const categoriesById = new Map(
+      categories.map((category) => [category.id, category]),
+    );
+
+    const grouped: Record<
+      string,
+      {
+        id: string;
+        label: Record<string, string>;
+        settings: ReturnType<typeof toSettingResponse>[];
+      }
+    > = {};
+    for (const setting of settings) {
+      if (!setting.category_id) {
+        throw new Error(`Setting '${setting.key}' has no category reference`);
+      }
+      const categoryId = String(setting.category_id);
+      const category = categoriesById.get(categoryId);
+      if (category === undefined) {
+        throw new Error(
+          `Setting '${setting.key}' references missing category '${categoryId}'`,
+        );
+      }
+      grouped[categoryId] ??= {
+        id: categoryId,
+        label: category.label,
+        settings: [],
+      };
+      grouped[categoryId].settings.push(toSettingResponse(setting));
+    }
+    return { categories: grouped };
+  }
+
+  /** One setting by key, or null when absent. */
+  async getSetting(key: string) {
+    const setting = await this.settings.getSetting(key);
+    return setting === null ? null : toSettingResponse(setting);
+  }
+
+  // -- Dashboard config ------------------------------------------------------
+
+  /**
+   * Dashboard config from settings, mirroring
+   * `ReadOnlyDashboardService.get_config` via the shared
+   * {@link buildDashboardConfig} the snapshot builder uses.
+   */
+  async getDashboardConfig() {
+    const [title, enabled, region, dso, queue] = await Promise.all([
+      this.settings.getLocalizableText(
+        DASHBOARD_SETTING_KEYS.title,
+        DEFAULT_DASHBOARD_TITLE,
+      ),
+      this.settings.getBoolean(
+        DASHBOARD_SETTING_KEYS.outagesScheduleEnabled,
+        false,
+      ),
+      this.settings.getValue(
+        DASHBOARD_SETTING_KEYS.outagesScheduleRegion,
+        null,
+      ),
+      this.settings.getValue(DASHBOARD_SETTING_KEYS.outagesScheduleDso, null),
+      this.settings.getText(DASHBOARD_SETTING_KEYS.outagesScheduleQueue, ""),
+    ]);
+    return buildDashboardConfig({ title, enabled, region, dso, queue });
+  }
+
   // -- Telegram name helpers -------------------------------------------------
 
   private async botName(botId: string | null): Promise<string> {
@@ -563,4 +653,31 @@ export class AdminReadService {
     const last = await this.extData.getLastExtDataByUserId(userId);
     return last === null ? null : last.gridState;
   }
+}
+
+/**
+ * Mirrors `SettingResponse.from_model`: snake_case keys, ISO timestamps
+ * (empty string when unset), and a hard failure on a missing category.
+ */
+function toSettingResponse(setting: SystemSettingSchemaClass) {
+  if (!setting.category_id) {
+    throw new Error(`Setting '${setting.key}' has no category reference`);
+  }
+  return {
+    key: setting.key,
+    label: setting.label ?? {},
+    description: setting.description ?? {},
+    setting_type: setting.setting_type,
+    default_value: setting.default_value ?? null,
+    value: setting.value ?? null,
+    validation: setting.validation ?? null,
+    editable: setting.editable ?? true,
+    category_id: String(setting.category_id),
+    created_at: setting.created_at
+      ? new Date(setting.created_at).toISOString()
+      : "",
+    updated_at: setting.updated_at
+      ? new Date(setting.updated_at).toISOString()
+      : "",
+  };
 }

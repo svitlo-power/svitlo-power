@@ -194,6 +194,32 @@ function makeService(overrides: Record<string, unknown> = {}) {
     schedules: {
       getSchedule: async () => ({}),
     },
+    settings: {
+      getAllSettings: async () => [
+        {
+          key: "dashboard_title",
+          label: { en: "Title" },
+          description: { en: "Dashboard title" },
+          setting_type: "localizable_text",
+          default_value: { en: "Dashboard" },
+          value: { en: "Home" },
+          validation: null,
+          editable: true,
+          category_id: "cat-1",
+          created_at: new Date("2026-01-01T00:00:00.000Z"),
+          updated_at: new Date("2026-01-02T00:00:00.000Z"),
+        },
+      ],
+      getSettingsByKeys: async () => new Map(),
+      getSetting: async () => null,
+      getCategories: async () => [
+        { id: "cat-1", key: "dashboard", label: { en: "Dashboard" } },
+      ],
+      getLocalizableText: async () => ({ en: "Home" }),
+      getBoolean: async () => false,
+      getValue: async () => null,
+      getText: async () => "",
+    },
     telegram: fakeTelegram(),
     ...overrides,
   };
@@ -213,6 +239,7 @@ function makeService(overrides: Record<string, unknown> = {}) {
     deps.users as never,
     deps.schedules as never,
     deps.telegram as never,
+    deps.settings as never,
   );
 }
 
@@ -326,6 +353,28 @@ test("ext-data query conversion preserves paging, sorting and date offsets", () 
   }
 });
 
+test("settings are grouped by category with the legacy snake_case shape", async () => {
+  const service = makeService();
+  const result = await service.listSettings();
+  const category = result.categories["cat-1"];
+  assert.ok(category);
+  assert.equal(category.label.en, "Dashboard");
+  assert.equal(category.settings.length, 1);
+  const setting = category.settings[0];
+  assert.equal(setting.key, "dashboard_title");
+  assert.equal(setting.setting_type, "localizable_text");
+  assert.equal(setting.category_id, "cat-1");
+  assert.equal(setting.created_at, "2026-01-01T00:00:00.000Z");
+});
+
+test("dashboard config mirrors the legacy get_config shape", async () => {
+  const service = makeService();
+  const config = await service.getDashboardConfig();
+  assert.deepEqual(config.title, { en: "Home" });
+  assert.equal(config.outagesSchedule.enable, false);
+  assert.equal(config.enableOutagesSchedule, false);
+});
+
 test("ext-data query DTO passes the global ValidationPipe with filters", async () => {
   // Regression: `FilterConfigDto.value` had no validator decorator, so the
   // pipe (`forbidNonWhitelisted`) rejected every filter as an unknown
@@ -380,6 +429,9 @@ test("the contract publishes every Phase 6.2a read endpoint", () => {
     "/internal/v1/ext-devices/{id}",
     "/internal/v1/push-topics",
     "/internal/v1/push-topics/{key}",
+    "/internal/v1/settings",
+    "/internal/v1/settings/{key}",
+    "/internal/v1/dashboard-config",
   ];
   for (const path of expected) {
     assert.ok(document.paths[path], `missing contract path ${path}`);
