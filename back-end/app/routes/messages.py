@@ -15,7 +15,10 @@ from app.services import (
     MessagesService,
     TelegramService,
 )
+from app.settings import Settings
+from app.routes.admin_reads import call_processor, get_or_404, via_processor
 from app.utils.jwt_dependencies import jwt_required
+from shared.features import FeatureFlag
 
 
 logger = logging.getLogger(__name__)
@@ -35,8 +38,15 @@ def register(app: FastAPI):
     @app.get("/api/messages/messages")
     async def get_messages(
         _ = Depends(jwt_required),
-        messages = Injected(MessagesService)
+        messages = Injected(MessagesService),
+        settings = Injected(Settings),
     ) -> List[MessageListResponseModel]:
+        if via_processor(FeatureFlag.MESSAGES_VIA_PROCESSOR):
+            return await call_processor(
+                settings,
+                "messages.list",
+                lambda client: client.get("/internal/v1/messages"),
+            )
         return await messages.get_messages(all=True)
 
 
@@ -57,8 +67,16 @@ def register(app: FastAPI):
     async def get_message(
         message_id: PydanticObjectId,
         _ = Depends(jwt_required),
-        messages = Injected(MessagesService)
+        messages = Injected(MessagesService),
+        settings = Injected(Settings),
     ) -> MessageEditResponseModel:
+        if via_processor(FeatureFlag.MESSAGES_VIA_PROCESSOR):
+            return await get_or_404(
+                settings,
+                "messages.get",
+                f"/internal/v1/messages/{message_id}",
+                "Message not found",
+            )
         return await messages.get_message(message_id)
 
 

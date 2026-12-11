@@ -4,7 +4,10 @@ from fastapi import Body, FastAPI, Depends, HTTPException, Path, status
 from fastapi_injector import Injected
 from app.models.api import GridPowerRequest, ExtDataCreateRequest, ExtDataListRequest
 from app.services import ExtDataService
+from app.settings import Settings
+from app.routes.admin_reads import call_processor, via_processor
 from app.utils.jwt_dependencies import jwt_reporter_only, jwt_required
+from shared.features import FeatureFlag
 
 
 logger = logging.getLogger(__name__)
@@ -17,7 +20,18 @@ def register(app: FastAPI):
         body: ExtDataListRequest,
         _ = Depends(jwt_required),
         ext_data_service = Injected(ExtDataService),
+        settings = Injected(Settings),
     ):
+        if via_processor(FeatureFlag.EXT_DATA_VIA_PROCESSOR):
+            # Only the admin list read moves. The reporter contract
+            # (`POST /api/ext-data/grid-power`, used by grid-reporter) and
+            # the admin create/delete writes stay on the back-end.
+            payload = body.model_dump(by_alias=True, mode="json")
+            return await call_processor(
+                settings,
+                "extData.query",
+                lambda client: client.post("/internal/v1/ext-data/query", payload),
+            )
         return await ext_data_service.get_ext_data(body)
 
     @app.post("/api/ext-data/grid-power")
@@ -112,7 +126,20 @@ def register(app: FastAPI):
         data_id: PydanticObjectId = Path(...),
         _ = Depends(jwt_required),
         ext_data_service = Injected(ExtDataService),
+        settings = Injected(Settings),
     ):
+        if via_processor(FeatureFlag.EXT_DATA_VIA_PROCESSOR):
+            result = await call_processor(
+                settings,
+                "extData.get",
+                lambda client: client.get(f"/internal/v1/ext-data/{data_id}"),
+            )
+            if result is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Ext_data not found",
+                )
+            return result
         try:
             data = await ext_data_service.get_by_id(data_id)
 

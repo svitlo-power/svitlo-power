@@ -28,6 +28,21 @@ class FeatureFlag(str, Enum):
     # Phase 6: Capability migration
     MESSAGE_PREVIEW_PROCESSING = "message_preview_processing"
     ADMIN_CRUD_PROCESSING = "admin_crud_processing"
+    # Phase 6.2a (#217): per-resource admin-read cutover flags. Each flag
+    # moves one resource's admin reads from direct MongoDB access in the
+    # back-end to the Processing HTTP API; flipping it off restores the
+    # legacy read with no deploy. Unset means false (legacy MongoDB read).
+    BUILDINGS_VIA_PROCESSOR = "buildings_via_processor"
+    STATIONS_VIA_PROCESSOR = "stations_via_processor"
+    OUTAGE_SCHEDULES_VIA_PROCESSOR = "outage_schedules_via_processor"
+    USERS_VIA_PROCESSOR = "users_via_processor"
+    BOTS_VIA_PROCESSOR = "bots_via_processor"
+    CHATS_VIA_PROCESSOR = "chats_via_processor"
+    MESSAGES_VIA_PROCESSOR = "messages_via_processor"
+    EXT_DATA_VIA_PROCESSOR = "ext_data_via_processor"
+    EXT_DEVICES_VIA_PROCESSOR = "ext_devices_via_processor"
+    PUSH_TOPICS_VIA_PROCESSOR = "push_topics_via_processor"
+    POWER_LOGS_VIA_PROCESSOR = "power_logs_via_processor"
     # Phase 6.3b: the Yasno outage-schedule fetch has its own flag, separate
     # from admin CRUD, so it can cut over (and roll back) independently.
     # Unset means false: the back-end owns the fetch.

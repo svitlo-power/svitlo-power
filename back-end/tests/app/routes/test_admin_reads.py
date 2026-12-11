@@ -1,0 +1,221 @@
+"""Tests for the Phase 6.2a admin-read proxies (#217).
+
+Each resource has a per-resource flag (`FEATURE_<RESOURCE>_VIA_PROCESSOR`).
+With the flag off the legacy MongoDB-backed service answers exactly as
+before; with it on the request is forwarded to the Processor and the payload
+returned unchanged. A Processor failure must surface as 502/503, never as a
+silent fallback to MongoDB.
+"""
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from app.routes import admin_reads
+from app.routes.admin_reads import call_processor, get_or_404, via_processor
+from app.clients import (
+    ProcessingNotConfiguredError,
+    ProcessingTimeoutError,
+    ProcessingUnauthorizedError,
+)
+from shared.features import FeatureFlag, feature_flags
+
+
+ADMIN_FLAGS = [
+    FeatureFlag.BUILDINGS_VIA_PROCESSOR,
+    FeatureFlag.STATIONS_VIA_PROCESSOR,
+    FeatureFlag.OUTAGE_SCHEDULES_VIA_PROCESSOR,
+    FeatureFlag.USERS_VIA_PROCESSOR,
+    FeatureFlag.BOTS_VIA_PROCESSOR,
+    FeatureFlag.CHATS_VIA_PROCESSOR,
+    FeatureFlag.MESSAGES_VIA_PROCESSOR,
+    FeatureFlag.EXT_DATA_VIA_PROCESSOR,
+    FeatureFlag.EXT_DEVICES_VIA_PROCESSOR,
+    FeatureFlag.PUSH_TOPICS_VIA_PROCESSOR,
+    FeatureFlag.POWER_LOGS_VIA_PROCESSOR,
+]
+
+
+@pytest.fixture(autouse=True)
+def reset_admin_flags():
+    yield
+    for flag in ADMIN_FLAGS:
+        feature_flags.set_enabled(flag, False)
+
+
+def _settings():
+    settings = MagicMock()
+    settings.PROCESSING_API_URL = "http://processing:8100"
+    settings.INTERNAL_API_TOKEN = "token"
+    settings.INTERNAL_API_TIMEOUT_SECONDS = 10.0
+    return settings
+
+
+def _client_stub(**kwargs):
+    client = MagicMock()
+    client.get = AsyncMock(**kwargs.get("get", {}))
+    client.post = AsyncMock(**kwargs.get("post", {}))
+    client.close = AsyncMock()
+    return client
+
+
+class TestViaProcessor:
+    def test_flag_off_by_default(self):
+        for flag in ADMIN_FLAGS:
+            feature_flags.set_enabled(flag, False)
+            assert via_processor(flag) is False
+
+    def test_flag_on_enables_the_processor_path(self):
+        feature_flags.set_enabled(FeatureFlag.BUILDINGS_VIA_PROCESSOR, True)
+        assert via_processor(FeatureFlag.BUILDINGS_VIA_PROCESSOR) is True
+        # Other resources stay on the legacy path.
+        assert via_processor(FeatureFlag.BOTS_VIA_PROCESSOR) is False
+
+
+class TestCallProcessor:
+    def test_returns_the_processor_payload_unchanged(self):
+        async def run():
+            stub = _client_stub(get={"return_value": [{"id": "1"}]})
+            with patch.object(admin_reads, "build_client", return_value=stub):
+                result = await call_processor(
+                    _settings(), "bots.list", lambda c: c.get("/internal/v1/bots")
+                )
+            assert result == [{"id": "1"}]
+            stub.close.assert_awaited_once()
+
+        import asyncio
+
+        asyncio.run(run())
+
+    def test_unconfigured_token_is_503(self):
+        async def run():
+            stub = _client_stub()
+            stub.get = AsyncMock(side_effect=ProcessingNotConfiguredError("no token"))
+            with patch.object(admin_reads, "build_client", return_value=stub):
+                with pytest.raises(Exception) as exc:
+                    await call_processor(
+                        _settings(), "bots.list", lambda c: c.get("/internal/v1/bots")
+                    )
+            assert exc.value.status_code == 503
+
+        import asyncio
+
+        asyncio.run(run())
+
+    def test_timeout_is_502(self):
+        async def run():
+            stub = _client_stub()
+            stub.get = AsyncMock(side_effect=ProcessingTimeoutError("slow"))
+            with patch.object(admin_reads, "build_client", return_value=stub):
+                with pytest.raises(Exception) as exc:
+                    await call_processor(
+                        _settings(), "bots.list", lambda c: c.get("/internal/v1/bots")
+                    )
+            assert exc.value.status_code == 502
+
+        import asyncio
+
+        asyncio.run(run())
+
+    def test_unauthorized_is_502(self):
+        async def run():
+            stub = _client_stub()
+            stub.get = AsyncMock(side_effect=ProcessingUnauthorizedError("bad token"))
+            with patch.object(admin_reads, "build_client", return_value=stub):
+                with pytest.raises(Exception) as exc:
+                    await call_processor(
+                        _settings(), "bots.list", lambda c: c.get("/internal/v1/bots")
+                    )
+            assert exc.value.status_code == 502
+
+        import asyncio
+
+        asyncio.run(run())
+
+
+class TestGetOr404:
+    def test_null_body_becomes_404(self):
+        async def run():
+            stub = _client_stub(get={"return_value": None})
+            with patch.object(admin_reads, "build_client", return_value=stub):
+                with pytest.raises(Exception) as exc:
+                    await get_or_404(
+                        _settings(), "buildings.get", "/internal/v1/buildings/x", "Building not found"
+                    )
+            assert exc.value.status_code == 404
+
+        import asyncio
+
+        asyncio.run(run())
+
+    def test_present_body_is_returned(self):
+        async def run():
+            stub = _client_stub(get={"return_value": {"id": "x"}})
+            with patch.object(admin_reads, "build_client", return_value=stub):
+                result = await get_or_404(
+                    _settings(), "buildings.get", "/internal/v1/buildings/x", "Building not found"
+                )
+            assert result == {"id": "x"}
+
+        import asyncio
+
+        asyncio.run(run())
+
+
+class TestBotsProxy:
+    def _app(self, bots_service):
+        from app.routes.bots import register
+
+        app = FastAPI()
+        register(app)
+        injector = MagicMock()
+        injector.get = MagicMock(
+            side_effect=lambda cls: _settings()
+            if cls.__name__ == "Settings"
+            else bots_service
+        )
+        app.state.injector = injector
+        # Bypass the JWT dependency: the proxy decision is what is under test.
+        app.dependency_overrides = {}
+        return app
+
+    def test_flag_off_uses_the_legacy_service(self):
+        feature_flags.set_enabled(FeatureFlag.BOTS_VIA_PROCESSOR, False)
+        bots_service = MagicMock()
+        bots_service.get_bots = AsyncMock(return_value=[])
+
+        app = self._app(bots_service)
+        # jwt_required needs a bearer token; override it away.
+        from app.utils.jwt_dependencies import jwt_required
+
+        app.dependency_overrides[jwt_required] = lambda: {"sub": "admin"}
+        response = TestClient(app).get("/api/bots")
+        assert response.status_code == 200
+        bots_service.get_bots.assert_awaited_once()
+
+    def test_flag_on_forwards_to_the_processor(self):
+        feature_flags.set_enabled(FeatureFlag.BOTS_VIA_PROCESSOR, True)
+        bots_service = MagicMock()
+        bots_service.get_bots = AsyncMock(return_value=[])
+
+        app = self._app(bots_service)
+        from app.utils.jwt_dependencies import jwt_required
+
+        app.dependency_overrides[jwt_required] = lambda: {"sub": "admin"}
+        bot = {
+            "id": "507f1f77bcf86cd799439011",
+            "name": "Bot",
+            "token": "tok",
+            "enabled": True,
+            "hookEnabled": False,
+        }
+        with patch(
+            "app.routes.bots.call_processor",
+            new=AsyncMock(return_value=[bot]),
+        ) as forwarded:
+            response = TestClient(app).get("/api/bots")
+        assert response.status_code == 200
+        assert response.json() == [bot]
+        forwarded.assert_awaited_once()
+        bots_service.get_bots.assert_not_awaited()

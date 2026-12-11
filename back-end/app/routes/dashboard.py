@@ -6,8 +6,11 @@ from fastapi_injector import Injected
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.services import DashboardService
+from app.settings import Settings
 from app.utils.jwt_dependencies import get_current_jwt_optional, jwt_required
+from app.routes.admin_reads import call_processor, get_or_404, via_processor
 from app.models.api import SaveBuildingRequest, PowerLogsRequest, PowerLogsResponse
+from shared.features import FeatureFlag
 from shared.models.api.dashboard import (
     BuildingResponse,
     BuildingSummaryResponse,
@@ -33,9 +36,18 @@ def register(app: FastAPI):
     @app.get("/api/dashboard/buildings")
     async def get_buildings(
         dashboard = Injected(DashboardService),
+        settings = Injected(Settings),
         current_claims: dict | None = Depends(get_current_jwt_optional),
     ) -> List[BuildingResponse]:
         all = current_claims.get("sub", False) is not None if current_claims else False
+        if via_processor(FeatureFlag.BUILDINGS_VIA_PROCESSOR):
+            return await call_processor(
+                settings,
+                "buildings.list",
+                lambda client: client.get(
+                    "/internal/v1/buildings", params={"all": str(all).lower()}
+                ),
+            )
         return await dashboard.get_buildings(all=all)
 
 
@@ -87,7 +99,15 @@ def register(app: FastAPI):
         building_id: PydanticObjectId,
         _ = Depends(jwt_required),
         dashboard = Injected(DashboardService),
+        settings = Injected(Settings),
     ) -> EditBuildingResponse:
+        if via_processor(FeatureFlag.BUILDINGS_VIA_PROCESSOR):
+            return await get_or_404(
+                settings,
+                "buildings.get",
+                f"/internal/v1/buildings/{building_id}",
+                "Building not found",
+            )
         building = await dashboard.get_building(building_id)
         if not building:
             raise HTTPException(status_code=404, detail="Building not found")
@@ -131,6 +151,7 @@ def register(app: FastAPI):
         building_id: PydanticObjectId,
         body: PowerLogsRequest,
         dashboard = Injected(DashboardService),
+        settings = Injected(Settings),
     ) -> PowerLogsResponse:
         try:
             start_date = datetime.fromisoformat(body.start_date.replace("Z", "+00:00"))
@@ -141,8 +162,23 @@ def register(app: FastAPI):
 
             if start_date >= end_date:
                 raise HTTPException(status_code=400, detail="startDate must be before endDate")
+        except HTTPException:
+            raise
         except Exception as e:
             raise HTTPException(status_code=400, detail=f"Invalid date format: {str(e)}")
+
+        if via_processor(FeatureFlag.POWER_LOGS_VIA_PROCESSOR):
+            # The Processor answers 404 itself when the building is unknown
+            # or has no reporters; `call_processor` passes that status
+            # through, so the legacy 404 contract is preserved.
+            return await call_processor(
+                settings,
+                "powerLogs.query",
+                lambda client: client.post(
+                    f"/internal/v1/buildings/{building_id}/power-logs",
+                    {"startDate": body.start_date, "endDate": body.end_date},
+                ),
+            )
 
         power_logs = await dashboard.get_power_logs(building_id, start_date, end_date)
         if not power_logs:
