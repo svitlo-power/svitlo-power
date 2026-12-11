@@ -1,0 +1,322 @@
+import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
+import {
+  IsArray,
+  IsOptional,
+  IsString,
+  MaxLength,
+  ValidateNested,
+} from "class-validator";
+import { Type } from "class-transformer";
+import {
+  FilterConfigDto,
+  PagingConfigDto,
+  SortingConfigDto,
+} from "./internal-api.dto.js";
+
+/**
+ * Wire DTOs for the Phase 6.2a admin read surface (#217).
+ *
+ * These mirror the legacy admin response models field for field, so the
+ * back-end proxy can return the Processor payload unchanged and the admin UI
+ * cannot observe the cutover. Field names and nullability are contract.
+ */
+
+/** Mirrors `BuildingResponse` / `EditBuildingResponse` (shared dashboard API). */
+export class BuildingResponseDto {
+  @ApiProperty() id!: string;
+  @ApiProperty({ type: "object", additionalProperties: { type: "string" } })
+  name!: Record<string, string>;
+  @ApiProperty() color!: string;
+  @ApiProperty({ description: "Whether a station is bound to the building." })
+  hasBoundStation!: boolean;
+  @ApiProperty() order!: number;
+  @ApiProperty({ nullable: true, description: "Bound station id." })
+  stationId!: string | null;
+  @ApiProperty({ type: [String], description: "Reporter user ids." })
+  reportUserIds!: string[];
+  @ApiProperty() enabled!: boolean;
+}
+
+/** Mirrors the legacy `POST /api/stations/stations` item. */
+export class StationAdminResponseDto {
+  @ApiProperty() id!: string;
+  @ApiProperty({ nullable: true }) stationName!: string | null;
+  @ApiProperty({
+    nullable: true,
+    type: "object",
+    additionalProperties: { type: "string" },
+  })
+  stationAlias!: Record<string, string> | null;
+  @ApiProperty({ nullable: true }) connectionStatus!: string | null;
+  @ApiProperty({ nullable: true }) gridInterconnectionType!: string | null;
+  @ApiProperty({ nullable: true, type: String, format: "date-time" })
+  lastUpdateTime!: string | null;
+  @ApiProperty() batteryCapacity!: number;
+  @ApiProperty({ nullable: true }) dischargeTargetSoc!: number | null;
+  @ApiProperty({ nullable: true }) chargeTargetSoc!: number | null;
+  @ApiProperty() enabled!: boolean;
+  @ApiProperty() order!: number;
+  @ApiProperty({ nullable: true, description: "Owning Deye connection id." })
+  connectionId!: string | null;
+  @ApiProperty({ nullable: true, description: "Owning Deye connection name." })
+  connectionName!: string | null;
+}
+
+/** Mirrors `ExtDataItemResponse`. */
+export class ExtDataResponseDto {
+  @ApiProperty() id!: string;
+  @ApiProperty() userId!: string;
+  @ApiProperty() gridState!: boolean;
+  @ApiProperty({ type: String, format: "date-time" }) receivedAt!: string;
+}
+
+/**
+ * Body of `POST /internal/v1/ext-data/query`.
+ *
+ * Mirrors `ExtDataListRequest` (`PageableRequest & SortableRequest &
+ * FilterableRequest`). `paging` is required, exactly as in the legacy model;
+ * `sorting` and `filters` are optional.
+ */
+export class ExtDataQueryDto {
+  @ApiProperty({ type: PagingConfigDto })
+  @ValidateNested()
+  @Type(() => PagingConfigDto)
+  paging!: PagingConfigDto;
+
+  @ApiPropertyOptional({ type: SortingConfigDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => SortingConfigDto)
+  sorting?: SortingConfigDto;
+
+  @ApiPropertyOptional({ type: [FilterConfigDto] })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => FilterConfigDto)
+  filters?: FilterConfigDto[];
+}
+
+/** Mirrors `PageableResponse<ExtDataItemResponse>`. */
+export class ExtDataPageResponseDto {
+  @ApiProperty({ type: [ExtDataResponseDto] }) data!: ExtDataResponseDto[];
+  @ApiProperty({ type: PagingConfigDto })
+  paging!: PagingConfigDto & { total: number };
+}
+
+/** Mirrors `ExtDeviceResponse` plus the Mongo `id` the issue requires. */
+export class ExtDeviceAdminResponseDto {
+  @ApiProperty() id!: string;
+  @ApiProperty() macAddress!: string;
+  @ApiProperty() fwVersion!: string;
+  @ApiProperty() fsVersion!: string;
+  @ApiProperty() uptime!: number;
+  @ApiProperty({ nullable: true, type: String, format: "date-time" })
+  updatedAt!: string | null;
+  @ApiProperty({ nullable: true, description: "Resolved owner `Link`." })
+  userId!: string | null;
+  @ApiProperty({
+    nullable: true,
+    description: "Grid state of the owner's latest observation.",
+  })
+  gridState!: boolean | null;
+}
+
+/** Mirrors `PushTopicAdminResponse` (includes subscriber count). */
+export class PushTopicAdminResponseDto {
+  @ApiProperty() id!: string;
+  @ApiProperty() key!: string;
+  @ApiProperty({ type: "object", additionalProperties: { type: "string" } })
+  name!: Record<string, string>;
+  @ApiProperty({ type: "object", additionalProperties: { type: "string" } })
+  description!: Record<string, string>;
+  @ApiProperty() enabled!: boolean;
+  @ApiProperty() order!: number;
+  @ApiProperty({ description: "Devices subscribed to this topic." })
+  subscribers!: number;
+}
+
+/** Mirrors `AllowedChatResponse` with Telegram-resolved names. */
+export class AllowedChatAdminResponseDto {
+  @ApiProperty() id!: string;
+  @ApiProperty({ nullable: true }) chatId!: string | null;
+  @ApiProperty() chatName!: string;
+  @ApiProperty({ nullable: true, description: "Resolved bot `Link`." })
+  botId!: string | null;
+  @ApiProperty() botName!: string;
+  @ApiProperty({ type: String, format: "date-time" }) approveDate!: string;
+}
+
+/** Mirrors `ChatRequestResponse` with Telegram-resolved names. */
+export class ChatRequestAdminResponseDto {
+  @ApiProperty() id!: string;
+  @ApiProperty({ nullable: true }) chatId!: string | null;
+  @ApiProperty() chatName!: string;
+  @ApiProperty({ nullable: true, description: "Resolved bot `Link`." })
+  botId!: string | null;
+  @ApiProperty() botName!: string;
+  @ApiProperty({ type: String, format: "date-time" }) requestDate!: string;
+}
+
+/** Mirrors `BotResponse` with the Telegram-resolved bot name. */
+export class BotAdminResponseDto {
+  @ApiProperty() id!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty({ nullable: true }) token!: string | null;
+  @ApiProperty() enabled!: boolean;
+  @ApiProperty({ description: "Whether the Telegram webhook is registered." })
+  hookEnabled!: boolean;
+}
+
+/** Mirrors `MessageListResponseModel` with Telegram-resolved names. */
+export class MessageListAdminResponseDto {
+  @ApiProperty() id!: string;
+  @ApiProperty({ nullable: true }) name!: string | null;
+  @ApiProperty() channelName!: string;
+  @ApiProperty({ type: [String], description: "Bound station ids." })
+  stations!: string[];
+  @ApiProperty() botName!: string;
+  @ApiProperty({ nullable: true, type: String, format: "date-time" })
+  lastSentTime!: string | null;
+  @ApiProperty() enabled!: boolean;
+  @ApiProperty({
+    description:
+      "Phase 6.1 delivery gate. The Processor delivers only `true`; the legacy sender only `false`.",
+  })
+  migrated!: boolean;
+}
+
+/** Mirrors `MessageEditResponseModel` with Telegram-resolved names. */
+export class MessageAdminResponseDto {
+  @ApiProperty() id!: string;
+  @ApiProperty({ nullable: true }) name!: string | null;
+  @ApiProperty({ nullable: true }) channelId!: string | null;
+  @ApiProperty() channelName!: string;
+  @ApiProperty({ type: [String], description: "Bound station ids." })
+  stations!: string[];
+  @ApiProperty({ nullable: true, description: "Resolved bot `Link`." })
+  botId!: string | null;
+  @ApiProperty() botName!: string;
+  @ApiProperty({ nullable: true, type: String, format: "date-time" })
+  lastSentTime!: string | null;
+  @ApiProperty({ nullable: true }) templateMacros!: string | null;
+  @ApiProperty({ nullable: true }) messageTemplate!: string | null;
+  @ApiProperty({ nullable: true }) shouldSendTemplate!: string | null;
+  @ApiProperty({ nullable: true }) timeoutTemplate!: string | null;
+  @ApiProperty() enabled!: boolean;
+  @ApiProperty({ nullable: true }) language!: string | null;
+  @ApiProperty({
+    description:
+      "Phase 6.1 delivery gate. The Processor delivers only `true`; the legacy sender only `false`.",
+  })
+  migrated!: boolean;
+}
+
+/** Mirrors `UserListResponseModel`. */
+export class UserAdminResponseDto {
+  @ApiProperty() id!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty() isActive!: boolean;
+  @ApiProperty() isReporter!: boolean;
+  @ApiProperty() isAdmin!: boolean;
+  @ApiProperty({ nullable: true, description: "Stored reporter API key." })
+  apiKey!: string | null;
+  @ApiProperty({
+    enum: ["ping", "event", null],
+    nullable: true,
+    description: "Reporting mode.",
+  })
+  reportMode!: "ping" | "event" | null;
+}
+
+/** Mirrors `PeriodResponse`. */
+export class PowerLogPeriodDto {
+  @ApiProperty({ type: String, format: "date-time" }) startTime!: string;
+  @ApiProperty({ type: String, format: "date-time" }) endTime!: string;
+  @ApiProperty() isAvailable!: boolean;
+  @ApiProperty() durationSeconds!: number;
+}
+
+/** Mirrors `PowerLogsResponse`. */
+export class PowerLogsResponseDto {
+  @ApiProperty({ type: [PowerLogPeriodDto] }) periods!: PowerLogPeriodDto[];
+  @ApiProperty() totalAvailableSeconds!: number;
+  @ApiProperty() totalUnavailableSeconds!: number;
+  @ApiProperty({ nullable: true }) totalGeneratorSeconds!: number | null;
+  @ApiProperty() totalSeconds!: number;
+}
+
+/**
+ * Body of `POST /internal/v1/buildings/{id}/power-logs`.
+ *
+ * Mirrors `PowerLogsRequest` (`startDate`/`endDate` ISO strings).
+ */
+export class PowerLogsRequestDto {
+  @ApiProperty({ type: String, format: "date-time" })
+  @IsString()
+  @MaxLength(64)
+  startDate!: string;
+
+  @ApiProperty({ type: String, format: "date-time" })
+  @IsString()
+  @MaxLength(64)
+  endDate!: string;
+}
+
+/** One Yasno region with its providers, as `fetch_regions` normalises it. */
+export class YasnoRegionDto {
+  @ApiProperty() id!: number;
+  @ApiProperty() value!: string;
+  @ApiProperty() label!: string;
+  @ApiProperty({
+    type: "array",
+    items: {
+      type: "object",
+      properties: {
+        id: { type: "number" },
+        name: { type: "string" },
+      },
+      required: ["id", "name"],
+    },
+  })
+  dsos!: { id: number; name: string }[];
+}
+
+/** One Yasno provider (DSO) for a region. */
+export class YasnoProviderDto {
+  @ApiProperty() id!: number;
+  @ApiProperty() name!: string;
+}
+
+/** Mirrors `UnitSchedule` from the Redis `outages_schedule` hash. */
+export class UnitScheduleDto {
+  @ApiProperty({
+    type: "array",
+    items: {
+      type: "object",
+      properties: {
+        slots: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              start: { type: "number" },
+              end: { type: "number" },
+              type: { type: "string" },
+            },
+            required: ["start", "end", "type"],
+          },
+        },
+        date: { type: "string" },
+        status: { type: "string" },
+      },
+      required: ["slots", "date", "status"],
+    },
+  })
+  days!: {
+    slots: { start: number; end: number; type: string }[];
+    date: string;
+    status: string;
+  }[];
+  @ApiProperty({ type: String, format: "date-time" }) updatedOn!: string;
+}

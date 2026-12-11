@@ -416,7 +416,12 @@ test("login history is newest first", async () => {
   assert.deepEqual(sorts[0], { login_time: -1 });
 });
 
-test("users never expose the api key value", async () => {
+test("users expose hasApiKey and the stored key for the admin read surface", async () => {
+  // Phase 6.0 kept the key out of the domain view. Phase 6.2a (#217) mirrors
+  // the legacy admin list, which returns `apiKey` to authenticated admins
+  // (the UI displays and copies it), so the record now carries it. The
+  // internal surface stays behind the bearer-token guard and the back-end
+  // JWT check; `hasApiKey` remains for callers that only need presence.
   const { model } = fakeModel([
     {
       _id: id(),
@@ -432,11 +437,7 @@ test("users never expose the api key value", async () => {
 
   const users = await repository.getUsers(false);
   assert.equal(users[0].hasApiKey, true);
-  assert.equal(
-    Object.values(users[0]).includes("super-secret"),
-    false,
-    "the api key must not be returned",
-  );
+  assert.equal(users[0].apiKey, "super-secret");
 });
 
 test("visit counters create the document when absent", async () => {

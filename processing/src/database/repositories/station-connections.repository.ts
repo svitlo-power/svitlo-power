@@ -80,6 +80,14 @@ export class StationConnectionsRepository {
   async count(): Promise<number> {
     return this.model.countDocuments();
   }
+
+  /** Connection id to display name, for resolving station `connectionName`. */
+  async getConnectionNames(): Promise<Map<string, string>> {
+    const connections = await this.getConnections();
+    return new Map(
+      connections.map((connection) => [connection.id, connection.name]),
+    );
+  }
 }
 
 function toStationConnectionRecord(

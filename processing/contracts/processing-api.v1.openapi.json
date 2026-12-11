@@ -14,366 +14,6 @@
   ],
   "tags": [],
   "paths": {
-    "/internal/v1/bots": {
-      "get": {
-        "operationId": "InternalReadController_listBots",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/BotResponseDto"
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "internal-token": []
-          }
-        ],
-        "summary": "List bots. Not paginated.",
-        "tags": ["internal-v1"]
-      }
-    },
-    "/internal/v1/bots/{id}": {
-      "get": {
-        "operationId": "InternalReadController_getBot",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BotResponseDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "internal-token": []
-          }
-        ],
-        "summary": "Single bot, or `null` when absent.",
-        "tags": ["internal-v1"]
-      }
-    },
-    "/internal/v1/allowed-chats": {
-      "get": {
-        "operationId": "InternalReadController_listAllowedChats",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/AllowedChatResponseDto"
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "internal-token": []
-          }
-        ],
-        "summary": "List allowed chats. Not paginated.",
-        "tags": ["internal-v1"]
-      }
-    },
-    "/internal/v1/chat-requests": {
-      "get": {
-        "operationId": "InternalReadController_listChatRequests",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ChatRequestResponseDto"
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "internal-token": []
-          }
-        ],
-        "summary": "List pending chat requests. Not paginated.",
-        "tags": ["internal-v1"]
-      }
-    },
-    "/internal/v1/messages": {
-      "get": {
-        "operationId": "InternalReadController_listMessages",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/MessageResponseDto"
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "internal-token": []
-          }
-        ],
-        "summary": "List messages. Not paginated.",
-        "tags": ["internal-v1"]
-      }
-    },
-    "/internal/v1/messages/{id}": {
-      "get": {
-        "operationId": "InternalReadController_getMessage",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MessageResponseDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "internal-token": []
-          }
-        ],
-        "summary": "Single message, or `null` when absent.",
-        "tags": ["internal-v1"]
-      }
-    },
-    "/internal/v1/ext-devices": {
-      "get": {
-        "operationId": "InternalReadController_listExtDevices",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ExtDeviceResponseDto"
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "internal-token": []
-          }
-        ],
-        "summary": "List reporting devices. Not paginated.",
-        "tags": ["internal-v1"]
-      }
-    },
-    "/internal/v1/users": {
-      "get": {
-        "operationId": "InternalReadController_listUsers",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/UserResponseDto"
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "internal-token": []
-          }
-        ],
-        "summary": "List domain users. Not paginated.",
-        "tags": ["internal-v1"]
-      }
-    },
-    "/internal/v1/users/{id}": {
-      "get": {
-        "operationId": "InternalReadController_getUser",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UserResponseDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "internal-token": []
-          }
-        ],
-        "summary": "Single domain user, or `null` when absent.",
-        "tags": ["internal-v1"]
-      }
-    },
     "/internal/v1/users/{id}/login-history": {
       "get": {
         "operationId": "InternalReadController_getLoginHistory",
@@ -418,44 +58,6 @@
           }
         ],
         "summary": "Login history for a user, newest first.",
-        "tags": ["internal-v1"]
-      }
-    },
-    "/internal/v1/push-topics": {
-      "get": {
-        "operationId": "InternalReadController_listPushTopics",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/PushTopicResponseDto"
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "internal-token": []
-          }
-        ],
-        "summary": "List push topics by `order`.",
         "tags": ["internal-v1"]
       }
     },
@@ -538,6 +140,1194 @@
           }
         ],
         "summary": "Single Deye connection, or `null` when absent.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/buildings": {
+      "get": {
+        "operationId": "AdminReadController_listBuildings",
+        "parameters": [
+          {
+            "name": "all",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BuildingResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "List buildings for the admin UI. Not paginated.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/buildings/{id}": {
+      "get": {
+        "operationId": "AdminReadController_getBuilding",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuildingResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Single building for editing, or `null` when absent.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/buildings/{id}/power-logs": {
+      "post": {
+        "operationId": "AdminReadController_getPowerLogs",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PowerLogsRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PowerLogsResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`startDate` must be before `endDate`, or a date is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Building not found, or it has no reporter users.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Power logs for a building over a date range. Cannot be served from a finite snapshot.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/stations": {
+      "get": {
+        "operationId": "AdminReadController_listStations",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StationAdminResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "List stations for the admin UI. Not paginated.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/stations/{id}": {
+      "get": {
+        "operationId": "AdminReadController_getStation",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StationAdminResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Single station, or `null` when absent.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/outage-schedules/regions": {
+      "get": {
+        "operationId": "AdminReadController_listRegions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/YasnoRegionDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Yasno could not be reached or returned an unexpected payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Yasno regions with their providers. Live fetch.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/outage-schedules/providers/{region}": {
+      "get": {
+        "operationId": "AdminReadController_listProviders",
+        "parameters": [
+          {
+            "name": "region",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/YasnoProviderDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown Yasno region.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Yasno could not be reached or returned an unexpected payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Yasno providers for a region. Live fetch.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/outage-schedules/queues/{regionId}/{dsoId}": {
+      "get": {
+        "operationId": "AdminReadController_listQueues",
+        "parameters": [
+          {
+            "name": "regionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "dsoId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Yasno could not be reached or returned an unexpected payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Yasno queue names for a region and provider. Live fetch.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/outage-schedules/schedule/{queue}": {
+      "get": {
+        "operationId": "AdminReadController_getSchedule",
+        "parameters": [
+          {
+            "name": "queue",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitScheduleDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No schedule cached for the queue.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Cached outage schedule for a queue, from the Redis hash.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/users": {
+      "get": {
+        "operationId": "AdminReadController_listUsers",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserAdminResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "List domain users for the admin UI. Not paginated.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/users/{id}": {
+      "get": {
+        "operationId": "AdminReadController_getUser",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserAdminResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Single domain user, or `null` when absent.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/bots": {
+      "get": {
+        "operationId": "AdminReadController_listBots",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BotAdminResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "List bots with Telegram-resolved names. Not paginated.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/bots/{id}": {
+      "get": {
+        "operationId": "AdminReadController_getBot",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BotAdminResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Single bot with its Telegram name, or `null` when absent.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/allowed-chats": {
+      "get": {
+        "operationId": "AdminReadController_listAllowedChats",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AllowedChatAdminResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "List allowed chats with Telegram-resolved names. Not paginated.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/allowed-chats/{id}": {
+      "get": {
+        "operationId": "AdminReadController_getAllowedChat",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AllowedChatAdminResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Single allowed chat, or `null` when absent.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/chat-requests": {
+      "get": {
+        "operationId": "AdminReadController_listChatRequests",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ChatRequestAdminResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "List pending chat requests with Telegram-resolved names. Not paginated.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/chat-requests/{id}": {
+      "get": {
+        "operationId": "AdminReadController_getChatRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatRequestAdminResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Single chat request, or `null` when absent.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/chats/{id}": {
+      "get": {
+        "operationId": "AdminReadController_getChat",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AllowedChatAdminResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Single chat by id: an allowed chat when one matches, otherwise a pending request, otherwise `null`.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/messages": {
+      "get": {
+        "operationId": "AdminReadController_listMessages",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MessageListAdminResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "List messages with Telegram-resolved names. Not paginated.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/messages/{id}": {
+      "get": {
+        "operationId": "AdminReadController_getMessage",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageAdminResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Single message for editing, or `null` when absent.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/ext-data/query": {
+      "post": {
+        "operationId": "AdminReadController_queryExtData",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtDataQueryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtDataPageResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Paginated, sortable, filterable ext-data query. Zero-based paging.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/ext-data/{id}": {
+      "get": {
+        "operationId": "AdminReadController_getExtData",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtDataResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Single ext-data record, or `null` when absent.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/ext-devices": {
+      "get": {
+        "operationId": "AdminReadController_listExtDevices",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ExtDeviceAdminResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "List reporting devices with latest grid state. Not paginated.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/ext-devices/{id}": {
+      "get": {
+        "operationId": "AdminReadController_getExtDevice",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtDeviceAdminResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Single reporting device, or `null` when absent.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/push-topics": {
+      "get": {
+        "operationId": "AdminReadController_listPushTopics",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PushTopicAdminResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "List push topics for the admin UI, with subscriber counts.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/push-topics/{key}": {
+      "get": {
+        "operationId": "AdminReadController_getPushTopic",
+        "parameters": [
+          {
+            "name": "key",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushTopicAdminResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Single push topic by key, or `null` when absent.",
         "tags": ["internal-v1"]
       }
     },
@@ -738,240 +1528,6 @@
       }
     },
     "schemas": {
-      "BotResponseDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "token": {
-            "type": "object",
-            "nullable": true
-          },
-          "enabled": {
-            "type": "boolean"
-          },
-          "hookEnabled": {
-            "type": "boolean",
-            "description": "Whether the Telegram webhook is registered."
-          }
-        },
-        "required": ["id", "token", "enabled", "hookEnabled"]
-      },
-      "ErrorResponseDto": {
-        "type": "object",
-        "properties": {
-          "message": {
-            "type": "string",
-            "example": "Internal API token is not configured"
-          },
-          "error": {
-            "type": "string",
-            "example": "Unauthorized"
-          },
-          "statusCode": {
-            "type": "number",
-            "example": 401
-          }
-        },
-        "required": ["message", "error", "statusCode"]
-      },
-      "AllowedChatResponseDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "chatId": {
-            "type": "object",
-            "nullable": true
-          },
-          "botId": {
-            "type": "object",
-            "nullable": true,
-            "description": "Resolved bot `Link`."
-          },
-          "approveDate": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": ["id", "chatId", "botId", "approveDate"]
-      },
-      "ChatRequestResponseDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "chatId": {
-            "type": "object",
-            "nullable": true
-          },
-          "botId": {
-            "type": "object",
-            "nullable": true,
-            "description": "Resolved bot `Link`."
-          },
-          "requestDate": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": ["id", "chatId", "botId", "requestDate"]
-      },
-      "MessageResponseDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "channelId": {
-            "type": "object",
-            "nullable": true
-          },
-          "name": {
-            "type": "object",
-            "nullable": true
-          },
-          "messageTemplate": {
-            "type": "object",
-            "nullable": true
-          },
-          "shouldSendTemplate": {
-            "type": "object",
-            "nullable": true
-          },
-          "timeoutTemplate": {
-            "type": "object",
-            "nullable": true
-          },
-          "templateMacros": {
-            "type": "object",
-            "nullable": true
-          },
-          "botId": {
-            "type": "object",
-            "nullable": true,
-            "description": "Resolved bot `Link`."
-          },
-          "lastSentTime": {
-            "type": "string",
-            "nullable": true,
-            "format": "date-time"
-          },
-          "enabled": {
-            "type": "boolean"
-          },
-          "language": {
-            "type": "object",
-            "nullable": true
-          },
-          "stationIds": {
-            "description": "Resolved station `Link` ids.",
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "migrated": {
-            "type": "boolean",
-            "description": "Phase 6.1 delivery gate. The Processor delivers only `true`; the legacy sender only `false`."
-          }
-        },
-        "required": [
-          "id",
-          "channelId",
-          "name",
-          "messageTemplate",
-          "shouldSendTemplate",
-          "timeoutTemplate",
-          "templateMacros",
-          "botId",
-          "lastSentTime",
-          "enabled",
-          "language",
-          "stationIds",
-          "migrated"
-        ]
-      },
-      "ExtDeviceResponseDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "macAddress": {
-            "type": "string"
-          },
-          "fwVersion": {
-            "type": "string"
-          },
-          "fsVersion": {
-            "type": "string"
-          },
-          "uptime": {
-            "type": "number"
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "userId": {
-            "type": "object",
-            "nullable": true,
-            "description": "Resolved owner `Link`."
-          }
-        },
-        "required": [
-          "id",
-          "macAddress",
-          "fwVersion",
-          "fsVersion",
-          "uptime",
-          "updatedAt",
-          "userId"
-        ]
-      },
-      "UserResponseDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "isActive": {
-            "type": "boolean"
-          },
-          "isReporter": {
-            "type": "boolean"
-          },
-          "isAdmin": {
-            "type": "boolean"
-          },
-          "reportMode": {
-            "type": "string",
-            "enum": ["ping", "event", null],
-            "nullable": true,
-            "description": "Reporting mode."
-          },
-          "hasApiKey": {
-            "type": "boolean",
-            "description": "Whether an API key is set. The key itself is a credential and is never returned."
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "isActive",
-          "isReporter",
-          "isAdmin",
-          "reportMode",
-          "hasApiKey"
-        ]
-      },
       "LoginHistoryResponseDto": {
         "type": "object",
         "properties": {
@@ -993,35 +1549,23 @@
         },
         "required": ["id", "userId", "loginTime", "ipAddress"]
       },
-      "PushTopicResponseDto": {
+      "ErrorResponseDto": {
         "type": "object",
         "properties": {
-          "id": {
-            "type": "string"
+          "message": {
+            "type": "string",
+            "example": "Internal API token is not configured"
           },
-          "key": {
-            "type": "string"
+          "error": {
+            "type": "string",
+            "example": "Unauthorized"
           },
-          "name": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            }
-          },
-          "description": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            }
-          },
-          "enabled": {
-            "type": "boolean"
-          },
-          "order": {
-            "type": "number"
+          "statusCode": {
+            "type": "number",
+            "example": 401
           }
         },
-        "required": ["id", "key", "name", "description", "enabled", "order"]
+        "required": ["message", "error", "statusCode"]
       },
       "StationConnectionResponseDto": {
         "type": "object",
@@ -1062,6 +1606,728 @@
           "email",
           "password",
           "syncStationsOnPoll"
+        ]
+      },
+      "BuildingResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "color": {
+            "type": "string"
+          },
+          "hasBoundStation": {
+            "type": "boolean",
+            "description": "Whether a station is bound to the building."
+          },
+          "order": {
+            "type": "number"
+          },
+          "stationId": {
+            "type": "object",
+            "nullable": true,
+            "description": "Bound station id."
+          },
+          "reportUserIds": {
+            "description": "Reporter user ids.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "color",
+          "hasBoundStation",
+          "order",
+          "stationId",
+          "reportUserIds",
+          "enabled"
+        ]
+      },
+      "PowerLogsRequestDto": {
+        "type": "object",
+        "properties": {
+          "startDate": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": ["startDate", "endDate"]
+      },
+      "PowerLogPeriodDto": {
+        "type": "object",
+        "properties": {
+          "startTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "isAvailable": {
+            "type": "boolean"
+          },
+          "durationSeconds": {
+            "type": "number"
+          }
+        },
+        "required": ["startTime", "endTime", "isAvailable", "durationSeconds"]
+      },
+      "PowerLogsResponseDto": {
+        "type": "object",
+        "properties": {
+          "periods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PowerLogPeriodDto"
+            }
+          },
+          "totalAvailableSeconds": {
+            "type": "number"
+          },
+          "totalUnavailableSeconds": {
+            "type": "number"
+          },
+          "totalGeneratorSeconds": {
+            "type": "object",
+            "nullable": true
+          },
+          "totalSeconds": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "periods",
+          "totalAvailableSeconds",
+          "totalUnavailableSeconds",
+          "totalGeneratorSeconds",
+          "totalSeconds"
+        ]
+      },
+      "StationAdminResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "stationName": {
+            "type": "object",
+            "nullable": true
+          },
+          "stationAlias": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "connectionStatus": {
+            "type": "object",
+            "nullable": true
+          },
+          "gridInterconnectionType": {
+            "type": "object",
+            "nullable": true
+          },
+          "lastUpdateTime": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "batteryCapacity": {
+            "type": "number"
+          },
+          "dischargeTargetSoc": {
+            "type": "object",
+            "nullable": true
+          },
+          "chargeTargetSoc": {
+            "type": "object",
+            "nullable": true
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "order": {
+            "type": "number"
+          },
+          "connectionId": {
+            "type": "object",
+            "nullable": true,
+            "description": "Owning Deye connection id."
+          },
+          "connectionName": {
+            "type": "object",
+            "nullable": true,
+            "description": "Owning Deye connection name."
+          }
+        },
+        "required": [
+          "id",
+          "stationName",
+          "stationAlias",
+          "connectionStatus",
+          "gridInterconnectionType",
+          "lastUpdateTime",
+          "batteryCapacity",
+          "dischargeTargetSoc",
+          "chargeTargetSoc",
+          "enabled",
+          "order",
+          "connectionId",
+          "connectionName"
+        ]
+      },
+      "YasnoRegionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "value": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "dsos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "number"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": ["id", "name"]
+            }
+          }
+        },
+        "required": ["id", "value", "label", "dsos"]
+      },
+      "YasnoProviderDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["id", "name"]
+      },
+      "UnitScheduleDto": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "slots": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "start": {
+                        "type": "number"
+                      },
+                      "end": {
+                        "type": "number"
+                      },
+                      "type": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["start", "end", "type"]
+                  }
+                },
+                "date": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                }
+              },
+              "required": ["slots", "date", "status"]
+            }
+          },
+          "updatedOn": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": ["days", "updatedOn"]
+      },
+      "UserAdminResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "isReporter": {
+            "type": "boolean"
+          },
+          "isAdmin": {
+            "type": "boolean"
+          },
+          "apiKey": {
+            "type": "object",
+            "nullable": true,
+            "description": "Stored reporter API key."
+          },
+          "reportMode": {
+            "type": "string",
+            "enum": ["ping", "event", null],
+            "nullable": true,
+            "description": "Reporting mode."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "isActive",
+          "isReporter",
+          "isAdmin",
+          "apiKey",
+          "reportMode"
+        ]
+      },
+      "BotAdminResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "token": {
+            "type": "object",
+            "nullable": true
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "hookEnabled": {
+            "type": "boolean",
+            "description": "Whether the Telegram webhook is registered."
+          }
+        },
+        "required": ["id", "name", "token", "enabled", "hookEnabled"]
+      },
+      "AllowedChatAdminResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "chatId": {
+            "type": "object",
+            "nullable": true
+          },
+          "chatName": {
+            "type": "string"
+          },
+          "botId": {
+            "type": "object",
+            "nullable": true,
+            "description": "Resolved bot `Link`."
+          },
+          "botName": {
+            "type": "string"
+          },
+          "approveDate": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "chatId",
+          "chatName",
+          "botId",
+          "botName",
+          "approveDate"
+        ]
+      },
+      "ChatRequestAdminResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "chatId": {
+            "type": "object",
+            "nullable": true
+          },
+          "chatName": {
+            "type": "string"
+          },
+          "botId": {
+            "type": "object",
+            "nullable": true,
+            "description": "Resolved bot `Link`."
+          },
+          "botName": {
+            "type": "string"
+          },
+          "requestDate": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "chatId",
+          "chatName",
+          "botId",
+          "botName",
+          "requestDate"
+        ]
+      },
+      "MessageListAdminResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "object",
+            "nullable": true
+          },
+          "channelName": {
+            "type": "string"
+          },
+          "stations": {
+            "description": "Bound station ids.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "botName": {
+            "type": "string"
+          },
+          "lastSentTime": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "migrated": {
+            "type": "boolean",
+            "description": "Phase 6.1 delivery gate. The Processor delivers only `true`; the legacy sender only `false`."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "channelName",
+          "stations",
+          "botName",
+          "lastSentTime",
+          "enabled",
+          "migrated"
+        ]
+      },
+      "MessageAdminResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "object",
+            "nullable": true
+          },
+          "channelId": {
+            "type": "object",
+            "nullable": true
+          },
+          "channelName": {
+            "type": "string"
+          },
+          "stations": {
+            "description": "Bound station ids.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "botId": {
+            "type": "object",
+            "nullable": true,
+            "description": "Resolved bot `Link`."
+          },
+          "botName": {
+            "type": "string"
+          },
+          "lastSentTime": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "templateMacros": {
+            "type": "object",
+            "nullable": true
+          },
+          "messageTemplate": {
+            "type": "object",
+            "nullable": true
+          },
+          "shouldSendTemplate": {
+            "type": "object",
+            "nullable": true
+          },
+          "timeoutTemplate": {
+            "type": "object",
+            "nullable": true
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "language": {
+            "type": "object",
+            "nullable": true
+          },
+          "migrated": {
+            "type": "boolean",
+            "description": "Phase 6.1 delivery gate. The Processor delivers only `true`; the legacy sender only `false`."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "channelId",
+          "channelName",
+          "stations",
+          "botId",
+          "botName",
+          "lastSentTime",
+          "templateMacros",
+          "messageTemplate",
+          "shouldSendTemplate",
+          "timeoutTemplate",
+          "enabled",
+          "language",
+          "migrated"
+        ]
+      },
+      "PagingConfigDto": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "number",
+            "description": "Zero-based page index."
+          },
+          "pageSize": {
+            "type": "number",
+            "description": "Rows per page. No default and no cap."
+          }
+        },
+        "required": ["page", "pageSize"]
+      },
+      "SortingConfigDto": {
+        "type": "object",
+        "properties": {
+          "column": {
+            "type": "string",
+            "description": "Column to sort on."
+          },
+          "order": {
+            "type": "string",
+            "enum": ["asc", "desc"]
+          }
+        },
+        "required": ["column", "order"]
+      },
+      "FilterConfigDto": {
+        "type": "object",
+        "properties": {
+          "column": {
+            "type": "string",
+            "description": "Column to filter on."
+          },
+          "dataType": {
+            "type": "number",
+            "enum": [1, 2, 4, 8, 16],
+            "description": "Value type, which selects the comparison semantics."
+          },
+          "value": {
+            "type": "object",
+            "description": "Date filters take a DateValue or DateRangeValue; other types take a scalar or ObjectId string."
+          }
+        },
+        "required": ["column", "dataType", "value"]
+      },
+      "ExtDataQueryDto": {
+        "type": "object",
+        "properties": {
+          "paging": {
+            "$ref": "#/components/schemas/PagingConfigDto"
+          },
+          "sorting": {
+            "$ref": "#/components/schemas/SortingConfigDto"
+          },
+          "filters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FilterConfigDto"
+            }
+          }
+        },
+        "required": ["paging"]
+      },
+      "ExtDataResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "gridState": {
+            "type": "boolean"
+          },
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": ["id", "userId", "gridState", "receivedAt"]
+      },
+      "ExtDataPageResponseDto": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExtDataResponseDto"
+            }
+          },
+          "paging": {
+            "$ref": "#/components/schemas/PagingConfigDto"
+          }
+        },
+        "required": ["data", "paging"]
+      },
+      "ExtDeviceAdminResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "macAddress": {
+            "type": "string"
+          },
+          "fwVersion": {
+            "type": "string"
+          },
+          "fsVersion": {
+            "type": "string"
+          },
+          "uptime": {
+            "type": "number"
+          },
+          "updatedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "userId": {
+            "type": "object",
+            "nullable": true,
+            "description": "Resolved owner `Link`."
+          },
+          "gridState": {
+            "type": "object",
+            "nullable": true,
+            "description": "Grid state of the owner's latest observation."
+          }
+        },
+        "required": [
+          "id",
+          "macAddress",
+          "fwVersion",
+          "fsVersion",
+          "uptime",
+          "updatedAt",
+          "userId",
+          "gridState"
+        ]
+      },
+      "PushTopicAdminResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "description": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "order": {
+            "type": "number"
+          },
+          "subscribers": {
+            "type": "number",
+            "description": "Devices subscribed to this topic."
+          }
+        },
+        "required": [
+          "id",
+          "key",
+          "name",
+          "description",
+          "enabled",
+          "order",
+          "subscribers"
         ]
       },
       "MessagePreviewRequestDto": {

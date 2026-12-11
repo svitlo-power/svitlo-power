@@ -305,6 +305,40 @@ export class StationsDataRepository {
       .exec();
     return documents.map((document) => String(document._id));
   }
+
+  /**
+   * Measurements in `[start, end]`, oldest first.
+   *
+   * Mirrors `StationsDataReadRepository.get_full_station_data_range`, which
+   * the power-logs generator-time computation reads.
+   */
+  async getStationDataRange(
+    stationId: string,
+    start: Date,
+    end: Date,
+  ): Promise<
+    {
+      chargePower: number | null;
+      generationPower: number | null;
+      wirePower: number | null;
+      lastUpdateTime: Date | null;
+    }[]
+  > {
+    const documents = await this.stationDataModel
+      .find({
+        station_id: toObjectId(stationId),
+        last_update_time: { $gte: start, $lte: end },
+      })
+      .sort({ last_update_time: 1 })
+      .lean<StationDataSchemaClass[]>()
+      .exec();
+    return documents.map((document) => ({
+      chargePower: document.charge_power ?? null,
+      generationPower: document.generation_power ?? null,
+      wirePower: document.wire_power ?? null,
+      lastUpdateTime: document.last_update_time ?? null,
+    }));
+  }
 }
 
 /**

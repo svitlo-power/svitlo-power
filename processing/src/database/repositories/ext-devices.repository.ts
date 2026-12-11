@@ -73,6 +73,15 @@ export class ExtDevicesRepository {
       .exec();
     return documents.map(toExtDeviceRecord);
   }
+
+  /** One device by Mongo `_id`, or null when absent. */
+  async getDeviceById(deviceId: string): Promise<ExtDeviceRecord | null> {
+    const document = await this.model
+      .findById(deviceId)
+      .lean<LeanDocument<ExtDeviceSchemaClass> | null>()
+      .exec();
+    return document === null ? null : toExtDeviceRecord(document);
+  }
 }
 
 function toExtDeviceRecord(

@@ -283,4 +283,10 @@ export class UserResponseDto {
       "Whether an API key is set. The key itself is a credential and is never returned.",
   })
   hasApiKey!: boolean;
+  @ApiProperty({
+    nullable: true,
+    description:
+      "Stored reporter API key. Carried only on the admin read surface (#217), which mirrors the legacy `apiKey` field the admin UI displays; the domain view above keeps exposing presence only.",
+  })
+  apiKey!: string | null;
 }
