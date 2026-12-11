@@ -78,6 +78,7 @@ function makeService(overrides: Record<string, unknown> = {}) {
         stationId: id(),
         reportUserIds: [id()],
       }),
+      getStationsByIds: async () => new Map(),
     },
     stations: {
       getAdminStations: async () => [],
@@ -172,9 +173,33 @@ function makeService(overrides: Record<string, unknown> = {}) {
     },
     pushDevices: {
       countTopicDevices: async () => 7,
+      getAllDevices: async () => [
+        {
+          id: id(),
+          token: "tok",
+          platform: "android" as const,
+          language: "uk",
+          enabled: true,
+          disabledTopics: [],
+          buildingIds: [],
+          appVersion: "1.0",
+          createdAt: new Date("2026-01-01T00:00:00.000Z"),
+          lastSeen: new Date("2026-01-02T00:00:00.000Z"),
+        },
+      ],
     },
     stationsData: {
       getStationDataRange: async () => [],
+      getFullStationData: async () => [],
+      getFullStationDataRange: async () => [],
+      getFullStationDataRecords: async () => [],
+      getLastStationData: async () => null,
+      getLastExtDataByUserIds: async () => new Map(),
+      getAverageColumn: async () => 0,
+      getAssumedConnectionStatus: async () => "NORMAL" as const,
+    },
+    visits: {
+      getTodayStats: async () => ({ total: 42, today: 3 }),
     },
     users: {
       getUsers: async () => [
@@ -190,6 +215,7 @@ function makeService(overrides: Record<string, unknown> = {}) {
         },
       ],
       getUserById: async () => null,
+      getUser: async () => null,
     },
     schedules: {
       getSchedule: async () => ({}),
@@ -219,12 +245,17 @@ function makeService(overrides: Record<string, unknown> = {}) {
       getBoolean: async () => false,
       getValue: async () => null,
       getText: async () => "",
+      getInt: async (_key: string, fallback: number) => fallback,
     },
     telegram: fakeTelegram(),
     ...overrides,
   };
 
   return new AdminReadService(
+    {
+      deyeReportIntervalSeconds: 300,
+      deyeAssumedOfflineReports: 3,
+    } as never,
     deps.dashboard as never,
     deps.stations as never,
     deps.stationConnections as never,
@@ -240,6 +271,7 @@ function makeService(overrides: Record<string, unknown> = {}) {
     deps.schedules as never,
     deps.telegram as never,
     deps.settings as never,
+    deps.visits as never,
   );
 }
 
@@ -433,6 +465,14 @@ test("the contract publishes every Phase 6.2a read endpoint", () => {
     "/internal/v1/settings",
     "/internal/v1/settings/{key}",
     "/internal/v1/dashboard-config",
+    "/internal/v1/buildings/summary",
+    "/internal/v1/buildings/with-summary",
+    "/internal/v1/stations-data/query",
+    "/internal/v1/stations-data/{id}",
+    "/internal/v1/lookups/{name}",
+    "/internal/v1/push-devices",
+    "/internal/v1/visits/stats",
+    "/internal/v1/users/by-name/{name}",
   ];
   for (const path of expected) {
     assert.ok(document.paths[path], `missing contract path ${path}`);
@@ -440,4 +480,204 @@ test("the contract publishes every Phase 6.2a read endpoint", () => {
   // Power logs is a POST query, not a GET.
   assert.ok(document.paths["/internal/v1/buildings/{id}/power-logs"].post);
   assert.ok(document.paths["/internal/v1/ext-data/query"].post);
+  assert.ok(document.paths["/internal/v1/buildings/summary"].post);
+  assert.ok(document.paths["/internal/v1/stations-data/query"].post);
+});
+
+test("building summary mirrors the legacy reporter-state computation", async () => {
+  const userA = id();
+  const userB = id();
+  const stationId = id();
+  const service = makeService({
+    dashboard: {
+      getBuildings: async () => [
+        {
+          id: id(),
+          name: { en: "Home" },
+          color: "#fff",
+          enabled: true,
+          order: 1,
+          stationId,
+          reportUserIds: [userA, userB],
+        },
+      ],
+      getStationsByIds: async () =>
+        new Map([
+          [
+            stationId,
+            {
+              id: stationId,
+              stationId: 1,
+              stationName: "S1",
+              stationAlias: null,
+              gridInterconnectionType: null,
+              connectionStatus: "NORMAL",
+              batteryCapacity: 10,
+              dischargeTargetSoc: null,
+              chargeTargetSoc: null,
+              enabled: true,
+              order: 1,
+            },
+          ],
+        ]),
+    },
+    stationsData: {
+      getLastExtDataByUserIds: async () =>
+        new Map([[userA, { gridState: true, receivedAt: new Date() }]]),
+      getLastStationData: async () => ({
+        batterySoc: 55,
+        chargePower: -1500,
+        dischargePower: 0,
+        generationPower: 0,
+        wirePower: 0,
+        consumptionPower: 1200,
+        lastUpdateTime: new Date(),
+      }),
+      getAverageColumn: async () => 0,
+      getAssumedConnectionStatus: async () => "NORMAL" as const,
+    },
+    settings: {
+      getInt: async (_key: string, fallback: number) => fallback,
+    },
+  });
+  const [summary] = await service.getBuildingsSummary(["x"]);
+  // One of two reporters has no observation: the legacy percentage divides
+  // by the full report-user count, so 1/2 -> 50.
+  assert.equal(summary.isGridAvailable, true);
+  assert.equal(summary.gridAvailabilityPct, 50);
+  assert.equal(summary.hasMixedReporterStates, true);
+  assert.equal(summary.isCharging, true);
+  assert.equal(summary.isDischarging, false);
+  assert.equal(summary.isOffline, false);
+  assert.equal(summary.batteryPercent, 55);
+  assert.equal(summary.consumptionPower, "1.20");
+  assert.equal(summary.consumptionPowerWatts, 1200);
+  // generation and wire both zero while charging -> recuperation.
+  assert.equal(summary.chargeSource, "Recuperation");
+  assert.equal(summary.chargePower, 1.5);
+  assert.equal(summary.chargePowerWatts, 1500);
+});
+
+test("building summary without reporters leaves grid fields null", async () => {
+  const service = makeService({
+    dashboard: {
+      getBuildings: async () => [
+        {
+          id: id(),
+          name: { en: "Home" },
+          color: "#fff",
+          enabled: true,
+          order: 1,
+          stationId: null,
+          reportUserIds: [],
+        },
+      ],
+      getStationsByIds: async () => new Map(),
+    },
+  });
+  const [summary] = await service.getBuildingsSummary(["x"]);
+  assert.equal(summary.isGridAvailable, null);
+  assert.equal(summary.gridAvailabilityPct, null);
+  assert.equal(summary.hasMixedReporterStates, null);
+  assert.equal(summary.chargeSource, "None");
+});
+
+test("stations-data query downsamples and resolves the alias name", async () => {
+  const stationId = id();
+  const base = new Date("2026-01-01T00:00:00.000Z").getTime();
+  const records = Array.from({ length: 10 }, (_, i) => ({
+    batterySoc: 50 + i,
+    chargePower: -100 * (i + 1),
+    dischargePower: 10 * i,
+    generationPower: 0,
+    wirePower: 0,
+    consumptionPower: 100 * i,
+    lastUpdateTime: new Date(base + i * 60_000),
+  }));
+  const service = makeService({
+    stations: {
+      getAdminStations: async () => [
+        {
+          id: stationId,
+          stationId: 1,
+          stationName: "Fallback",
+          stationAlias: { en: "Alias EN", uk: "Alias UK" },
+          connectionStatus: null,
+          gridInterconnectionType: null,
+          lastUpdateTime: null,
+          installedCapacity: null,
+          batteryCapacity: 10,
+          dischargeTargetSoc: null,
+          chargeTargetSoc: null,
+          enabled: true,
+          order: 1,
+          connectionId: null,
+          connectionName: null,
+        },
+      ],
+    },
+    stationsData: {
+      getFullStationData: async () => records,
+    },
+  });
+  const [series] = await service.getStationsData({
+    lastSeconds: 3600,
+    recordsCount: 4,
+    language: "uk",
+  });
+  assert.equal(series.name, "Alias UK");
+  // First + last verbatim, two chunk means in between.
+  assert.equal(series.data.length, 4);
+  assert.equal(series.data[0].batterySoc, 50);
+  assert.equal(series.data[3].batterySoc, 59);
+  // Charge power is averaged as absolute values.
+  assert.ok(series.data[1].chargePower > 0);
+});
+
+test("station details returns null for an unknown station", async () => {
+  const service = makeService();
+  assert.equal(await service.getStationDetails(id(), 3600), null);
+});
+
+test("lookups mirror the legacy value/text pairs", async () => {
+  const service = makeService();
+  const users = await service.getLookupValues("user");
+  assert.equal(users.length, 1);
+  assert.equal(users[0].text, "reporter1");
+  const reporters = await service.getLookupValues("reporter_user");
+  assert.equal(reporters.length, 1);
+  assert.deepEqual(await service.getLookupValues("bogus"), []);
+  const buildings = await service.getLookupValues("building");
+  assert.equal(buildings[0].text, "Home");
+});
+
+test("push devices and visit stats mirror the legacy shapes", async () => {
+  const service = makeService();
+  const [device] = await service.listPushDevices();
+  assert.equal(device.platform, "android");
+  assert.deepEqual(device.buildings, []);
+  assert.equal(device.createdAt, "2026-01-01T00:00:00.000Z");
+  const stats = await service.getVisitStats();
+  assert.deepEqual(stats, { totalVisitors: 42, dailyVisitors: 3 });
+});
+
+test("user by name returns the active user or null", async () => {
+  const found = makeService({
+    users: {
+      getUser: async () => ({
+        id: id(),
+        name: "reporter1",
+        isActive: true,
+        isReporter: true,
+        isAdmin: false,
+        reportMode: "event" as const,
+        hasApiKey: false,
+        apiKey: null,
+      }),
+    },
+  });
+  const user = await found.getUserByName("reporter1");
+  assert.equal(user?.name, "reporter1");
+  const missing = makeService();
+  assert.equal(await missing.getUserByName("nobody"), null);
 });

@@ -22,22 +22,31 @@ import {
   AllowedChatAdminResponseDto,
   BotAdminResponseDto,
   BuildingResponseDto,
+  BuildingSummaryResponseDto,
+  BuildingWithSummaryResponseDto,
+  BuildingsSummaryRequestDto,
   ChatRequestAdminResponseDto,
   DashboardConfigResponseDto,
   ExtDataPageResponseDto,
   ExtDataQueryDto,
   ExtDataResponseDto,
   ExtDeviceAdminResponseDto,
+  LookupValueDto,
   MessageAdminResponseDto,
   MessageListAdminResponseDto,
   PowerLogsRequestDto,
   PowerLogsResponseDto,
+  PushDeviceAdminResponseDto,
   PushTopicAdminResponseDto,
   SettingResponseDto,
   SettingsGroupedResponseDto,
   StationAdminResponseDto,
+  StationDetailsResponseDto,
+  StationsDataQueryDto,
+  StationsDataSeriesDto,
   UnitScheduleDto,
   UserAdminResponseDto,
+  VisitStatsResponseDto,
   YasnoProviderDto,
   YasnoRegionDto,
 } from "./admin-read.dto.js";
@@ -79,6 +88,22 @@ export class AdminReadController {
   })
   async listBuildings(@Query("all") all?: string) {
     return this.adminReads.listBuildings(all === "true");
+  }
+
+  // Declared before `buildings/:id` so `with-summary` is not captured as an id.
+  @Get("buildings/with-summary")
+  @ApiOperation({
+    summary:
+      "All buildings with their live summaries. Computed from reporter states and the latest station measurements.",
+  })
+  @ApiResponse({ status: 200, type: [BuildingWithSummaryResponseDto] })
+  @ApiResponse({
+    status: 401,
+    type: ErrorResponseDto,
+    description: UNAUTHORIZED_DESCRIPTION,
+  })
+  async getBuildingsWithSummary() {
+    return this.adminReads.getBuildingsWithSummary();
   }
 
   @Get("buildings/:id")
@@ -143,6 +168,23 @@ export class AdminReadController {
     return result;
   }
 
+  // -- Building summaries --------------------------------------------------
+
+  @Post("buildings/summary")
+  @ApiOperation({
+    summary:
+      "Live per-building summaries for the given building ids. Computed from reporter states and the latest station measurements.",
+  })
+  @ApiResponse({ status: 200, type: [BuildingSummaryResponseDto] })
+  @ApiResponse({
+    status: 401,
+    type: ErrorResponseDto,
+    description: UNAUTHORIZED_DESCRIPTION,
+  })
+  async getBuildingsSummary(@Body() body: BuildingsSummaryRequestDto) {
+    return this.adminReads.getBuildingsSummary(body.buildingIds);
+  }
+
   // -- Stations ------------------------------------------------------------
 
   @Get("stations")
@@ -167,6 +209,122 @@ export class AdminReadController {
   })
   async getStation(@Param("id") id: string) {
     return this.adminReads.getStation(id);
+  }
+
+  // -- Stations data -------------------------------------------------------
+
+  @Post("stations-data/query")
+  @ApiOperation({
+    summary:
+      "Downsampled measurement series for every station. Exactly one of `lastSeconds` or a `startDate`/`endDate` range.",
+  })
+  @ApiResponse({ status: 200, type: [StationsDataSeriesDto] })
+  @ApiResponse({
+    status: 400,
+    type: ErrorResponseDto,
+    description: "Both or neither of the window forms were supplied.",
+  })
+  @ApiResponse({
+    status: 401,
+    type: ErrorResponseDto,
+    description: UNAUTHORIZED_DESCRIPTION,
+  })
+  async queryStationsData(@Body() body: StationsDataQueryDto) {
+    const hasLastSeconds = body.lastSeconds !== undefined;
+    const hasRange = body.startDate !== undefined && body.endDate !== undefined;
+    if (hasLastSeconds === hasRange) {
+      throw new HttpException(
+        {
+          message: "Provide exactly one of lastSeconds or startDate/endDate",
+          error: "Bad Request",
+          statusCode: 400,
+        },
+        400,
+      );
+    }
+    return this.adminReads.getStationsData(body);
+  }
+
+  @Get("stations-data/:id")
+  @ApiOperation({
+    summary:
+      "One station's header plus its full measurement records since `now - lastSeconds`. `null` when absent.",
+  })
+  @ApiResponse({ status: 200, type: StationDetailsResponseDto })
+  @ApiResponse({
+    status: 401,
+    type: ErrorResponseDto,
+    description: UNAUTHORIZED_DESCRIPTION,
+  })
+  async getStationDetails(
+    @Param("id") id: string,
+    @Query("lastSeconds", new ParseIntPipe({ optional: true }))
+    lastSeconds?: number,
+  ) {
+    return this.adminReads.getStationDetails(id, lastSeconds ?? 86400);
+  }
+
+  // -- Lookups -------------------------------------------------------------
+
+  @Get("lookups/:name")
+  @ApiOperation({
+    summary:
+      "`{value, text}` pairs for an admin dropdown (`building`, `message`, `station`, `user`, `reporter_user`). Empty for unknown names.",
+  })
+  @ApiResponse({ status: 200, type: [LookupValueDto] })
+  @ApiResponse({
+    status: 401,
+    type: ErrorResponseDto,
+    description: UNAUTHORIZED_DESCRIPTION,
+  })
+  async getLookupValues(@Param("name") name: string) {
+    return this.adminReads.getLookupValues(name);
+  }
+
+  // -- Push devices --------------------------------------------------------
+
+  @Get("push-devices")
+  @ApiOperation({
+    summary: "All registered push devices for the admin UI. Not paginated.",
+  })
+  @ApiResponse({ status: 200, type: [PushDeviceAdminResponseDto] })
+  @ApiResponse({
+    status: 401,
+    type: ErrorResponseDto,
+    description: UNAUTHORIZED_DESCRIPTION,
+  })
+  async listPushDevices() {
+    return this.adminReads.listPushDevices();
+  }
+
+  // -- Visits --------------------------------------------------------------
+
+  @Get("visits/stats")
+  @ApiOperation({ summary: "Today's visit counters." })
+  @ApiResponse({ status: 200, type: VisitStatsResponseDto })
+  @ApiResponse({
+    status: 401,
+    type: ErrorResponseDto,
+    description: UNAUTHORIZED_DESCRIPTION,
+  })
+  async getVisitStats() {
+    return this.adminReads.getVisitStats();
+  }
+
+  // -- Users by name -------------------------------------------------------
+
+  @Get("users/by-name/:name")
+  @ApiOperation({
+    summary: "Active user by name, or `null` when absent.",
+  })
+  @ApiResponse({ status: 200, type: UserAdminResponseDto })
+  @ApiResponse({
+    status: 401,
+    type: ErrorResponseDto,
+    description: UNAUTHORIZED_DESCRIPTION,
+  })
+  async getUserByName(@Param("name") name: string) {
+    return this.adminReads.getUserByName(name);
   }
 
   // -- Outage schedules (Yasno lookups) ------------------------------------

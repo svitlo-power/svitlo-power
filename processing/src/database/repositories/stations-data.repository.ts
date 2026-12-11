@@ -55,6 +55,26 @@ export interface StationDataSummary {
   lastUpdateTime: Date | null;
 }
 
+/** Full camel-case measurement record for the station-details admin route. */
+export interface StationDataFullRecord {
+  id: string | null;
+  stationId: string | null;
+  batteryPower: number | null;
+  batterySoc: number | null;
+  chargePower: number | null;
+  code: string | null;
+  consumptionPower: number | null;
+  dischargePower: number | null;
+  generationPower: number | null;
+  gridPower: number | null;
+  irradiateIntensity: number | null;
+  lastUpdateTime: Date | null;
+  msg: string | null;
+  purchasePower: number | null;
+  requestId: string | null;
+  wirePower: number | null;
+}
+
 export interface ExtDataRecord {
   gridState: boolean;
   receivedAt: Date;
@@ -307,6 +327,81 @@ export class StationsDataRepository {
   }
 
   /**
+   * Measurements since `now - lastSeconds`, oldest first.
+   *
+   * Mirrors `StationsDataRepository.get_full_station_data` (back-end), which
+   * the stations-data admin routes read. A repository failure yields an
+   * empty list, exactly as the legacy `try/except` does.
+   */
+  async getFullStationData(
+    stationId: string,
+    lastSeconds: number,
+  ): Promise<StationDataSummary[]> {
+    try {
+      const minDate = new Date(Date.now() - lastSeconds * 1000);
+      const documents = await this.stationDataModel
+        .find({
+          station_id: toObjectId(stationId),
+          last_update_time: { $gte: minDate },
+        })
+        .sort({ last_update_time: 1 })
+        .lean<StationDataSchemaClass[]>()
+        .exec();
+      return documents.map(toStationDataSummary);
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Full measurement records since `now - lastSeconds`, oldest first.
+   *
+   * The station-details admin route returns every field of each record, so
+   * this keeps the complete camel-case view rather than the summary subset.
+   */
+  async getFullStationDataRecords(
+    stationId: string,
+    lastSeconds: number,
+  ): Promise<StationDataFullRecord[]> {
+    try {
+      const minDate = new Date(Date.now() - lastSeconds * 1000);
+      const documents = await this.stationDataModel
+        .find({
+          station_id: toObjectId(stationId),
+          last_update_time: { $gte: minDate },
+        })
+        .sort({ last_update_time: 1 })
+        .lean<(StationDataSchemaClass & { _id?: unknown })[]>()
+        .exec();
+      return documents.map(toStationDataFullRecord);
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Summary measurements in `[start, end]`, oldest first.
+   *
+   * Mirrors `StationsDataReadRepository.get_full_station_data_range`, which
+   * the stations-data admin route reads for date-range queries.
+   */
+  async getFullStationDataRange(
+    stationId: string,
+    start: Date,
+    end: Date,
+  ): Promise<StationDataSummary[]> {
+    const documents = await this.stationDataModel
+      .find({
+        station_id: toObjectId(stationId),
+        last_update_time: { $gte: start, $lte: end },
+      })
+      .sort({ last_update_time: 1 })
+      .lean<StationDataSchemaClass[]>()
+      .exec();
+    return documents.map(toStationDataSummary);
+  }
+
+  /**
    * Measurements in `[start, end]`, oldest first.
    *
    * Mirrors `StationsDataReadRepository.get_full_station_data_range`, which
@@ -377,6 +472,30 @@ function toStationDataRecord(
     purchase_power: document.purchase_power ?? null,
     request_id: document.request_id ?? null,
     wire_power: document.wire_power ?? null,
+  };
+}
+
+/** Full camel-case record for the station-details admin route. */
+function toStationDataFullRecord(
+  document: StationDataSchemaClass & { _id?: unknown },
+): StationDataFullRecord {
+  return {
+    id: toIdString(document._id),
+    stationId: toIdString(document.station_id),
+    batteryPower: document.battery_power ?? null,
+    batterySoc: document.battery_soc ?? null,
+    chargePower: document.charge_power ?? null,
+    code: document.code ?? null,
+    consumptionPower: document.consumption_power ?? null,
+    dischargePower: document.discharge_power ?? null,
+    generationPower: document.generation_power ?? null,
+    gridPower: document.grid_power ?? null,
+    irradiateIntensity: document.irradiate_intensity ?? null,
+    lastUpdateTime: document.last_update_time ?? null,
+    msg: document.msg ?? null,
+    purchasePower: document.purchase_power ?? null,
+    requestId: document.request_id ?? null,
+    wirePower: document.wire_power ?? null,
   };
 }
 

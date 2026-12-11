@@ -1,9 +1,11 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import {
   IsArray,
+  IsInt,
   IsOptional,
   IsString,
   MaxLength,
+  Min,
   ValidateNested,
 } from "class-validator";
 import { Type } from "class-transformer";
@@ -383,6 +385,192 @@ export class DashboardConfigResponseDto {
   outagesSchedule!: OutagesScheduleConfigDto;
   @ApiProperty() enableOutagesSchedule!: boolean;
   @ApiProperty({ nullable: true }) outagesScheduleQueue!: string | null;
+}
+
+/** Mirrors `BuildingSummaryResponse` (shared dashboard API). */
+export class BuildingSummaryResponseDto {
+  @ApiProperty() id!: string;
+  @ApiProperty({ nullable: true }) isGridAvailable!: boolean | null;
+  @ApiProperty({ nullable: true }) gridAvailabilityPct!: number | null;
+  @ApiProperty({ nullable: true }) hasMixedReporterStates!: boolean | null;
+  @ApiProperty({ nullable: true }) isCharging!: boolean | null;
+  @ApiProperty({ nullable: true }) isDischarging!: boolean | null;
+  @ApiProperty({ nullable: true }) isOffline!: boolean | null;
+  @ApiProperty({ nullable: true }) batteryPercent!: number | null;
+  @ApiProperty({
+    nullable: true,
+    description: "Deprecated string form; use `consumptionPowerWatts`.",
+  })
+  consumptionPower!: string | null;
+  @ApiProperty({
+    nullable: true,
+    description: "Deprecated string form; use `batteryDischargeTimeSeconds`.",
+  })
+  batteryDischargeTime!: string | null;
+  @ApiProperty({
+    nullable: true,
+    description: "Deprecated string form; use `batteryChargeTimeSeconds`.",
+  })
+  batteryChargeTime!: string | null;
+  @ApiProperty({
+    enum: ["None", "Grid", "Generator", "Solar", "Recuperation"],
+  })
+  chargeSource!: string;
+  @ApiProperty({
+    nullable: true,
+    description: "Deprecated kW form; use `chargePowerWatts`.",
+  })
+  chargePower!: number | null;
+  @ApiProperty({ nullable: true }) consumptionPowerWatts!: number | null;
+  @ApiProperty({ nullable: true }) chargePowerWatts!: number | null;
+  @ApiProperty({ nullable: true }) batteryDischargeTimeSeconds!: number | null;
+  @ApiProperty({ nullable: true }) batteryChargeTimeSeconds!: number | null;
+}
+
+/** Mirrors `BuildingWithSummaryResponse` (summary + building fields). */
+export class BuildingWithSummaryResponseDto extends BuildingSummaryResponseDto {
+  @ApiProperty({ type: "object", additionalProperties: { type: "string" } })
+  name!: Record<string, string>;
+  @ApiProperty() color!: string;
+  @ApiProperty({ description: "Whether a station is bound to the building." })
+  hasBoundStation!: boolean;
+  @ApiProperty() order!: number;
+}
+
+/** Body of `POST /internal/v1/buildings/summary`. Mirrors `BuildingsSummaryRequest`. */
+export class BuildingsSummaryRequestDto {
+  @ApiProperty({ type: [String], description: "Building ids to summarize." })
+  buildingIds!: string[];
+}
+
+/**
+ * Body of `POST /internal/v1/stations-data/query`.
+ *
+ * Mirrors `StationsDataRequest`: exactly one of `lastSeconds` or a
+ * `startDate`/`endDate` range; `recordsCount` defaults to 250.
+ */
+export class StationsDataQueryDto {
+  @ApiPropertyOptional({
+    description: "Window size in seconds (alternative to the date range).",
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  lastSeconds?: number;
+
+  @ApiPropertyOptional({ type: String, format: "date-time" })
+  @IsOptional()
+  @IsString()
+  startDate?: string;
+
+  @ApiPropertyOptional({ type: String, format: "date-time" })
+  @IsOptional()
+  @IsString()
+  endDate?: string;
+
+  @ApiPropertyOptional({ description: "Downsample target. Defaults to 250." })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  recordsCount?: number;
+
+  @ApiPropertyOptional({
+    description:
+      "Request language for the station alias name. Defaults to `en`.",
+  })
+  @IsOptional()
+  @IsString()
+  language?: string;
+}
+
+/** One downsampled point of `POST /internal/v1/stations-data/query`. */
+export class StationsDataPointDto {
+  @ApiProperty({ nullable: true }) batterySoc!: number | null;
+  @ApiProperty() dischargePower!: number;
+  @ApiProperty() chargePower!: number;
+  @ApiProperty() consumptionPower!: number;
+  @ApiProperty({ type: String, format: "date-time" }) date!: string;
+}
+
+/** One station series of `POST /internal/v1/stations-data/query`. */
+export class StationsDataSeriesDto {
+  @ApiProperty() id!: string;
+  @ApiProperty({ nullable: true }) name!: string | null;
+  @ApiProperty({ type: [StationsDataPointDto] }) data!: StationsDataPointDto[];
+}
+
+/** One full measurement of `GET /internal/v1/stations-data/{id}`. */
+export class StationDataRecordDto {
+  @ApiProperty({ nullable: true }) id!: string | null;
+  @ApiProperty({ nullable: true }) stationId!: string | null;
+  @ApiProperty({ nullable: true }) batteryPower!: number | null;
+  @ApiProperty({ nullable: true }) batterySoc!: number | null;
+  @ApiProperty({ nullable: true }) chargePower!: number | null;
+  @ApiProperty({ nullable: true }) code!: string | null;
+  @ApiProperty({ nullable: true }) consumptionPower!: number | null;
+  @ApiProperty({ nullable: true }) dischargePower!: number | null;
+  @ApiProperty({ nullable: true }) generationPower!: number | null;
+  @ApiProperty({ nullable: true }) gridPower!: number | null;
+  @ApiProperty({ nullable: true }) irradiateIntensity!: number | null;
+  @ApiProperty({ nullable: true, type: String, format: "date-time" })
+  lastUpdateTime!: string | null;
+  @ApiProperty({ nullable: true }) msg!: string | null;
+  @ApiProperty({ nullable: true }) purchasePower!: number | null;
+  @ApiProperty({ nullable: true }) requestId!: string | null;
+  @ApiProperty({ nullable: true }) wirePower!: number | null;
+}
+
+/** Station header of `GET /internal/v1/stations-data/{id}`. */
+export class StationDetailsHeaderDto {
+  @ApiProperty() id!: string;
+  @ApiProperty({ nullable: true }) stationId!: number | null;
+  @ApiProperty({ nullable: true }) stationName!: string | null;
+  @ApiProperty({ nullable: true }) connectionStatus!: string | null;
+  @ApiProperty({ nullable: true }) gridInterconnectionType!: string | null;
+  @ApiProperty({ nullable: true, type: String, format: "date-time" })
+  lastUpdateTime!: string | null;
+  @ApiProperty({ nullable: true }) installedCapacity!: number | null;
+  @ApiProperty({ nullable: true }) batteryCapacity!: number | null;
+}
+
+/** Response of `GET /internal/v1/stations-data/{id}`. */
+export class StationDetailsResponseDto {
+  @ApiProperty({ type: StationDetailsHeaderDto })
+  station!: StationDetailsHeaderDto;
+  @ApiProperty({ type: [StationDataRecordDto] }) data!: StationDataRecordDto[];
+  @ApiProperty() dataCount!: number;
+}
+
+/** Mirrors `LookupValue`. */
+export class LookupValueDto {
+  @ApiProperty() value!: string;
+  @ApiProperty() text!: string;
+}
+
+/** Mirrors `PushDeviceResponse` (shared push API). */
+export class PushDeviceAdminResponseDto {
+  @ApiProperty() id!: string;
+  @ApiProperty({ enum: ["android", "web"] }) platform!: string;
+  @ApiProperty() language!: string;
+  @ApiProperty() enabled!: boolean;
+  @ApiProperty({ type: [String] }) disabledTopics!: string[];
+  @ApiProperty({ type: [String] }) buildings!: string[];
+  @ApiProperty({ nullable: true }) appVersion!: string | null;
+  @ApiProperty({ type: String, format: "date-time" }) createdAt!: string;
+  @ApiProperty({ type: String, format: "date-time" }) lastSeen!: string;
+}
+
+/** Mirrors `LoginHistoryItemResponse`. */
+export class LoginHistoryItemResponseDto {
+  @ApiProperty() id!: string;
+  @ApiProperty({ type: String, format: "date-time" }) loginTime!: string;
+  @ApiProperty({ nullable: true }) ipAddress!: string | null;
+}
+
+/** Response of `GET /internal/v1/visits/stats`. */
+export class VisitStatsResponseDto {
+  @ApiProperty() totalVisitors!: number;
+  @ApiProperty() dailyVisitors!: number;
 }
 
 /** Mirrors `UnitSchedule` from the Redis `outages_schedule` hash. */

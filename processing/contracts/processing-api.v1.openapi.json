@@ -190,6 +190,44 @@
         "tags": ["internal-v1"]
       }
     },
+    "/internal/v1/buildings/with-summary": {
+      "get": {
+        "operationId": "AdminReadController_getBuildingsWithSummary",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BuildingWithSummaryResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "All buildings with their live summaries. Computed from reporter states and the latest station measurements.",
+        "tags": ["internal-v1"]
+      }
+    },
     "/internal/v1/buildings/{id}": {
       "get": {
         "operationId": "AdminReadController_getBuilding",
@@ -308,6 +346,54 @@
         "tags": ["internal-v1"]
       }
     },
+    "/internal/v1/buildings/summary": {
+      "post": {
+        "operationId": "AdminReadController_getBuildingsSummary",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BuildingsSummaryRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BuildingSummaryResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Live per-building summaries for the given building ids. Computed from reporter states and the latest station measurements.",
+        "tags": ["internal-v1"]
+      }
+    },
     "/internal/v1/stations": {
       "get": {
         "operationId": "AdminReadController_listStations",
@@ -387,6 +473,280 @@
           }
         ],
         "summary": "Single station, or `null` when absent.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/stations-data/query": {
+      "post": {
+        "operationId": "AdminReadController_queryStationsData",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StationsDataQueryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StationsDataSeriesDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Both or neither of the window forms were supplied.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Downsampled measurement series for every station. Exactly one of `lastSeconds` or a `startDate`/`endDate` range.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/stations-data/{id}": {
+      "get": {
+        "operationId": "AdminReadController_getStationDetails",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lastSeconds",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StationDetailsResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "One station's header plus its full measurement records since `now - lastSeconds`. `null` when absent.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/lookups/{name}": {
+      "get": {
+        "operationId": "AdminReadController_getLookupValues",
+        "parameters": [
+          {
+            "name": "name",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LookupValueDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "`{value, text}` pairs for an admin dropdown (`building`, `message`, `station`, `user`, `reporter_user`). Empty for unknown names.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/push-devices": {
+      "get": {
+        "operationId": "AdminReadController_listPushDevices",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PushDeviceAdminResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "All registered push devices for the admin UI. Not paginated.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/visits/stats": {
+      "get": {
+        "operationId": "AdminReadController_getVisitStats",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitStatsResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Today's visit counters.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/users/by-name/{name}": {
+      "get": {
+        "operationId": "AdminReadController_getUserByName",
+        "parameters": [
+          {
+            "name": "name",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserAdminResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Active user by name, or `null` when absent.",
         "tags": ["internal-v1"]
       }
     },
@@ -1771,6 +2131,121 @@
           "enabled"
         ]
       },
+      "BuildingWithSummaryResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "isGridAvailable": {
+            "type": "object",
+            "nullable": true
+          },
+          "gridAvailabilityPct": {
+            "type": "object",
+            "nullable": true
+          },
+          "hasMixedReporterStates": {
+            "type": "object",
+            "nullable": true
+          },
+          "isCharging": {
+            "type": "object",
+            "nullable": true
+          },
+          "isDischarging": {
+            "type": "object",
+            "nullable": true
+          },
+          "isOffline": {
+            "type": "object",
+            "nullable": true
+          },
+          "batteryPercent": {
+            "type": "object",
+            "nullable": true
+          },
+          "consumptionPower": {
+            "type": "object",
+            "nullable": true,
+            "description": "Deprecated string form; use `consumptionPowerWatts`."
+          },
+          "batteryDischargeTime": {
+            "type": "object",
+            "nullable": true,
+            "description": "Deprecated string form; use `batteryDischargeTimeSeconds`."
+          },
+          "batteryChargeTime": {
+            "type": "object",
+            "nullable": true,
+            "description": "Deprecated string form; use `batteryChargeTimeSeconds`."
+          },
+          "chargeSource": {
+            "type": "string",
+            "enum": ["None", "Grid", "Generator", "Solar", "Recuperation"]
+          },
+          "chargePower": {
+            "type": "object",
+            "nullable": true,
+            "description": "Deprecated kW form; use `chargePowerWatts`."
+          },
+          "consumptionPowerWatts": {
+            "type": "object",
+            "nullable": true
+          },
+          "chargePowerWatts": {
+            "type": "object",
+            "nullable": true
+          },
+          "batteryDischargeTimeSeconds": {
+            "type": "object",
+            "nullable": true
+          },
+          "batteryChargeTimeSeconds": {
+            "type": "object",
+            "nullable": true
+          },
+          "name": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "color": {
+            "type": "string"
+          },
+          "hasBoundStation": {
+            "type": "boolean",
+            "description": "Whether a station is bound to the building."
+          },
+          "order": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "isGridAvailable",
+          "gridAvailabilityPct",
+          "hasMixedReporterStates",
+          "isCharging",
+          "isDischarging",
+          "isOffline",
+          "batteryPercent",
+          "consumptionPower",
+          "batteryDischargeTime",
+          "batteryChargeTime",
+          "chargeSource",
+          "chargePower",
+          "consumptionPowerWatts",
+          "chargePowerWatts",
+          "batteryDischargeTimeSeconds",
+          "batteryChargeTimeSeconds",
+          "name",
+          "color",
+          "hasBoundStation",
+          "order"
+        ]
+      },
       "PowerLogsRequestDto": {
         "type": "object",
         "properties": {
@@ -1834,6 +2309,114 @@
           "totalUnavailableSeconds",
           "totalGeneratorSeconds",
           "totalSeconds"
+        ]
+      },
+      "BuildingsSummaryRequestDto": {
+        "type": "object",
+        "properties": {
+          "buildingIds": {
+            "description": "Building ids to summarize.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["buildingIds"]
+      },
+      "BuildingSummaryResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "isGridAvailable": {
+            "type": "object",
+            "nullable": true
+          },
+          "gridAvailabilityPct": {
+            "type": "object",
+            "nullable": true
+          },
+          "hasMixedReporterStates": {
+            "type": "object",
+            "nullable": true
+          },
+          "isCharging": {
+            "type": "object",
+            "nullable": true
+          },
+          "isDischarging": {
+            "type": "object",
+            "nullable": true
+          },
+          "isOffline": {
+            "type": "object",
+            "nullable": true
+          },
+          "batteryPercent": {
+            "type": "object",
+            "nullable": true
+          },
+          "consumptionPower": {
+            "type": "object",
+            "nullable": true,
+            "description": "Deprecated string form; use `consumptionPowerWatts`."
+          },
+          "batteryDischargeTime": {
+            "type": "object",
+            "nullable": true,
+            "description": "Deprecated string form; use `batteryDischargeTimeSeconds`."
+          },
+          "batteryChargeTime": {
+            "type": "object",
+            "nullable": true,
+            "description": "Deprecated string form; use `batteryChargeTimeSeconds`."
+          },
+          "chargeSource": {
+            "type": "string",
+            "enum": ["None", "Grid", "Generator", "Solar", "Recuperation"]
+          },
+          "chargePower": {
+            "type": "object",
+            "nullable": true,
+            "description": "Deprecated kW form; use `chargePowerWatts`."
+          },
+          "consumptionPowerWatts": {
+            "type": "object",
+            "nullable": true
+          },
+          "chargePowerWatts": {
+            "type": "object",
+            "nullable": true
+          },
+          "batteryDischargeTimeSeconds": {
+            "type": "object",
+            "nullable": true
+          },
+          "batteryChargeTimeSeconds": {
+            "type": "object",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "isGridAvailable",
+          "gridAvailabilityPct",
+          "hasMixedReporterStates",
+          "isCharging",
+          "isDischarging",
+          "isOffline",
+          "batteryPercent",
+          "consumptionPower",
+          "batteryDischargeTime",
+          "batteryChargeTime",
+          "chargeSource",
+          "chargePower",
+          "consumptionPowerWatts",
+          "chargePowerWatts",
+          "batteryDischargeTimeSeconds",
+          "batteryChargeTimeSeconds"
         ]
       },
       "StationAdminResponseDto": {
@@ -1908,6 +2491,349 @@
           "order",
           "connectionId",
           "connectionName"
+        ]
+      },
+      "StationsDataQueryDto": {
+        "type": "object",
+        "properties": {
+          "lastSeconds": {
+            "type": "number",
+            "description": "Window size in seconds (alternative to the date range)."
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recordsCount": {
+            "type": "number",
+            "description": "Downsample target. Defaults to 250."
+          },
+          "language": {
+            "type": "string",
+            "description": "Request language for the station alias name. Defaults to `en`."
+          }
+        }
+      },
+      "StationsDataPointDto": {
+        "type": "object",
+        "properties": {
+          "batterySoc": {
+            "type": "object",
+            "nullable": true
+          },
+          "dischargePower": {
+            "type": "number"
+          },
+          "chargePower": {
+            "type": "number"
+          },
+          "consumptionPower": {
+            "type": "number"
+          },
+          "date": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "batterySoc",
+          "dischargePower",
+          "chargePower",
+          "consumptionPower",
+          "date"
+        ]
+      },
+      "StationsDataSeriesDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "object",
+            "nullable": true
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StationsDataPointDto"
+            }
+          }
+        },
+        "required": ["id", "name", "data"]
+      },
+      "StationDetailsHeaderDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "stationId": {
+            "type": "object",
+            "nullable": true
+          },
+          "stationName": {
+            "type": "object",
+            "nullable": true
+          },
+          "connectionStatus": {
+            "type": "object",
+            "nullable": true
+          },
+          "gridInterconnectionType": {
+            "type": "object",
+            "nullable": true
+          },
+          "lastUpdateTime": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "installedCapacity": {
+            "type": "object",
+            "nullable": true
+          },
+          "batteryCapacity": {
+            "type": "object",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "stationId",
+          "stationName",
+          "connectionStatus",
+          "gridInterconnectionType",
+          "lastUpdateTime",
+          "installedCapacity",
+          "batteryCapacity"
+        ]
+      },
+      "StationDataRecordDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "object",
+            "nullable": true
+          },
+          "stationId": {
+            "type": "object",
+            "nullable": true
+          },
+          "batteryPower": {
+            "type": "object",
+            "nullable": true
+          },
+          "batterySoc": {
+            "type": "object",
+            "nullable": true
+          },
+          "chargePower": {
+            "type": "object",
+            "nullable": true
+          },
+          "code": {
+            "type": "object",
+            "nullable": true
+          },
+          "consumptionPower": {
+            "type": "object",
+            "nullable": true
+          },
+          "dischargePower": {
+            "type": "object",
+            "nullable": true
+          },
+          "generationPower": {
+            "type": "object",
+            "nullable": true
+          },
+          "gridPower": {
+            "type": "object",
+            "nullable": true
+          },
+          "irradiateIntensity": {
+            "type": "object",
+            "nullable": true
+          },
+          "lastUpdateTime": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "msg": {
+            "type": "object",
+            "nullable": true
+          },
+          "purchasePower": {
+            "type": "object",
+            "nullable": true
+          },
+          "requestId": {
+            "type": "object",
+            "nullable": true
+          },
+          "wirePower": {
+            "type": "object",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "stationId",
+          "batteryPower",
+          "batterySoc",
+          "chargePower",
+          "code",
+          "consumptionPower",
+          "dischargePower",
+          "generationPower",
+          "gridPower",
+          "irradiateIntensity",
+          "lastUpdateTime",
+          "msg",
+          "purchasePower",
+          "requestId",
+          "wirePower"
+        ]
+      },
+      "StationDetailsResponseDto": {
+        "type": "object",
+        "properties": {
+          "station": {
+            "$ref": "#/components/schemas/StationDetailsHeaderDto"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StationDataRecordDto"
+            }
+          },
+          "dataCount": {
+            "type": "number"
+          }
+        },
+        "required": ["station", "data", "dataCount"]
+      },
+      "LookupValueDto": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": ["value", "text"]
+      },
+      "PushDeviceAdminResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string",
+            "enum": ["android", "web"]
+          },
+          "language": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "disabledTopics": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "buildings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "appVersion": {
+            "type": "object",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastSeen": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "platform",
+          "language",
+          "enabled",
+          "disabledTopics",
+          "buildings",
+          "appVersion",
+          "createdAt",
+          "lastSeen"
+        ]
+      },
+      "VisitStatsResponseDto": {
+        "type": "object",
+        "properties": {
+          "totalVisitors": {
+            "type": "number"
+          },
+          "dailyVisitors": {
+            "type": "number"
+          }
+        },
+        "required": ["totalVisitors", "dailyVisitors"]
+      },
+      "UserAdminResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "isReporter": {
+            "type": "boolean"
+          },
+          "isAdmin": {
+            "type": "boolean"
+          },
+          "apiKey": {
+            "type": "object",
+            "nullable": true,
+            "description": "Stored reporter API key."
+          },
+          "reportMode": {
+            "type": "string",
+            "enum": ["ping", "event", null],
+            "nullable": true,
+            "description": "Reporting mode."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "isActive",
+          "isReporter",
+          "isAdmin",
+          "apiKey",
+          "reportMode"
         ]
       },
       "YasnoRegionDto": {
@@ -1994,46 +2920,6 @@
           }
         },
         "required": ["days", "updatedOn"]
-      },
-      "UserAdminResponseDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "isActive": {
-            "type": "boolean"
-          },
-          "isReporter": {
-            "type": "boolean"
-          },
-          "isAdmin": {
-            "type": "boolean"
-          },
-          "apiKey": {
-            "type": "object",
-            "nullable": true,
-            "description": "Stored reporter API key."
-          },
-          "reportMode": {
-            "type": "string",
-            "enum": ["ping", "event", null],
-            "nullable": true,
-            "description": "Reporting mode."
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "isActive",
-          "isReporter",
-          "isAdmin",
-          "apiKey",
-          "reportMode"
-        ]
       },
       "BotAdminResponseDto": {
         "type": "object",

@@ -26,11 +26,14 @@ export interface StationRecord {
  */
 export interface StationAdminRecord {
   id: string;
+  /** Deye station id, used for API calls. */
+  stationId: number | null;
   stationName: string | null;
   stationAlias: Record<string, string> | null;
   connectionStatus: string | null;
   gridInterconnectionType: string | null;
   lastUpdateTime: Date | null;
+  installedCapacity: number | null;
   batteryCapacity: number;
   dischargeTargetSoc: number | null;
   chargeTargetSoc: number | null;
@@ -226,11 +229,13 @@ function toStationAdminRecord(
     : null;
   return {
     id: documentId(document),
+    stationId: document.station_id ?? null,
     stationName: document.station_name ?? null,
     stationAlias: document.station_alias ?? null,
     connectionStatus: document.connection_status ?? null,
     gridInterconnectionType: document.grid_interconnection_type ?? null,
     lastUpdateTime: document.last_update_time ?? null,
+    installedCapacity: document.installed_capacity ?? null,
     batteryCapacity: document.battery_capacity ?? 0,
     dischargeTargetSoc: document.discharge_target_soc ?? null,
     chargeTargetSoc: document.charge_target_soc ?? null,

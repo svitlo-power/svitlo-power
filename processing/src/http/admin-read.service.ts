@@ -1,14 +1,26 @@
-import { Injectable, Optional } from "@nestjs/common";
+import { Inject, Injectable, Optional } from "@nestjs/common";
+import type { ConfigType } from "@nestjs/config";
 import {
   buildDashboardConfig,
   DASHBOARD_SETTING_KEYS,
   DEFAULT_DASHBOARD_TITLE,
+  getEstimateChargeTime,
+  getEstimateChargeTimeSeconds,
+  getEstimateDischargeTime,
+  getEstimateDischargeTimeSeconds,
+  roundWatts,
   YasnoClient,
 } from "@svitlo-power/shared-typescript";
+import type { ChargeSource } from "@svitlo-power/shared-typescript";
 import type { SystemSettingSchemaClass } from "@svitlo-power/shared-typescript/schemas";
+import { processingConfig } from "../config/processing.config.js";
 import { BotsRepository } from "../database/repositories/bots.repository.js";
 import { ChatsRepository } from "../database/repositories/chats.repository.js";
-import { DashboardRepository } from "../database/repositories/dashboard.repository.js";
+import {
+  DashboardRepository,
+  toPowerEstimationStation,
+} from "../database/repositories/dashboard.repository.js";
+import type { StationRecord as DashboardStationRecord } from "../database/repositories/dashboard.repository.js";
 import { ExtDataRepository } from "../database/repositories/ext-data.repository.js";
 import { ExtDevicesRepository } from "../database/repositories/ext-devices.repository.js";
 import { MessagesRepository } from "../database/repositories/messages.repository.js";
@@ -20,9 +32,18 @@ import { StationConnectionsRepository } from "../database/repositories/station-c
 import { StationsDataRepository } from "../database/repositories/stations-data.repository.js";
 import { StationsRepository } from "../database/repositories/stations.repository.js";
 import { UsersRepository } from "../database/repositories/users.repository.js";
+import { VisitsCounterRepository } from "../database/repositories/visits-counter.repository.js";
 import { TelegramInfoService } from "../messages/delivery/telegram-info.service.js";
-import type { ExtDataQueryDto } from "./admin-read.dto.js";
+import type {
+  ExtDataQueryDto,
+  StationsDataQueryDto,
+} from "./admin-read.dto.js";
 import { toDataQuery } from "./ext-data-query.js";
+
+const CHARGE_SOURCE_NONE: ChargeSource = "None";
+const CHARGE_SOURCE_GRID: ChargeSource = "Grid";
+const CHARGE_SOURCE_GENERATOR: ChargeSource = "Generator";
+const CHARGE_SOURCE_RECUPERATION: ChargeSource = "Recuperation";
 
 /**
  * Admin read enrichment for Phase 6.2a (#217).
@@ -44,6 +65,8 @@ export class AdminReadService {
   private readonly yasno: YasnoClient;
 
   constructor(
+    @Inject(processingConfig.KEY)
+    private readonly config: ConfigType<typeof processingConfig>,
     private readonly dashboard: DashboardRepository,
     private readonly stations: StationsRepository,
     private readonly stationConnections: StationConnectionsRepository,
@@ -59,6 +82,7 @@ export class AdminReadService {
     private readonly schedules: OutagesScheduleRepository,
     private readonly telegram: TelegramInfoService,
     private readonly settings: SettingsRepository,
+    private readonly visits: VisitsCounterRepository,
     // Optional so Nest does not try to inject the client type; tests pass a
     // fake Yasno client explicitly.
     @Optional() yasno?: YasnoClient,
@@ -97,6 +121,213 @@ export class AdminReadService {
     };
   }
 
+  // -- Building summaries --------------------------------------------------
+
+  /**
+   * Live per-building summary, mirroring
+   * `ReadOnlyDashboardService._process_building_summary` (the same computation
+   * the snapshot builder already ports for the public feed).
+   */
+  async getBuildingsSummary(buildingIds: string[]) {
+    const buildings = await this.dashboard.getBuildings(buildingIds);
+    const minutes = await this.settings.getInt(
+      "estimate_discharge_period_minutes",
+      25,
+    );
+    const stationsById = await this.getStationsById(buildings);
+    return Promise.all(
+      buildings.map((building) =>
+        this.buildBuildingSummary(
+          building,
+          stationsById.get(building.stationId ?? "") ?? null,
+          minutes,
+        ),
+      ),
+    );
+  }
+
+  /** Buildings with their live summary, mirroring `get_buildings_with_summary`. */
+  async getBuildingsWithSummary() {
+    const buildings = await this.dashboard.getBuildings();
+    const minutes = await this.settings.getInt(
+      "estimate_discharge_period_minutes",
+      25,
+    );
+    const stationsById = await this.getStationsById(buildings);
+    const summaries = await Promise.all(
+      buildings.map((building) =>
+        this.buildBuildingSummary(
+          building,
+          stationsById.get(building.stationId ?? "") ?? null,
+          minutes,
+        ),
+      ),
+    );
+    return buildings.map((building, index) => ({
+      ...summaries[index],
+      name: building.name,
+      color: building.color,
+      hasBoundStation: building.stationId !== null,
+      order: building.order,
+    }));
+  }
+
+  private async getStationsById(
+    buildings: { stationId: string | null }[],
+  ): Promise<Map<string, DashboardStationRecord>> {
+    const ids = [
+      ...new Set(
+        buildings
+          .map((building) => building.stationId)
+          .filter((id): id is string => id !== null),
+      ),
+    ];
+    if (ids.length === 0) return new Map();
+    return this.dashboard.getStationsByIds(ids);
+  }
+
+  /**
+   * Live per-building summary, mirroring
+   * `ReadOnlyDashboardService._process_building_summary`.
+   */
+  private async buildBuildingSummary(
+    building: {
+      id: string;
+      stationId: string | null;
+      reportUserIds: string[];
+    },
+    station: DashboardStationRecord | null,
+    minutes: number,
+  ) {
+    const result = {
+      id: building.id,
+      isGridAvailable: null as boolean | null,
+      gridAvailabilityPct: null as number | null,
+      hasMixedReporterStates: null as boolean | null,
+      isCharging: null as boolean | null,
+      isDischarging: null as boolean | null,
+      isOffline: null as boolean | null,
+      batteryPercent: null as number | null,
+      consumptionPower: null as string | null,
+      batteryDischargeTime: null as string | null,
+      batteryChargeTime: null as string | null,
+      chargeSource: CHARGE_SOURCE_NONE as string,
+      chargePower: null as number | null,
+      consumptionPowerWatts: null as number | null,
+      chargePowerWatts: null as number | null,
+      batteryDischargeTimeSeconds: null as number | null,
+      batteryChargeTimeSeconds: null as number | null,
+    };
+
+    if (building.reportUserIds.length > 0) {
+      const byUser = await this.stationsData.getLastExtDataByUserIds(
+        building.reportUserIds,
+      );
+      // Legacy gathers one entry per report user, `None` included, and the
+      // percentage divides by that full count.
+      const states = building.reportUserIds.map(
+        (userId) => byUser.get(userId) ?? null,
+      );
+      const trueCount = states.filter((state) => state?.gridState).length;
+      result.isGridAvailable = trueCount > 0;
+      result.gridAvailabilityPct = Math.trunc(
+        (trueCount / states.length) * 100,
+      );
+      result.hasMixedReporterStates =
+        trueCount > 0 && trueCount < states.length;
+    }
+
+    if (station === null) return result;
+
+    const stationData = await this.stationsData.getLastStationData(station.id);
+    if (stationData === null) return result;
+
+    const dischargePower = stationData.dischargePower ?? 0;
+    const chargePower = stationData.chargePower ?? 0;
+    const isDischarging = dischargePower > 200;
+    const isCharging = chargePower * -1 > 200;
+
+    const assumedOffline =
+      (await this.stationsData.getAssumedConnectionStatus(
+        station.id,
+        this.config.deyeReportIntervalSeconds,
+        this.config.deyeAssumedOfflineReports,
+      )) === "OFFLINE";
+    result.isOffline =
+      station.connectionStatus === "ALL_OFFLINE" || assumedOffline;
+    result.isCharging = isCharging;
+    result.isDischarging = isDischarging;
+    result.batteryPercent = stationData.batterySoc;
+
+    const consumptionPowerW = stationData.consumptionPower ?? 0;
+    result.consumptionPower = `${(consumptionPowerW / 1000).toFixed(2)}`;
+    result.consumptionPowerWatts = roundWatts(consumptionPowerW);
+
+    const averageConsumptionW = await this.stationsData.getAverageColumn(
+      station.id,
+      "consumption_power",
+      new Date(Date.now() - minutes * 60_000),
+      new Date(),
+    );
+
+    const batteryCapacity = station.batteryCapacity ?? 0;
+    const batterySoc = stationData.batterySoc ?? 0;
+    const estimationStation = toPowerEstimationStation(station);
+
+    if (isCharging && chargePower !== 0) {
+      result.chargeSource = CHARGE_SOURCE_GRID;
+      const generationPower = stationData.generationPower ?? 0;
+      const wirePower = stationData.wirePower ?? 0;
+      if (generationPower > 0 && wirePower === 0) {
+        result.chargeSource = CHARGE_SOURCE_GENERATOR;
+      }
+      if (generationPower === 0 && wirePower === 0) {
+        result.chargeSource = CHARGE_SOURCE_RECUPERATION;
+      }
+      const chargePowerKw = (chargePower / 1000) * -1;
+      result.batteryChargeTime = await getEstimateChargeTime(
+        batteryCapacity,
+        batterySoc,
+        chargePowerKw,
+        null,
+        estimationStation,
+        this.settings,
+      );
+      result.batteryChargeTimeSeconds = await getEstimateChargeTimeSeconds(
+        batteryCapacity,
+        batterySoc,
+        chargePowerKw,
+        null,
+        estimationStation,
+        this.settings,
+      );
+      result.chargePower = chargePowerKw;
+      result.chargePowerWatts = roundWatts(chargePower * -1);
+    }
+
+    if (isDischarging && averageConsumptionW > 0) {
+      result.batteryDischargeTime = await getEstimateDischargeTime(
+        batteryCapacity,
+        batterySoc,
+        averageConsumptionW / 1000,
+        null,
+        estimationStation,
+        this.settings,
+      );
+      result.batteryDischargeTimeSeconds =
+        await getEstimateDischargeTimeSeconds(
+          batteryCapacity,
+          batterySoc,
+          averageConsumptionW / 1000,
+          null,
+          estimationStation,
+          this.settings,
+        );
+    }
+
+    return result;
+  }
+
   // -- Stations ------------------------------------------------------------
 
   async listStations() {
@@ -107,6 +338,171 @@ export class AdminReadService {
   async getStation(id: string) {
     const connectionNames = await this.stationConnections.getConnectionNames();
     return this.stations.getAdminStation(id, connectionNames);
+  }
+
+  // -- Stations data -------------------------------------------------------
+
+  /**
+   * Downsampled measurement series for every station, mirroring
+   * `StationsService.get_stations_data` + the route's downsampling.
+   */
+  async getStationsData(query: StationsDataQueryDto) {
+    const recordsCount = query.recordsCount ?? 250;
+    const language = query.language ?? "en";
+    const connectionNames = await this.stationConnections.getConnectionNames();
+    const stations = await this.stations.getAdminStations(connectionNames);
+    const series = await Promise.all(
+      stations.map(async (station) => {
+        const records = await this.fetchStationRecords(station.id, query);
+        return {
+          id: station.id,
+          name:
+            station.stationAlias?.[language] ??
+            station.stationAlias?.en ??
+            station.stationName,
+          data: downsampleRecords(records, recordsCount),
+        };
+      }),
+    );
+    return series;
+  }
+
+  /**
+   * One station's header + full records, mirroring `get_station_details`.
+   * Returns null when the station does not exist (the back-end answers 404).
+   */
+  async getStationDetails(stationId: string, lastSeconds: number) {
+    const connectionNames = await this.stationConnections.getConnectionNames();
+    const station = await this.stations.getAdminStation(
+      stationId,
+      connectionNames,
+    );
+    if (station === null) return null;
+    const records = await this.stationsData.getFullStationDataRecords(
+      station.id,
+      lastSeconds,
+    );
+    return {
+      station: {
+        id: station.id,
+        stationId: station.stationId,
+        stationName: station.stationName,
+        connectionStatus: station.connectionStatus,
+        gridInterconnectionType: station.gridInterconnectionType,
+        lastUpdateTime: station.lastUpdateTime?.toISOString() ?? null,
+        installedCapacity: station.installedCapacity,
+        batteryCapacity: station.batteryCapacity,
+      },
+      data: records.map((record) => ({
+        ...record,
+        lastUpdateTime: record.lastUpdateTime?.toISOString() ?? null,
+      })),
+      dataCount: records.length,
+    };
+  }
+
+  private async fetchStationRecords(
+    stationId: string,
+    query: StationsDataQueryDto,
+  ) {
+    if (query.lastSeconds !== undefined) {
+      return this.stationsData.getFullStationData(stationId, query.lastSeconds);
+    }
+    const start = query.startDate ? new Date(query.startDate) : null;
+    const end = query.endDate ? new Date(query.endDate) : null;
+    if (start === null || end === null) return [];
+    return this.stationsData.getFullStationDataRange(stationId, start, end);
+  }
+
+  // -- Lookups -------------------------------------------------------------
+
+  /**
+   * `{value, text}` pairs for the admin dropdowns, mirroring
+   * `LookupService.get_lookup_values`. Unknown names yield an empty list
+   * (the legacy route raised `KeyError`; the proxy keeps that behaviour by
+   * checking the name itself).
+   */
+  async getLookupValues(name: string) {
+    switch (name) {
+      case "building": {
+        const buildings = await this.dashboard.getBuildings(undefined, true);
+        return [...buildings]
+          .sort((a, b) => a.order - b.order)
+          .map((building) => ({
+            value: building.id,
+            text: building.name.en ?? building.name.uk ?? building.id,
+          }));
+      }
+      case "message": {
+        const messages = await this.messages.getMessages();
+        return messages.map((message) => ({
+          value: message.id,
+          text: message.name ?? message.id,
+        }));
+      }
+      case "station": {
+        const connectionNames =
+          await this.stationConnections.getConnectionNames();
+        const stations = await this.stations.getAdminStations(connectionNames);
+        return stations.map((station) => ({
+          value: station.id,
+          text: station.stationName ?? station.id,
+        }));
+      }
+      case "user": {
+        const users = await this.users.getUsers(true);
+        return users.map((user) => ({ value: user.id, text: user.name }));
+      }
+      case "reporter_user": {
+        const users = await this.users.getUsers(true);
+        return users
+          .filter((user) => user.isReporter)
+          .map((user) => ({ value: user.id, text: user.name }));
+      }
+      default:
+        return [];
+    }
+  }
+
+  // -- Push devices --------------------------------------------------------
+
+  /** All registered push devices, mirroring `PushService.get_all_devices`. */
+  async listPushDevices() {
+    const devices = await this.pushDevices.getAllDevices();
+    return devices.map((device) => ({
+      id: device.id,
+      platform: device.platform,
+      language: device.language,
+      enabled: device.enabled,
+      disabledTopics: device.disabledTopics,
+      buildings: device.buildingIds,
+      appVersion: device.appVersion,
+      createdAt: device.createdAt.toISOString(),
+      lastSeen: device.lastSeen.toISOString(),
+    }));
+  }
+
+  // -- Visits --------------------------------------------------------------
+
+  /** Today's visit counters, mirroring `VisitsCounterService.get_today_stats`. */
+  async getVisitStats() {
+    const stats = await this.visits.getTodayStats();
+    return {
+      totalVisitors: stats.total,
+      dailyVisitors: stats.today,
+    };
+  }
+
+  // -- Users by name -------------------------------------------------------
+
+  /**
+   * Active user by name for the auth profile route. Returns null when no
+   * active user has that name (the back-end answers 400, as legacy does).
+   */
+  async getUserByName(name: string) {
+    const user = await this.users.getUser(name);
+    if (user === null) return null;
+    return { id: user.id, name: user.name };
   }
 
   // -- Outage schedules (Yasno lookups) ------------------------------------
@@ -676,6 +1072,77 @@ function toSettingResponse(setting: SystemSettingSchemaClass) {
     created_at: formatLegacyTimestamp(setting.created_at),
     updated_at: formatLegacyTimestamp(setting.updated_at),
   };
+}
+
+interface DownsamplePoint {
+  batterySoc: number | null;
+  dischargePower: number | null;
+  chargePower: number | null;
+  consumptionPower: number | null;
+  lastUpdateTime: Date | null;
+}
+
+/**
+ * Downsamples a measurement series to at most `maxRecords` points, mirroring
+ * the legacy route's `downsample_data`: first/last records verbatim, chunk
+ * means in between (charge power averaged as absolute values), timestamps
+ * spread evenly across the window.
+ */
+function downsampleRecords(
+  records: DownsamplePoint[],
+  maxRecords: number,
+): {
+  batterySoc: number | null;
+  dischargePower: number;
+  chargePower: number;
+  consumptionPower: number;
+  date: string;
+}[] {
+  const toPoint = (record: DownsamplePoint) => ({
+    batterySoc: record.batterySoc,
+    dischargePower: record.dischargePower ?? 0,
+    chargePower: record.chargePower === null ? 0 : Math.abs(record.chargePower),
+    consumptionPower: record.consumptionPower ?? 0,
+    date: (record.lastUpdateTime ?? new Date(0)).toISOString(),
+  });
+
+  if (!maxRecords || records.length <= maxRecords) {
+    return records.map(toPoint);
+  }
+
+  const result: ReturnType<typeof toPoint>[] = [toPoint(records[0])];
+  const nSegments = maxRecords - 2;
+  if (nSegments <= 0) {
+    return [toPoint(records[0]), toPoint(records[records.length - 1])];
+  }
+
+  const chunkSize = records.length / nSegments;
+  const startTime = records[0].lastUpdateTime?.getTime() ?? 0;
+  const endTime = records[records.length - 1].lastUpdateTime?.getTime() ?? 0;
+  const totalDuration = endTime - startTime;
+
+  for (let i = 0; i < nSegments; i++) {
+    const startIdx = Math.floor(i * chunkSize);
+    const endIdx = Math.floor((i + 1) * chunkSize);
+    const chunk = records.slice(startIdx, endIdx);
+    if (chunk.length === 0) continue;
+    const mean = (pick: (r: DownsamplePoint) => number | null) =>
+      chunk.reduce((sum, r) => sum + (pick(r) ?? 0), 0) / chunk.length;
+    result.push({
+      batterySoc: mean((r) => r.batterySoc),
+      dischargePower: mean((r) => r.dischargePower),
+      chargePower: mean((r) =>
+        r.chargePower === null ? 0 : Math.abs(r.chargePower),
+      ),
+      consumptionPower: mean((r) => r.consumptionPower),
+      date: new Date(
+        startTime + ((i + 1) * totalDuration) / (nSegments + 1),
+      ).toISOString(),
+    });
+  }
+
+  result.push(toPoint(records[records.length - 1]));
+  return result;
 }
 
 /**
