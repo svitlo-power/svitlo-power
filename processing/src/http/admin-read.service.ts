@@ -673,11 +673,23 @@ function toSettingResponse(setting: SystemSettingSchemaClass) {
     validation: setting.validation ?? null,
     editable: setting.editable ?? true,
     category_id: String(setting.category_id),
-    created_at: setting.created_at
-      ? new Date(setting.created_at).toISOString()
-      : "",
-    updated_at: setting.updated_at
-      ? new Date(setting.updated_at).toISOString()
-      : "",
+    created_at: formatLegacyTimestamp(setting.created_at),
+    updated_at: formatLegacyTimestamp(setting.updated_at),
   };
+}
+
+/**
+ * Naive-UTC `datetime.isoformat()` shape: `YYYY-MM-DDTHH:mm:ss.ffffff`.
+ *
+ * The legacy timestamps carry no zone suffix and six fractional digits;
+ * matching that keeps the proxied payload byte-identical to the legacy one.
+ */
+function formatLegacyTimestamp(
+  value: Date | string | null | undefined,
+): string {
+  if (value === null || value === undefined) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const base = date.toISOString().slice(0, -1); // drop the trailing Z
+  return `${base}000`;
 }

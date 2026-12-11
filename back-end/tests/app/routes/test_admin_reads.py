@@ -34,6 +34,8 @@ ADMIN_FLAGS = [
     FeatureFlag.EXT_DEVICES_VIA_PROCESSING,
     FeatureFlag.PUSH_TOPICS_VIA_PROCESSING,
     FeatureFlag.POWER_LOGS_VIA_PROCESSING,
+    FeatureFlag.SETTINGS_VIA_PROCESSING,
+    FeatureFlag.DASHBOARD_CONFIG_VIA_PROCESSING,
 ]
 
 
@@ -219,3 +221,69 @@ class TestBotsProxy:
         assert response.json() == [bot]
         forwarded.assert_awaited_once()
         bots_service.get_bots.assert_not_awaited()
+
+
+class TestSettingsProxy:
+    def _app(self, settings_service):
+        from app.routes.settings import register
+
+        app = FastAPI()
+        register(app)
+        injector = MagicMock()
+        injector.get = MagicMock(
+            side_effect=lambda cls: _settings()
+            if cls.__name__ == "Settings"
+            else settings_service
+        )
+        app.state.injector = injector
+        from app.utils.jwt_dependencies import jwt_required
+
+        app.dependency_overrides[jwt_required] = lambda: {"sub": "admin"}
+        return app
+
+    def test_flag_off_uses_the_legacy_service(self):
+        feature_flags.set_enabled(FeatureFlag.SETTINGS_VIA_PROCESSING, False)
+        settings_service = MagicMock()
+        settings_service.get_settings_grouped_by_category = AsyncMock(
+            return_value={}
+        )
+
+        response = TestClient(self._app(settings_service)).get("/api/settings")
+        assert response.status_code == 200
+        settings_service.get_settings_grouped_by_category.assert_awaited_once()
+
+    def test_flag_on_forwards_to_the_processing(self):
+        feature_flags.set_enabled(FeatureFlag.SETTINGS_VIA_PROCESSING, True)
+        settings_service = MagicMock()
+        settings_service.get_settings_grouped_by_category = AsyncMock(
+            return_value={}
+        )
+
+        payload = {"categories": {}}
+        with patch(
+            "app.routes.settings.call_processing",
+            new=AsyncMock(return_value=payload),
+        ) as forwarded:
+            response = TestClient(self._app(settings_service)).get("/api/settings")
+        assert response.status_code == 200
+        assert response.json() == payload
+        forwarded.assert_awaited_once()
+        settings_service.get_settings_grouped_by_category.assert_not_awaited()
+
+    def test_flag_on_single_setting_delegates_to_get_or_404(self):
+        feature_flags.set_enabled(FeatureFlag.SETTINGS_VIA_PROCESSING, True)
+        settings_service = MagicMock()
+        settings_service.get_setting = AsyncMock(return_value=None)
+
+        from fastapi import HTTPException
+
+        async def not_found(*args, **kwargs):
+            raise HTTPException(status_code=404, detail="Setting 'missing_key' not found")
+
+        with patch("app.routes.settings.get_or_404", new=AsyncMock(side_effect=not_found)) as forwarded:
+            response = TestClient(self._app(settings_service)).get(
+                "/api/settings/missing_key"
+            )
+        assert response.status_code == 404
+        forwarded.assert_awaited_once()
+        settings_service.get_setting.assert_not_awaited()

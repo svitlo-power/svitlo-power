@@ -43,6 +43,8 @@ class FeatureFlag(str, Enum):
     EXT_DEVICES_VIA_PROCESSING = "ext_devices_via_processing"
     PUSH_TOPICS_VIA_PROCESSING = "push_topics_via_processing"
     POWER_LOGS_VIA_PROCESSING = "power_logs_via_processing"
+    SETTINGS_VIA_PROCESSING = "settings_via_processing"
+    DASHBOARD_CONFIG_VIA_PROCESSING = "dashboard_config_via_processing"
     # Phase 6.3b: the Yasno outage-schedule fetch has its own flag, separate
     # from admin CRUD, so it can cut over (and roll back) independently.
     # Unset means false: the back-end owns the fetch.

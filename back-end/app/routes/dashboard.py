@@ -69,7 +69,22 @@ def register(app: FastAPI):
     @app.get("/api/buildings/dashboardConfig")
     async def get_legacy_dashboard_config(
         dashboard = Injected(DashboardService),
+        settings = Injected(Settings),
     ) -> LegacyDashboardConfigResponse:
+        if via_processing(FeatureFlag.DASHBOARD_CONFIG_VIA_PROCESSING):
+            # The Processing payload carries the flat legacy fields
+            # alongside the nested schedule, so the alias reshapes it
+            # without a second call.
+            config = await call_processing(
+                settings,
+                "dashboardConfig.get",
+                lambda client: client.get("/internal/v1/dashboard-config"),
+            )
+            return LegacyDashboardConfigResponse(
+                title=config["title"],
+                enable_outages_schedule=config["enableOutagesSchedule"],
+                outages_schedule_queue=config["outagesScheduleQueue"],
+            )
         configs = await dashboard.get_config()
         return LegacyDashboardConfigResponse(
             title=configs.title,
@@ -81,7 +96,16 @@ def register(app: FastAPI):
     @app.get("/api/dashboard/config")
     async def get_dashboard_config(
         dashboard = Injected(DashboardService),
+        settings = Injected(Settings),
     ) -> DashboardConfigResponse:
+        if via_processing(FeatureFlag.DASHBOARD_CONFIG_VIA_PROCESSING):
+            # The route's response model strips the flat legacy fields,
+            # exactly as the legacy serialization excludes them.
+            return await call_processing(
+                settings,
+                "dashboardConfig.get",
+                lambda client: client.get("/internal/v1/dashboard-config"),
+            )
         return await dashboard.get_config()
 
 

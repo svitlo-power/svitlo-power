@@ -364,7 +364,8 @@ test("settings are grouped by category with the legacy snake_case shape", async 
   assert.equal(setting.key, "dashboard_title");
   assert.equal(setting.setting_type, "localizable_text");
   assert.equal(setting.category_id, "cat-1");
-  assert.equal(setting.created_at, "2026-01-01T00:00:00.000Z");
+  // Legacy naive-UTC isoformat: no zone suffix, six fractional digits.
+  assert.equal(setting.created_at, "2026-01-01T00:00:00.000000");
 });
 
 test("dashboard config mirrors the legacy get_config shape", async () => {

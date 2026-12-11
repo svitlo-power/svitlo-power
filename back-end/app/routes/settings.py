@@ -3,6 +3,8 @@ from fastapi import FastAPI, Depends, HTTPException, status, Query, Request
 from fastapi_injector import Injected
 
 from shared.services.settings.service import SettingsService
+from app.settings import Settings
+from app.routes.admin_reads import call_processing, get_or_404, via_processing
 from app.utils.jwt_dependencies import jwt_required
 from app.models.api import (
     SettingsGroupedResponse,
@@ -11,6 +13,7 @@ from app.models.api import (
     SettingUpdateRequest,
     SettingBulkUpdateRequest
 )
+from shared.features import FeatureFlag
 
 
 async def notify_settings_changed(app: FastAPI) -> None:
@@ -55,6 +58,7 @@ def register(app: FastAPI):
     async def get_all_settings(
         current_user = Depends(jwt_required),
         settings_service: SettingsService = Injected(SettingsService),
+        settings = Injected(Settings),
         keys: Optional[List[str]] = Query(None),
     ):
         """Get all settings grouped by category, optionally filtered by keys."""
@@ -72,6 +76,18 @@ def register(app: FastAPI):
                 keys_list = keys
         else:
             keys_list = None
+
+        if via_processing(FeatureFlag.SETTINGS_VIA_PROCESSING):
+            # Only the reads move; the writes below (single + bulk, with
+            # their snapshot-refresh notification) stay on the back-end
+            # until 6.2b.
+            params = {"keys": keys_list} if keys_list else None
+            return await call_processing(
+                settings,
+                "settings.list",
+                lambda client: client.get("/internal/v1/settings", params=params),
+            )
+
         grouped = await settings_service.get_settings_grouped_by_category(keys=keys_list)
         result = {}
         for category_id, data in grouped.items():
@@ -93,6 +109,7 @@ def register(app: FastAPI):
         key: str,
         current_user=Depends(jwt_required),
         settings_service: SettingsService = Injected(SettingsService),
+        settings = Injected(Settings),
     ):
         """Get a single setting by key."""
         # if not current_user.is_admin:
@@ -100,7 +117,15 @@ def register(app: FastAPI):
         #         status_code=status.HTTP_403_FORBIDDEN,
         #         detail="Admin access required"
         #     )
-        
+
+        if via_processing(FeatureFlag.SETTINGS_VIA_PROCESSING):
+            return await get_or_404(
+                settings,
+                "settings.get",
+                f"/internal/v1/settings/{key}",
+                f"Setting '{key}' not found",
+            )
+
         setting = await settings_service.get_setting(key)
         if not setting:
             raise HTTPException(
