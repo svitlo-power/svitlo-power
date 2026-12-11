@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger, Optional } from "@nestjs/common";
 import { ConfigType } from "@nestjs/config";
 import { processingConfig } from "../../config/processing.config.js";
 import { BotsRepository } from "../../database/repositories/bots.repository.js";
@@ -57,7 +57,9 @@ export class TelegramInfoService {
     @Inject(processingConfig.KEY)
     private readonly config: ConfigType<typeof processingConfig>,
     private readonly bots: BotsRepository,
-    fetchJson?: TelegramInfoFetchJson,
+    // Optional so Nest does not try to inject the function type; tests pass
+    // a fake fetch explicitly.
+    @Optional() fetchJson?: TelegramInfoFetchJson,
   ) {
     this.fetchJson = fetchJson ?? fetchTelegramJson;
   }

@@ -40,7 +40,7 @@ export class InternalReadController {
     status: 401,
     type: ErrorResponseDto,
     description:
-      "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+      "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
   })
   async getLoginHistory(@Param("id") id: string) {
     return this.loginHistory.getLoginHistory(id);
@@ -56,7 +56,7 @@ export class InternalReadController {
     status: 401,
     type: ErrorResponseDto,
     description:
-      "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+      "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
   })
   async listStationConnections() {
     return this.stationConnections.getConnections();
@@ -69,7 +69,7 @@ export class InternalReadController {
     status: 401,
     type: ErrorResponseDto,
     description:
-      "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+      "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
   })
   async getStationConnection(@Param("id") id: string) {
     return this.stationConnections.getConnection(id);

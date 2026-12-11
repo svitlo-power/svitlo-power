@@ -17,7 +17,7 @@ import {
  * Wire DTOs for the Phase 6.2a admin read surface (#217).
  *
  * These mirror the legacy admin response models field for field, so the
- * back-end proxy can return the Processor payload unchanged and the admin UI
+ * back-end proxy can return the Processing payload unchanged and the admin UI
  * cannot observe the cutover. Field names and nullability are contract.
  */
 
@@ -181,7 +181,7 @@ export class MessageListAdminResponseDto {
   @ApiProperty() enabled!: boolean;
   @ApiProperty({
     description:
-      "Phase 6.1 delivery gate. The Processor delivers only `true`; the legacy sender only `false`.",
+      "Phase 6.1 delivery gate. The Processing delivers only `true`; the legacy sender only `false`.",
   })
   migrated!: boolean;
 }
@@ -207,7 +207,7 @@ export class MessageAdminResponseDto {
   @ApiProperty({ nullable: true }) language!: string | null;
   @ApiProperty({
     description:
-      "Phase 6.1 delivery gate. The Processor delivers only `true`; the legacy sender only `false`.",
+      "Phase 6.1 delivery gate. The Processing delivers only `true`; the legacy sender only `false`.",
   })
   migrated!: boolean;
 }

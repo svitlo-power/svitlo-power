@@ -6,7 +6,7 @@ from fastapi import FastAPI, HTTPException, Path, Depends
 from fastapi_injector import Injected
 from shared.services import OutagesScheduleService
 from app.settings import Settings
-from app.routes.admin_reads import call_processor, via_processor
+from app.routes.admin_reads import call_processing, via_processing
 from app.utils.jwt_dependencies import jwt_required
 from shared.features import FeatureFlag
 
@@ -20,8 +20,8 @@ def register(app: FastAPI):
         outages_schedule = Injected(OutagesScheduleService),
         settings = Injected(Settings),
     ):
-        if via_processor(FeatureFlag.OUTAGE_SCHEDULES_VIA_PROCESSOR):
-            return await call_processor(
+        if via_processing(FeatureFlag.OUTAGE_SCHEDULES_VIA_PROCESSING):
+            return await call_processing(
                 settings,
                 "outageSchedules.regions",
                 lambda client: client.get("/internal/v1/outage-schedules/regions"),
@@ -45,8 +45,8 @@ def register(app: FastAPI):
         outages_schedule = Injected(OutagesScheduleService),
         settings = Injected(Settings),
     ):
-        if via_processor(FeatureFlag.OUTAGE_SCHEDULES_VIA_PROCESSOR):
-            return await call_processor(
+        if via_processing(FeatureFlag.OUTAGE_SCHEDULES_VIA_PROCESSING):
+            return await call_processing(
                 settings,
                 "outageSchedules.providers",
                 lambda client: client.get(
@@ -75,8 +75,8 @@ def register(app: FastAPI):
         outages_schedule = Injected(OutagesScheduleService),
         settings = Injected(Settings),
     ):
-        if via_processor(FeatureFlag.OUTAGE_SCHEDULES_VIA_PROCESSOR):
-            return await call_processor(
+        if via_processing(FeatureFlag.OUTAGE_SCHEDULES_VIA_PROCESSING):
+            return await call_processing(
                 settings,
                 "outageSchedules.queues",
                 lambda client: client.get(
@@ -101,8 +101,8 @@ def register(app: FastAPI):
         outages_schedule = Injected(OutagesScheduleService),
         settings = Injected(Settings),
     ):
-        if via_processor(FeatureFlag.OUTAGE_SCHEDULES_VIA_PROCESSOR):
-            return await call_processor(
+        if via_processing(FeatureFlag.OUTAGE_SCHEDULES_VIA_PROCESSING):
+            return await call_processing(
                 settings,
                 "outageSchedules.schedule",
                 lambda client: client.get(

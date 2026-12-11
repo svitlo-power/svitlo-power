@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.services import DashboardService
 from app.settings import Settings
 from app.utils.jwt_dependencies import get_current_jwt_optional, jwt_required
-from app.routes.admin_reads import call_processor, get_or_404, via_processor
+from app.routes.admin_reads import call_processing, get_or_404, via_processing
 from app.models.api import SaveBuildingRequest, PowerLogsRequest, PowerLogsResponse
 from shared.features import FeatureFlag
 from shared.models.api.dashboard import (
@@ -40,8 +40,8 @@ def register(app: FastAPI):
         current_claims: dict | None = Depends(get_current_jwt_optional),
     ) -> List[BuildingResponse]:
         all = current_claims.get("sub", False) is not None if current_claims else False
-        if via_processor(FeatureFlag.BUILDINGS_VIA_PROCESSOR):
-            return await call_processor(
+        if via_processing(FeatureFlag.BUILDINGS_VIA_PROCESSING):
+            return await call_processing(
                 settings,
                 "buildings.list",
                 lambda client: client.get(
@@ -101,7 +101,7 @@ def register(app: FastAPI):
         dashboard = Injected(DashboardService),
         settings = Injected(Settings),
     ) -> EditBuildingResponse:
-        if via_processor(FeatureFlag.BUILDINGS_VIA_PROCESSOR):
+        if via_processing(FeatureFlag.BUILDINGS_VIA_PROCESSING):
             return await get_or_404(
                 settings,
                 "buildings.get",
@@ -167,11 +167,11 @@ def register(app: FastAPI):
         except Exception as e:
             raise HTTPException(status_code=400, detail=f"Invalid date format: {str(e)}")
 
-        if via_processor(FeatureFlag.POWER_LOGS_VIA_PROCESSOR):
-            # The Processor answers 404 itself when the building is unknown
-            # or has no reporters; `call_processor` passes that status
+        if via_processing(FeatureFlag.POWER_LOGS_VIA_PROCESSING):
+            # The Processing answers 404 itself when the building is unknown
+            # or has no reporters; `call_processing` passes that status
             # through, so the legacy 404 contract is preserved.
-            return await call_processor(
+            return await call_processing(
                 settings,
                 "powerLogs.query",
                 lambda client: client.post(

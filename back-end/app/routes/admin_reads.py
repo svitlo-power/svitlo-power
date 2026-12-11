@@ -1,15 +1,15 @@
 """Shared helpers for the Phase 6.2a admin-read proxies (#217).
 
 Each admin read route checks its per-resource flag
-(`FEATURE_<RESOURCE>_VIA_PROCESSOR`). When the flag is on, the request is
-forwarded to the Processor's `/internal/v1` surface and the payload is
+(`FEATURE_<RESOURCE>_VIA_PROCESSING`). When the flag is on, the request is
+forwarded to the Processing's `/internal/v1` surface and the payload is
 returned unchanged, so the admin UI cannot observe the cutover. When it is
 off, the legacy MongoDB-backed service answers exactly as before — that is
 the rollback: flip the flag, no deploy.
 
-Processor failures surface as `502` (unavailable/timeout) or `503`
+Processing failures surface as `502` (unavailable/timeout) or `503`
 (unconfigured token), never as a silent fallback to MongoDB: a fallback
-would hide a broken Processor behind stale-looking data and make the
+would hide a broken Processing behind stale-looking data and make the
 cutover unverifiable. The one exception is a `null` body on a single-item
 read, which the proxy translates to the legacy `404` where the legacy route
 had one.
@@ -37,17 +37,17 @@ logger = logging.getLogger(__name__)
 T = TypeVar("T")
 
 
-def via_processor(flag: FeatureFlag) -> bool:
-    """Whether `flag` hands this resource's reads to the Processor."""
+def via_processing(flag: FeatureFlag) -> bool:
+    """Whether `flag` hands this resource's reads to the Processing."""
     return feature_flags.is_enabled(flag)
 
 
-async def call_processor(
+async def call_processing(
     settings: Settings,
     operation: str,
     make_call: Callable[[Any], Awaitable[Any]],
 ) -> Any:
-    """Runs one Processor call, mapping client errors to HTTP errors.
+    """Runs one Processing call, mapping client errors to HTTP errors.
 
     `make_call` receives the client so GET/POST stay one-liners at the call
     site. The client is always closed.
@@ -76,7 +76,7 @@ async def call_processor(
             status_code=502, detail="Processing is unavailable"
         ) from error
     except ProcessingResponseError as error:
-        # A Processor 404/400 is a domain answer, not a transport failure:
+        # A Processing 404/400 is a domain answer, not a transport failure:
         # pass its status through so the admin UI sees the same code the
         # legacy route would have produced.
         logger.warning(
@@ -100,8 +100,8 @@ async def get_or_404(
     path: str,
     not_found_detail: str,
 ) -> Any:
-    """GETs a single-item Processor route; `null` becomes the legacy 404."""
-    result = await call_processor(
+    """GETs a single-item Processing route; `null` becomes the legacy 404."""
+    result = await call_processing(
         settings, operation, lambda client: client.get(path)
     )
     if result is None:
@@ -109,14 +109,14 @@ async def get_or_404(
     return result
 
 
-async def legacy_or_processor(
+async def legacy_or_processing(
     flag: FeatureFlag,
     settings: Settings,
     operation: str,
     legacy: Callable[[], Awaitable[T]],
-    processor: Callable[[Any], Awaitable[T]],
+    processing: Callable[[Any], Awaitable[T]],
 ) -> T:
-    """Runs `legacy` when the flag is off, `processor(client)` when it is on."""
-    if not via_processor(flag):
+    """Runs `legacy` when the flag is off, `processing(client)` when it is on."""
+    if not via_processing(flag):
         return await legacy()
-    return await call_processor(settings, operation, processor)
+    return await call_processing(settings, operation, processing)

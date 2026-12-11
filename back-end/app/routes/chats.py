@@ -3,7 +3,7 @@ from fastapi_injector import Injected
 from app.models.api import ChatIdRequest
 from app.services import ChatsService
 from app.settings import Settings
-from app.routes.admin_reads import call_processor, via_processor
+from app.routes.admin_reads import call_processing, via_processing
 from app.utils.jwt_dependencies import jwt_required
 from shared.features import FeatureFlag
 
@@ -16,8 +16,8 @@ def register(app: FastAPI):
         chats_service = Injected(ChatsService),
         settings = Injected(Settings),
     ):
-        if via_processor(FeatureFlag.CHATS_VIA_PROCESSOR):
-            return await call_processor(
+        if via_processing(FeatureFlag.CHATS_VIA_PROCESSING):
+            return await call_processing(
                 settings,
                 "chats.allowed",
                 lambda client: client.get("/internal/v1/allowed-chats"),
@@ -30,8 +30,8 @@ def register(app: FastAPI):
         chats_service = Injected(ChatsService),
         settings = Injected(Settings),
     ):
-        if via_processor(FeatureFlag.CHATS_VIA_PROCESSOR):
-            return await call_processor(
+        if via_processing(FeatureFlag.CHATS_VIA_PROCESSING):
+            return await call_processing(
                 settings,
                 "chats.requests",
                 lambda client: client.get("/internal/v1/chat-requests"),

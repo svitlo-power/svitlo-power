@@ -42,7 +42,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -80,7 +80,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -124,7 +124,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -171,7 +171,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -215,7 +215,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -279,7 +279,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -327,7 +327,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -371,7 +371,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -409,7 +409,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -466,7 +466,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -541,7 +541,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -595,7 +595,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -643,7 +643,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -687,7 +687,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -725,7 +725,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -769,7 +769,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -807,7 +807,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -851,7 +851,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -889,7 +889,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -933,7 +933,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -977,7 +977,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1015,7 +1015,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1059,7 +1059,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1104,7 +1104,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1148,7 +1148,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1186,7 +1186,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1230,7 +1230,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1268,7 +1268,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1312,7 +1312,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.",
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2047,7 +2047,7 @@
           },
           "migrated": {
             "type": "boolean",
-            "description": "Phase 6.1 delivery gate. The Processor delivers only `true`; the legacy sender only `false`."
+            "description": "Phase 6.1 delivery gate. The Processing delivers only `true`; the legacy sender only `false`."
           }
         },
         "required": [
@@ -2123,7 +2123,7 @@
           },
           "migrated": {
             "type": "boolean",
-            "description": "Phase 6.1 delivery gate. The Processor delivers only `true`; the legacy sender only `false`."
+            "description": "Phase 6.1 delivery gate. The Processing delivers only `true`; the legacy sender only `false`."
           }
         },
         "required": [

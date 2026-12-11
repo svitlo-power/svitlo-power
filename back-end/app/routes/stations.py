@@ -3,7 +3,7 @@ from fastapi_injector import Injected
 
 from app.services import StationConnectionsService, StationsService
 from app.settings import Settings
-from app.routes.admin_reads import call_processor, via_processor
+from app.routes.admin_reads import call_processing, via_processing
 from app.utils.jwt_dependencies import jwt_required
 from shared.features import FeatureFlag
 
@@ -17,8 +17,8 @@ def register(app: FastAPI):
         connections=Injected(StationConnectionsService),
         settings=Injected(Settings),
     ):
-        if via_processor(FeatureFlag.STATIONS_VIA_PROCESSOR):
-            return await call_processor(
+        if via_processing(FeatureFlag.STATIONS_VIA_PROCESSING):
+            return await call_processing(
                 settings,
                 "stations.list",
                 lambda client: client.get("/internal/v1/stations"),

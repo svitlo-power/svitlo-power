@@ -3,7 +3,7 @@ from fastapi import FastAPI, Depends, Request, HTTPException
 from fastapi_injector import Injected
 from app.services import UsersService
 from app.settings import Settings
-from app.routes.admin_reads import call_processor, via_processor
+from app.routes.admin_reads import call_processing, via_processing
 from app.utils.jwt_dependencies import jwt_required
 from app.models.api import UserListResponseModel, LoginHistoryItemResponse
 from beanie import PydanticObjectId
@@ -19,11 +19,11 @@ def register(app: FastAPI):
     ) -> List[UserListResponseModel]:
         current_name = current_user["sub"] if isinstance(current_user, dict) else current_user
 
-        if via_processor(FeatureFlag.USERS_VIA_PROCESSOR):
-            # The Processor returns every domain user; the legacy route
+        if via_processing(FeatureFlag.USERS_VIA_PROCESSING):
+            # The Processing returns every domain user; the legacy route
             # hides the acting admin from their own list, so the proxy
             # applies the same filter to the forwarded payload.
-            all_users = await call_processor(
+            all_users = await call_processing(
                 settings,
                 "users.list",
                 lambda client: client.get("/internal/v1/users"),

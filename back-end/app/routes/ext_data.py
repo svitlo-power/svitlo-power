@@ -5,7 +5,7 @@ from fastapi_injector import Injected
 from app.models.api import GridPowerRequest, ExtDataCreateRequest, ExtDataListRequest
 from app.services import ExtDataService
 from app.settings import Settings
-from app.routes.admin_reads import call_processor, via_processor
+from app.routes.admin_reads import call_processing, via_processing
 from app.utils.jwt_dependencies import jwt_reporter_only, jwt_required
 from shared.features import FeatureFlag
 
@@ -22,12 +22,12 @@ def register(app: FastAPI):
         ext_data_service = Injected(ExtDataService),
         settings = Injected(Settings),
     ):
-        if via_processor(FeatureFlag.EXT_DATA_VIA_PROCESSOR):
+        if via_processing(FeatureFlag.EXT_DATA_VIA_PROCESSING):
             # Only the admin list read moves. The reporter contract
             # (`POST /api/ext-data/grid-power`, used by grid-reporter) and
             # the admin create/delete writes stay on the back-end.
             payload = body.model_dump(by_alias=True, mode="json")
-            return await call_processor(
+            return await call_processing(
                 settings,
                 "extData.query",
                 lambda client: client.post("/internal/v1/ext-data/query", payload),
@@ -128,8 +128,8 @@ def register(app: FastAPI):
         ext_data_service = Injected(ExtDataService),
         settings = Injected(Settings),
     ):
-        if via_processor(FeatureFlag.EXT_DATA_VIA_PROCESSOR):
-            result = await call_processor(
+        if via_processing(FeatureFlag.EXT_DATA_VIA_PROCESSING):
+            result = await call_processing(
                 settings,
                 "extData.get",
                 lambda client: client.get(f"/internal/v1/ext-data/{data_id}"),

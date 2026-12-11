@@ -32,23 +32,23 @@ class FeatureFlag(str, Enum):
     # moves one resource's admin reads from direct MongoDB access in the
     # back-end to the Processing HTTP API; flipping it off restores the
     # legacy read with no deploy. Unset means false (legacy MongoDB read).
-    BUILDINGS_VIA_PROCESSOR = "buildings_via_processor"
-    STATIONS_VIA_PROCESSOR = "stations_via_processor"
-    OUTAGE_SCHEDULES_VIA_PROCESSOR = "outage_schedules_via_processor"
-    USERS_VIA_PROCESSOR = "users_via_processor"
-    BOTS_VIA_PROCESSOR = "bots_via_processor"
-    CHATS_VIA_PROCESSOR = "chats_via_processor"
-    MESSAGES_VIA_PROCESSOR = "messages_via_processor"
-    EXT_DATA_VIA_PROCESSOR = "ext_data_via_processor"
-    EXT_DEVICES_VIA_PROCESSOR = "ext_devices_via_processor"
-    PUSH_TOPICS_VIA_PROCESSOR = "push_topics_via_processor"
-    POWER_LOGS_VIA_PROCESSOR = "power_logs_via_processor"
+    BUILDINGS_VIA_PROCESSING = "buildings_via_processing"
+    STATIONS_VIA_PROCESSING = "stations_via_processing"
+    OUTAGE_SCHEDULES_VIA_PROCESSING = "outage_schedules_via_processing"
+    USERS_VIA_PROCESSING = "users_via_processing"
+    BOTS_VIA_PROCESSING = "bots_via_processing"
+    CHATS_VIA_PROCESSING = "chats_via_processing"
+    MESSAGES_VIA_PROCESSING = "messages_via_processing"
+    EXT_DATA_VIA_PROCESSING = "ext_data_via_processing"
+    EXT_DEVICES_VIA_PROCESSING = "ext_devices_via_processing"
+    PUSH_TOPICS_VIA_PROCESSING = "push_topics_via_processing"
+    POWER_LOGS_VIA_PROCESSING = "power_logs_via_processing"
     # Phase 6.3b: the Yasno outage-schedule fetch has its own flag, separate
     # from admin CRUD, so it can cut over (and roll back) independently.
     # Unset means false: the back-end owns the fetch.
     OUTAGE_SCHEDULE_FETCH_PROCESSING = "outage_schedule_fetch_processing"
     DEYE_POLLING_PROCESSING = "deye_polling_processing"
-    # The scheduled ext-device ping check moves to the Processor; the
+    # The scheduled ext-device ping check moves to the Processing; the
     # device-facing POST /api/ext-device/ping route stays on the back-end.
     PING_CHECK_PROCESSING = "ping_check_processing"
     CLEANUP_PROCESSING = "cleanup_processing"

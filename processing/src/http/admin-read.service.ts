@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Optional } from "@nestjs/common";
 import { YasnoClient } from "@svitlo-power/shared-typescript";
 import { BotsRepository } from "../database/repositories/bots.repository.js";
 import { ChatsRepository } from "../database/repositories/chats.repository.js";
@@ -20,7 +20,7 @@ import { toDataQuery } from "./ext-data-query.js";
 /**
  * Admin read enrichment for Phase 6.2a (#217).
  *
- * The Processor returns the same enriched shapes the legacy Python services
+ * The Processing returns the same enriched shapes the legacy Python services
  * build, so the back-end proxy can forward the payload unchanged:
  *
  * - bots, chats and messages resolve Telegram bot/chat names, falling back to
@@ -51,7 +51,9 @@ export class AdminReadService {
     private readonly users: UsersRepository,
     private readonly schedules: OutagesScheduleRepository,
     private readonly telegram: TelegramInfoService,
-    yasno?: YasnoClient,
+    // Optional so Nest does not try to inject the client type; tests pass a
+    // fake Yasno client explicitly.
+    @Optional() yasno?: YasnoClient,
   ) {
     this.yasno = yasno ?? new YasnoClient();
   }

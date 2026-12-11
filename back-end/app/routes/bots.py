@@ -6,7 +6,7 @@ from typing import List
 from app.models.api import BotResponse, CreateBotRequest, UpdateBotRequest
 from app.services import BotsService
 from app.settings import Settings
-from app.routes.admin_reads import call_processor, via_processor
+from app.routes.admin_reads import call_processing, via_processing
 from app.utils.jwt_dependencies import jwt_required
 from shared.features import FeatureFlag
 
@@ -19,8 +19,8 @@ def register(app: FastAPI):
         bots_service = Injected(BotsService),
         settings = Injected(Settings),
     ):
-        if via_processor(FeatureFlag.BOTS_VIA_PROCESSOR):
-            return await call_processor(
+        if via_processing(FeatureFlag.BOTS_VIA_PROCESSING):
+            return await call_processing(
                 settings,
                 "bots.list",
                 lambda client: client.get("/internal/v1/bots"),

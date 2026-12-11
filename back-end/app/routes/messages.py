@@ -16,7 +16,7 @@ from app.services import (
     TelegramService,
 )
 from app.settings import Settings
-from app.routes.admin_reads import call_processor, get_or_404, via_processor
+from app.routes.admin_reads import call_processing, get_or_404, via_processing
 from app.utils.jwt_dependencies import jwt_required
 from shared.features import FeatureFlag
 
@@ -41,8 +41,8 @@ def register(app: FastAPI):
         messages = Injected(MessagesService),
         settings = Injected(Settings),
     ) -> List[MessageListResponseModel]:
-        if via_processor(FeatureFlag.MESSAGES_VIA_PROCESSOR):
-            return await call_processor(
+        if via_processing(FeatureFlag.MESSAGES_VIA_PROCESSING):
+            return await call_processing(
                 settings,
                 "messages.list",
                 lambda client: client.get("/internal/v1/messages"),
@@ -70,7 +70,7 @@ def register(app: FastAPI):
         messages = Injected(MessagesService),
         settings = Injected(Settings),
     ) -> MessageEditResponseModel:
-        if via_processor(FeatureFlag.MESSAGES_VIA_PROCESSOR):
+        if via_processing(FeatureFlag.MESSAGES_VIA_PROCESSING):
             return await get_or_404(
                 settings,
                 "messages.get",

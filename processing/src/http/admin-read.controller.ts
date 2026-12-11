@@ -41,7 +41,7 @@ import {
 import { ErrorResponseDto } from "./internal-api.dto.js";
 
 const UNAUTHORIZED_DESCRIPTION =
-  "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processor fails closed.";
+  "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.";
 
 /**
  * Phase 6.2a admin read surface (#217).

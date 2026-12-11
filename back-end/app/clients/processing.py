@@ -217,7 +217,12 @@ class ProcessingClient:
             )
 
         if response.content_type != "application/json":
-            return await response.text()
+            text = await response.text()
+            # NestJS serializes a `null` return as an empty body, not JSON
+            # `null`. Single-item reads answer `null` for "absent", so an
+            # empty body must decode to None or callers cannot tell
+            # "absent" from a malformed payload.
+            return text if text else None
         return await response.json()
 
     @staticmethod

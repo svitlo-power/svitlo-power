@@ -333,7 +333,7 @@ test("messages default migrated to false and resolve station links", async () =>
 });
 
 /**
- * `migrated` is the Phase 6.1 delivery gate: the Processor delivers `true`
+ * `migrated` is the Phase 6.1 delivery gate: the Processing delivers `true`
  * and the legacy `periodic_send` only `false`, so exactly one sender is live
  * for any given message (#227). The filter is what makes that partition
  * possible, so the query shape is pinned here.

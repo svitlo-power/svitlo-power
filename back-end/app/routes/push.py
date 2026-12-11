@@ -17,7 +17,7 @@ from app.models.api import (
 )
 from app.services import PushService, PushMessage
 from app.settings import Settings
-from app.routes.admin_reads import call_processor, via_processor
+from app.routes.admin_reads import call_processing, via_processing
 from app.utils.jwt_dependencies import jwt_required
 from shared.features import FeatureFlag
 
@@ -87,10 +87,10 @@ def register(app: FastAPI):
         push = Injected(PushService),
         settings = Injected(Settings),
     ) -> List[PushTopicAdminResponse]:
-        if via_processor(FeatureFlag.PUSH_TOPICS_VIA_PROCESSOR):
+        if via_processing(FeatureFlag.PUSH_TOPICS_VIA_PROCESSING):
             # Only the admin list moves. The public enabled-only topics
             # route and the device routes stay on the back-end.
-            return await call_processor(
+            return await call_processing(
                 settings,
                 "pushTopics.list",
                 lambda client: client.get("/internal/v1/push-topics"),
