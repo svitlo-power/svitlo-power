@@ -45,6 +45,17 @@ class FeatureFlag(str, Enum):
     POWER_LOGS_VIA_PROCESSING = "power_logs_via_processing"
     SETTINGS_VIA_PROCESSING = "settings_via_processing"
     DASHBOARD_CONFIG_VIA_PROCESSING = "dashboard_config_via_processing"
+    # Remaining DB reads (#217 follow-up): live summaries, stations-data
+    # series, station-connections, lookups, push-device admin list,
+    # login-history, visit stats and the auth profile read.
+    BUILDING_SUMMARIES_VIA_PROCESSING = "building_summaries_via_processing"
+    STATIONS_DATA_VIA_PROCESSING = "stations_data_via_processing"
+    STATION_CONNECTIONS_VIA_PROCESSING = "station_connections_via_processing"
+    LOOKUPS_VIA_PROCESSING = "lookups_via_processing"
+    PUSH_DEVICES_VIA_PROCESSING = "push_devices_via_processing"
+    LOGIN_HISTORY_VIA_PROCESSING = "login_history_via_processing"
+    VISIT_STATS_VIA_PROCESSING = "visit_stats_via_processing"
+    AUTH_PROFILE_VIA_PROCESSING = "auth_profile_via_processing"
     # Phase 6.3b: the Yasno outage-schedule fetch has its own flag, separate
     # from admin CRUD, so it can cut over (and roll back) independently.
     # Unset means false: the back-end owns the fetch.

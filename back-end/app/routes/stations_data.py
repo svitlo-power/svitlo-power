@@ -3,7 +3,10 @@ from statistics import mean
 from fastapi import FastAPI, Depends, HTTPException, Body, Path
 from fastapi_injector import Injected
 from app.services import StationsService
+from app.settings import Settings
+from app.routes.admin_reads import call_processing, get_or_404, via_processing
 from shared import current_language
+from shared.features import FeatureFlag
 from app.utils.jwt_dependencies import jwt_required
 from app.models.api import StationsDataRequest
 
@@ -13,8 +16,22 @@ def register(app: FastAPI):
     async def get_stations_data(
         body: StationsDataRequest,
         _ = Depends(jwt_required),
-        stations = Injected(StationsService)
+        stations = Injected(StationsService),
+        settings = Injected(Settings)
     ):
+        if via_processing(FeatureFlag.STATIONS_DATA_VIA_PROCESSING):
+            payload = {"recordsCount": body.records_count, "language": current_language.get()}
+            if body.last_seconds is not None:
+                payload["lastSeconds"] = body.last_seconds
+            if body.start_date is not None:
+                payload["startDate"] = body.start_date.isoformat()
+            if body.end_date is not None:
+                payload["endDate"] = body.end_date.isoformat()
+            return await call_processing(
+                settings,
+                "stationsData.query",
+                lambda client: client.post("/internal/v1/stations-data/query", payload),
+            )
         is_range_request = body.start_date is not None and body.end_date is not None
         stations_data = await (
             stations.get_stations_data_range(
@@ -85,9 +102,19 @@ def register(app: FastAPI):
         station_id: str = Path(..., description="Station ID"),
         payload: dict = Body(...),
         _ = Depends(jwt_required),
-        stations = Injected(StationsService)
+        stations = Injected(StationsService),
+        settings = Injected(Settings)
     ):
         last_seconds: int = payload.get("lastSeconds", 86400)  # Default 24h
+
+        if via_processing(FeatureFlag.STATIONS_DATA_VIA_PROCESSING):
+            return await get_or_404(
+                settings,
+                "stationsData.details",
+                f"/internal/v1/stations-data/{station_id}",
+                "Station not found",
+                params={"lastSeconds": last_seconds},
+            )
 
         station, station_data = await stations.get_station_data(station_id, last_seconds)
         if not station:

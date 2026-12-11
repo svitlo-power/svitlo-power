@@ -114,7 +114,14 @@ def register(app: FastAPI):
     async def get_devices(
         _ = Depends(jwt_required),
         push = Injected(PushService),
+        settings = Injected(Settings),
     ) -> List[PushDeviceResponse]:
+        if via_processing(FeatureFlag.PUSH_DEVICES_VIA_PROCESSING):
+            return await call_processing(
+                settings,
+                "pushDevices.list",
+                lambda client: client.get("/internal/v1/push-devices"),
+            )
         return await push.get_all_devices()
 
 

@@ -55,14 +55,31 @@ def register(app: FastAPI):
     async def get_buildings_summary(
         body: BuildingsSummaryRequest,
         dashboard = Injected(DashboardService),
+        settings = Injected(Settings),
     ) -> List[BuildingSummaryResponse]:
+        if via_processing(FeatureFlag.BUILDING_SUMMARIES_VIA_PROCESSING):
+            return await call_processing(
+                settings,
+                "buildings.summary",
+                lambda client: client.post(
+                    "/internal/v1/buildings/summary",
+                    {"buildingIds": [str(b) for b in body.building_ids]},
+                ),
+            )
         return await dashboard.get_buildings_summary(body.building_ids)
 
 
     @app.get("/api/buildings/buildings")
     async def get_buildings_data(
         dashboard = Injected(DashboardService),
+        settings = Injected(Settings),
     ) -> List[BuildingWithSummaryResponse]:
+        if via_processing(FeatureFlag.BUILDING_SUMMARIES_VIA_PROCESSING):
+            return await call_processing(
+                settings,
+                "buildings.withSummary",
+                lambda client: client.get("/internal/v1/buildings/with-summary"),
+            )
         return await dashboard.get_buildings_with_summary()
 
 

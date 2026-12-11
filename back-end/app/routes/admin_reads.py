@@ -99,10 +99,11 @@ async def get_or_404(
     operation: str,
     path: str,
     not_found_detail: str,
+    params: dict | None = None,
 ) -> Any:
     """GETs a single-item Processing route; `null` becomes the legacy 404."""
     result = await call_processing(
-        settings, operation, lambda client: client.get(path)
+        settings, operation, lambda client: client.get(path, params=params)
     )
     if result is None:
         raise HTTPException(status_code=404, detail=not_found_detail)

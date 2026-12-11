@@ -40,7 +40,16 @@ def register(app: FastAPI):
         user_id: PydanticObjectId,
         _=Depends(jwt_required),
         users=Injected(UsersService),
+        settings=Injected(Settings),
     ) -> List[LoginHistoryItemResponse]:
+        if via_processing(FeatureFlag.LOGIN_HISTORY_VIA_PROCESSING):
+            # The Processing record also carries `userId`; the route's
+            # response model strips it, as the legacy serialization does.
+            return await call_processing(
+                settings,
+                "users.loginHistory",
+                lambda client: client.get(f"/internal/v1/users/{user_id}/login-history"),
+            )
         return await users.get_login_history(user_id)
 
     @app.put("/api/users/save")

@@ -36,6 +36,14 @@ ADMIN_FLAGS = [
     FeatureFlag.POWER_LOGS_VIA_PROCESSING,
     FeatureFlag.SETTINGS_VIA_PROCESSING,
     FeatureFlag.DASHBOARD_CONFIG_VIA_PROCESSING,
+    FeatureFlag.BUILDING_SUMMARIES_VIA_PROCESSING,
+    FeatureFlag.STATIONS_DATA_VIA_PROCESSING,
+    FeatureFlag.STATION_CONNECTIONS_VIA_PROCESSING,
+    FeatureFlag.LOOKUPS_VIA_PROCESSING,
+    FeatureFlag.PUSH_DEVICES_VIA_PROCESSING,
+    FeatureFlag.LOGIN_HISTORY_VIA_PROCESSING,
+    FeatureFlag.VISIT_STATS_VIA_PROCESSING,
+    FeatureFlag.AUTH_PROFILE_VIA_PROCESSING,
 ]
 
 
@@ -287,3 +295,254 @@ class TestSettingsProxy:
         assert response.status_code == 404
         forwarded.assert_awaited_once()
         settings_service.get_setting.assert_not_awaited()
+
+
+def _app_with(register_fn, service, service_name="Settings"):
+    app = FastAPI()
+    register_fn(app)
+    injector = MagicMock()
+    injector.get = MagicMock(
+        side_effect=lambda cls: _settings()
+        if cls.__name__ == "Settings"
+        else service
+    )
+    app.state.injector = injector
+    from app.utils.jwt_dependencies import jwt_required
+
+    app.dependency_overrides[jwt_required] = lambda: {"sub": "admin"}
+    return app
+
+
+class TestBuildingSummariesProxy:
+    def test_flag_off_uses_the_legacy_service(self):
+        feature_flags.set_enabled(FeatureFlag.BUILDING_SUMMARIES_VIA_PROCESSING, False)
+        from app.routes.dashboard import register
+
+        dashboard = MagicMock()
+        dashboard.get_buildings_summary = AsyncMock(return_value=[])
+        dashboard.get_buildings_with_summary = AsyncMock(return_value=[])
+        app = _app_with(register, dashboard)
+        client = TestClient(app)
+        assert client.post("/api/dashboard/buildings/summary", json={"buildingIds": []}).status_code == 200
+        assert client.get("/api/buildings/buildings").status_code == 200
+        dashboard.get_buildings_summary.assert_awaited_once()
+        dashboard.get_buildings_with_summary.assert_awaited_once()
+
+    def test_flag_on_forwards_to_the_processing(self):
+        feature_flags.set_enabled(FeatureFlag.BUILDING_SUMMARIES_VIA_PROCESSING, True)
+        from app.routes.dashboard import register
+
+        dashboard = MagicMock()
+        dashboard.get_buildings_summary = AsyncMock(return_value=[])
+        dashboard.get_buildings_with_summary = AsyncMock(return_value=[])
+        app = _app_with(register, dashboard)
+        summary = [{"id": "507f1f77bcf86cd799439011", "chargeSource": "None"}]
+        with patch(
+            "app.routes.dashboard.call_processing",
+            new=AsyncMock(return_value=summary),
+        ) as forwarded:
+            response = TestClient(app).post(
+                "/api/dashboard/buildings/summary", json={"buildingIds": []}
+            )
+        assert response.status_code == 200
+        forwarded.assert_awaited_once()
+        dashboard.get_buildings_summary.assert_not_awaited()
+
+
+class TestStationsDataProxy:
+    def test_flag_off_uses_the_legacy_service(self):
+        feature_flags.set_enabled(FeatureFlag.STATIONS_DATA_VIA_PROCESSING, False)
+        from app.routes.stations_data import register
+
+        stations = MagicMock()
+        stations.get_stations_data = AsyncMock(return_value=[])
+        app = _app_with(register, stations)
+        response = TestClient(app).post(
+            "/api/stationsData/stationsData", json={"lastSeconds": 60}
+        )
+        assert response.status_code == 200
+        stations.get_stations_data.assert_awaited_once()
+
+    def test_flag_on_forwards_to_the_processing(self):
+        feature_flags.set_enabled(FeatureFlag.STATIONS_DATA_VIA_PROCESSING, True)
+        from app.routes.stations_data import register
+
+        stations = MagicMock()
+        stations.get_stations_data = AsyncMock(return_value=[])
+        app = _app_with(register, stations)
+        payload = [{"id": "1", "name": "S1", "data": []}]
+        with patch(
+            "app.routes.stations_data.call_processing",
+            new=AsyncMock(return_value=payload),
+        ) as forwarded:
+            response = TestClient(app).post(
+                "/api/stationsData/stationsData", json={"lastSeconds": 60}
+            )
+        assert response.status_code == 200
+        assert response.json() == payload
+        forwarded.assert_awaited_once()
+        stations.get_stations_data.assert_not_awaited()
+
+
+class TestStationConnectionsProxy:
+    def test_flag_on_forwards_to_the_processing(self):
+        feature_flags.set_enabled(FeatureFlag.STATION_CONNECTIONS_VIA_PROCESSING, True)
+        from app.routes.station_connections import register
+
+        connections = MagicMock()
+        connections.get_connections = MagicMock(return_value=[])
+        app = _app_with(register, connections)
+        payload = [
+            {
+                "id": "507f1f77bcf86cd799439011",
+                "name": "Deye",
+                "baseUrl": "https://eu.deyecloud.com",
+                "appId": "app-1",
+                "email": "a@b.c",
+                "syncStationsOnPoll": True,
+            }
+        ]
+        with patch(
+            "app.routes.station_connections.call_processing",
+            new=AsyncMock(return_value=payload),
+        ) as forwarded:
+            response = TestClient(app).get("/api/station-connections")
+        assert response.status_code == 200
+        forwarded.assert_awaited_once()
+        connections.get_connections.assert_not_called()
+
+
+class TestLookupsProxy:
+    def test_flag_on_forwards_to_the_processing(self):
+        feature_flags.set_enabled(FeatureFlag.LOOKUPS_VIA_PROCESSING, True)
+        from app.routes.lookup import register
+
+        lookups = MagicMock()
+        lookups.get_lookup_values = AsyncMock(return_value=[])
+        app = _app_with(register, lookups)
+        payload = [{"value": "507f1f77bcf86cd799439011", "text": "Home"}]
+        with patch(
+            "app.routes.lookup.call_processing",
+            new=AsyncMock(return_value=payload),
+        ) as forwarded:
+            response = TestClient(app).get("/api/lookup/building")
+        assert response.status_code == 200
+        assert response.json() == payload
+        forwarded.assert_awaited_once()
+        lookups.get_lookup_values.assert_not_awaited()
+
+
+class TestPushDevicesProxy:
+    def test_flag_on_forwards_to_the_processing(self):
+        feature_flags.set_enabled(FeatureFlag.PUSH_DEVICES_VIA_PROCESSING, True)
+        from app.routes.push import register
+
+        push = MagicMock()
+        push.get_all_devices = AsyncMock(return_value=[])
+        app = _app_with(register, push)
+        payload = [
+            {
+                "id": "507f1f77bcf86cd799439011",
+                "platform": "android",
+                "language": "uk",
+                "enabled": True,
+                "disabledTopics": [],
+                "buildings": [],
+                "appVersion": "1.0",
+                "createdAt": "2026-01-01T00:00:00Z",
+                "lastSeen": "2026-01-02T00:00:00Z",
+            }
+        ]
+        with patch(
+            "app.routes.push.call_processing",
+            new=AsyncMock(return_value=payload),
+        ) as forwarded:
+            response = TestClient(app).get("/api/push/devices")
+        assert response.status_code == 200
+        forwarded.assert_awaited_once()
+        push.get_all_devices.assert_not_awaited()
+
+
+class TestLoginHistoryProxy:
+    def test_flag_on_forwards_to_the_processing(self):
+        feature_flags.set_enabled(FeatureFlag.LOGIN_HISTORY_VIA_PROCESSING, True)
+        from app.routes.users import register
+
+        users = MagicMock()
+        users.get_login_history = AsyncMock(return_value=[])
+        app = _app_with(register, users)
+        payload = [
+            {
+                "id": "507f1f77bcf86cd799439012",
+                "loginTime": "2026-01-01T00:00:00Z",
+                "ipAddress": "127.0.0.1",
+            }
+        ]
+        with patch(
+            "app.routes.users.call_processing",
+            new=AsyncMock(return_value=payload),
+        ) as forwarded:
+            response = TestClient(app).get(
+                "/api/users/login-history/507f1f77bcf86cd799439011"
+            )
+        assert response.status_code == 200
+        forwarded.assert_awaited_once()
+        users.get_login_history.assert_not_awaited()
+
+
+class TestVisitStatsProxy:
+    def test_flag_on_forwards_to_the_processing(self):
+        feature_flags.set_enabled(FeatureFlag.VISIT_STATS_VIA_PROCESSING, True)
+        from app.routes.visit_counter import register
+
+        counter = MagicMock()
+        counter.get_today_stats = AsyncMock(return_value={})
+        app = _app_with(register, counter)
+        payload = {"totalVisitors": 42, "dailyVisitors": 3}
+        with patch(
+            "app.routes.visit_counter.call_processing",
+            new=AsyncMock(return_value=payload),
+        ) as forwarded:
+            response = TestClient(app).get("/api/visit/stats")
+        assert response.status_code == 200
+        assert response.json() == payload
+        forwarded.assert_awaited_once()
+        counter.get_today_stats.assert_not_awaited()
+
+
+class TestAuthProfileProxy:
+    def test_flag_on_forwards_to_the_processing(self):
+        feature_flags.set_enabled(FeatureFlag.AUTH_PROFILE_VIA_PROCESSING, True)
+        from app.routes.authorization import register
+
+        authorization = MagicMock()
+        authorization.get_user = AsyncMock(return_value=None)
+        app = _app_with(register, authorization)
+        payload = {"id": "507f1f77bcf86cd799439011", "name": "admin"}
+        with patch(
+            "app.routes.authorization.call_processing",
+            new=AsyncMock(return_value=payload),
+        ) as forwarded:
+            response = TestClient(app).get("/api/auth/profile")
+        assert response.status_code == 200
+        assert response.json() == {
+            "success": True,
+            "userName": "admin",
+            "userId": "507f1f77bcf86cd799439011",
+        }
+        forwarded.assert_awaited_once()
+        authorization.get_user.assert_not_awaited()
+
+    def test_flag_on_missing_user_is_400(self):
+        feature_flags.set_enabled(FeatureFlag.AUTH_PROFILE_VIA_PROCESSING, True)
+        from app.routes.authorization import register
+
+        authorization = MagicMock()
+        authorization.get_user = AsyncMock(return_value=None)
+        app = _app_with(register, authorization)
+        with patch(
+            "app.routes.authorization.call_processing",
+            new=AsyncMock(return_value=None),
+        ):
+            response = TestClient(app).get("/api/auth/profile")
+        assert response.status_code == 400
