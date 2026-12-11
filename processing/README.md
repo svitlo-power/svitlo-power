@@ -603,6 +603,8 @@ cannot observe the cutover.
 | Ext data       | `FEATURE_EXT_DATA_VIA_PROCESSING` | `POST /api/ext-data/list`, `GET /api/ext-data/{id}` (reads only) |
 | Ext devices    | `FEATURE_EXT_DEVICES_VIA_PROCESSING` | `GET /api/ext-device`                                 |
 | Push topics    | `FEATURE_PUSH_TOPICS_VIA_PROCESSING` | `GET /api/push/topics/all` (admin list only)          |
+| Settings       | `FEATURE_SETTINGS_VIA_PROCESSING` | `GET /api/settings`, `GET /api/settings/{key}` (reads only) |
+| Dashboard config | `FEATURE_DASHBOARD_CONFIG_VIA_PROCESSING` | `GET /api/dashboard/config`, `GET /api/buildings/dashboardConfig` |
 
 All flags default off: the back-end reads MongoDB directly, exactly as
 before 6.2a. **Rollback is a flag flip** (`FEATURE_<RESOURCE>_VIA_PROCESSING=false`
@@ -616,6 +618,16 @@ contract survives unchanged: `POST /api/ext-data/grid-power` and
 device/topic routes. The legacy MongoDB read code stays in place as the
 rollback path until each resource's cutover is verified in production;
 removing it is the 6.2b exit condition, not part of this issue.
+
+Read routes that still hit MongoDB directly in the back-end (audited
+2026-12-11, deliberately outside 6.2a): the live dashboard summaries
+(`POST /api/dashboard/buildings/summary`, `GET /api/buildings/buildings`),
+bulk station measurements (`POST /api/stationsData/*`),
+`GET /api/station-connections`, `GET /api/lookup/{name}`,
+`GET /api/push/devices` (admin list), `GET /api/users/login-history/{id}`,
+`GET /api/auth/profile` (identity — Phase 7) and `GET /api/visit/stats`.
+Processing already serves station-connections and login-history internally
+(Phase 6.0); proxying those two is a small follow-up if wanted.
 
 ## Development
 
