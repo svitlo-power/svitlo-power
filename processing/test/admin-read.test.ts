@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test } from "node:test";
+import { ValidationPipe } from "@nestjs/common";
 import { Types } from "mongoose";
 import { AdminReadService } from "../src/http/admin-read.service.js";
+import { ExtDataQueryDto } from "../src/http/admin-read.dto.js";
 import { toDataQuery } from "../src/http/ext-data-query.js";
 import { TelegramInfoService } from "../src/messages/delivery/telegram-info.service.js";
 import { COLUMN_DATA_TYPE } from "@svitlo-power/shared-typescript";
@@ -322,6 +324,29 @@ test("ext-data query conversion preserves paging, sorting and date offsets", () 
     assert.equal(value.value.toISOString(), "2026-03-09T22:00:00.000Z");
     assert.equal(value.offset, "+02:00");
   }
+});
+
+test("ext-data query DTO passes the global ValidationPipe with filters", async () => {
+  // Regression: `FilterConfigDto.value` had no validator decorator, so the
+  // pipe (`forbidNonWhitelisted`) rejected every filter as an unknown
+  // property. The direct `toDataQuery` test above cannot see that; this one
+  // runs the same pipe configuration as `main.ts`.
+  const pipe = new ValidationPipe({
+    whitelist: true,
+    forbidNonWhitelisted: true,
+  });
+  const body = {
+    paging: { page: 0, pageSize: 10 },
+    sorting: { column: "received_at", order: "desc" },
+    filters: [{ column: "grid_state", value: "true", dataType: 8 }],
+  };
+  const dto = await pipe.transform(body, {
+    type: "body",
+    metatype: ExtDataQueryDto,
+    data: "",
+  });
+  assert.equal(dto.filters?.[0].value, "true");
+  assert.equal(dto.filters?.[0].dataType, COLUMN_DATA_TYPE.Boolean);
 });
 
 test("the contract publishes every Phase 6.2a read endpoint", () => {

@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import {
   IsBoolean,
+  IsDefined,
   IsIn,
   IsInt,
   IsOptional,
@@ -106,6 +107,10 @@ export class FilterConfigDto {
     description:
       "Date filters take a DateValue or DateRangeValue; other types take a scalar or ObjectId string.",
   })
+  // `@IsDefined` whitelists the field for the global ValidationPipe
+  // (`forbidNonWhitelisted`): without a validator decorator the pipe
+  // rejects every filter value as an unknown property.
+  @IsDefined()
   value!: unknown;
 }
 
