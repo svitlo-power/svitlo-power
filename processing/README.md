@@ -191,6 +191,12 @@ handling and the Deye `station_id` vs. `StationData.station_id` asymmetry in
 | `GET /internal/v1/push-topics[/{key}]`                       | Push topics with subscriber counts (Phase 6.2a)                                     |
 | `GET /internal/v1/station-connections[/{id}]`                | Deye connections (Phase 6.0)                                                        |
 | `POST /internal/v1/stations/{id}/sync`                       | Sync one station's Deye connection now (Phase 6.3b). `{id}` is the Mongo `_id`.     |
+| `POST /internal/v1/buildings/summary`, `GET /internal/v1/buildings/with-summary` | Live building summaries (6.2a follow-up)                          |
+| `POST /internal/v1/stations-data/query`, `GET /internal/v1/stations-data/{id}` | Downsampled series + station details (6.2a follow-up)               |
+| `GET /internal/v1/lookups/{name}`                            | Admin dropdown value/text pairs (6.2a follow-up)                                    |
+| `GET /internal/v1/push-devices`                              | Registered push devices for the admin UI (6.2a follow-up)                           |
+| `GET /internal/v1/visits/stats`                              | Today's visit counters (6.2a follow-up)                                             |
+| `GET /internal/v1/users/by-name/{name}`                      | Active user by name for the auth profile read (6.2a follow-up)                      |
 
 The full surface is published in
 [`contracts/processing-api.v1.openapi.json`](./contracts/processing-api.v1.openapi.json).
@@ -605,6 +611,14 @@ cannot observe the cutover.
 | Push topics    | `FEATURE_PUSH_TOPICS_VIA_PROCESSING` | `GET /api/push/topics/all` (admin list only)          |
 | Settings       | `FEATURE_SETTINGS_VIA_PROCESSING` | `GET /api/settings`, `GET /api/settings/{key}` (reads only) |
 | Dashboard config | `FEATURE_DASHBOARD_CONFIG_VIA_PROCESSING` | `GET /api/dashboard/config`, `GET /api/buildings/dashboardConfig` |
+| Building summaries | `FEATURE_BUILDING_SUMMARIES_VIA_PROCESSING` | `POST /api/dashboard/buildings/summary`, `GET /api/buildings/buildings` |
+| Stations data  | `FEATURE_STATIONS_DATA_VIA_PROCESSING` | `POST /api/stationsData/stationsData`, `POST /api/stationsData/stationDetails/{id}` |
+| Station connections | `FEATURE_STATION_CONNECTIONS_VIA_PROCESSING` | `GET /api/station-connections` (secrets stripped by the route response model) |
+| Lookups        | `FEATURE_LOOKUPS_VIA_PROCESSING`  | `GET /api/lookup/{name}` (legacy 500s on building/message/unknown names; Processing answers correctly) |
+| Push devices   | `FEATURE_PUSH_DEVICES_VIA_PROCESSING` | `GET /api/push/devices` (admin list only)              |
+| Login history  | `FEATURE_LOGIN_HISTORY_VIA_PROCESSING` | `GET /api/users/login-history/{id}`                 |
+| Visit stats    | `FEATURE_VISIT_STATS_VIA_PROCESSING` | `GET /api/visit/stats` (the `POST /api/visit/add` write stays) |
+| Auth profile   | `FEATURE_AUTH_PROFILE_VIA_PROCESSING` | `GET /api/auth/profile` (read only; identity itself is Phase 7) |
 
 All flags default off: the back-end reads MongoDB directly, exactly as
 before 6.2a. **Rollback is a flag flip** (`FEATURE_<RESOURCE>_VIA_PROCESSING=false`
@@ -619,15 +633,12 @@ device/topic routes. The legacy MongoDB read code stays in place as the
 rollback path until each resource's cutover is verified in production;
 removing it is the 6.2b exit condition, not part of this issue.
 
-Read routes that still hit MongoDB directly in the back-end (audited
-2026-12-11, deliberately outside 6.2a): the live dashboard summaries
-(`POST /api/dashboard/buildings/summary`, `GET /api/buildings/buildings`),
-bulk station measurements (`POST /api/stationsData/*`),
-`GET /api/station-connections`, `GET /api/lookup/{name}`,
-`GET /api/push/devices` (admin list), `GET /api/users/login-history/{id}`,
-`GET /api/auth/profile` (identity — Phase 7) and `GET /api/visit/stats`.
-Processing already serves station-connections and login-history internally
-(Phase 6.0); proxying those two is a small follow-up if wanted.
+With the follow-up above, every DB-backed **read** route has a Processing
+endpoint behind a flag. What still hits MongoDB directly in the back-end is
+writes (6.2b), the identity flows (login/refresh/password — Phase 7), the
+visit counter write, and `POST /api/messages/getChannel` (a live Telegram
+call, not a DB read). Removing the legacy read code entirely is the 6.2b
+exit condition.
 
 ## Development
 
