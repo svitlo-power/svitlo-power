@@ -1,12 +1,14 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import {
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsOptional,
   IsString,
   MaxLength,
   Min,
+  MinLength,
   ValidateNested,
 } from "class-validator";
 import { Type } from "class-transformer";
@@ -595,6 +597,73 @@ export class GetChannelResponseDto {
       "Resolved channel title, or the legacy `Invalid channel identifier` placeholder.",
   })
   channelName!: string;
+}
+
+/** Mirrors `PushTopicResponse` (public enabled-topics shape). */
+export class PushTopicPublicResponseDto {
+  @ApiProperty() key!: string;
+  @ApiProperty({ type: "object", additionalProperties: { type: "string" } })
+  name!: Record<string, string>;
+  @ApiProperty({ type: "object", additionalProperties: { type: "string" } })
+  description!: Record<string, string>;
+}
+
+/** Body of `POST /internal/v1/push-devices/register`. Mirrors `PushDeviceRegisterRequest`. */
+export class PushDeviceRegisterRequestDto {
+  @ApiProperty({ minLength: 1, maxLength: 4096 })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(4096)
+  token!: string;
+
+  @ApiProperty({ enum: ["android", "web"] })
+  @IsIn(["android", "web"])
+  platform!: "android" | "web";
+
+  @ApiPropertyOptional({ description: "Defaults to `uk`." })
+  @IsOptional()
+  @IsString()
+  language?: string;
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsString()
+  appVersion?: string | null;
+}
+
+/** Body of `POST /internal/v1/push-devices/current` and `/unregister`. Mirrors `PushDeviceTokenRequest`. */
+export class PushDeviceTokenRequestDto {
+  @ApiProperty({ minLength: 1, maxLength: 4096 })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(4096)
+  token!: string;
+}
+
+/** Body of `POST /internal/v1/push-devices/subscriptions`. Mirrors `PushDeviceSubscriptionsRequest`. */
+export class PushDeviceSubscriptionsRequestDto {
+  @ApiProperty({ minLength: 1, maxLength: 4096 })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(4096)
+  token!: string;
+
+  @ApiPropertyOptional({ description: "Defaults to `true`." })
+  @IsOptional()
+  @IsBoolean()
+  enabled?: boolean;
+
+  @ApiPropertyOptional({ type: [String], description: "Defaults to `[]`." })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  disabledTopics?: string[];
+
+  @ApiPropertyOptional({ type: [String], description: "Defaults to `[]`." })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  buildings?: string[];
 }
 
 /** Mirrors `UnitSchedule` from the Redis `outages_schedule` hash. */

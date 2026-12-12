@@ -174,10 +174,34 @@ function makeService(overrides: Record<string, unknown> = {}) {
           order: 0,
         },
       ],
+      getEnabledTopics: async () => [
+        {
+          id: id(),
+          key: "outages",
+          name: { en: "Outages" },
+          description: { en: "Outage alerts" },
+          enabled: true,
+          order: 0,
+        },
+      ],
       getTopic: async () => null,
     },
     pushDevices: {
       countTopicDevices: async () => 7,
+      getDevice: async () => null,
+      saveDevice: async (device: Record<string, unknown>) => ({
+        id: (device._id as string) ?? id(),
+        token: device.token ?? "tok",
+        platform: device.platform ?? "android",
+        language: device.language ?? "uk",
+        enabled: device.enabled ?? true,
+        disabledTopics: device.disabled_topics ?? [],
+        buildingIds: device.buildings ?? [],
+        appVersion: device.app_version ?? null,
+        createdAt: device.created_at ?? new Date("2026-01-01T00:00:00.000Z"),
+        lastSeen: device.last_seen ?? new Date("2026-01-02T00:00:00.000Z"),
+      }),
+      deleteDevice: async () => true,
       getAllDevices: async () => [
         {
           id: id(),
@@ -537,7 +561,12 @@ test("the contract publishes every Phase 6.2a read endpoint", () => {
     "/internal/v1/ext-devices",
     "/internal/v1/ext-devices/{id}",
     "/internal/v1/push-topics",
+    "/internal/v1/push-topics/enabled",
     "/internal/v1/push-topics/{key}",
+    "/internal/v1/push-devices/register",
+    "/internal/v1/push-devices/current",
+    "/internal/v1/push-devices/subscriptions",
+    "/internal/v1/push-devices/unregister",
     "/internal/v1/settings",
     "/internal/v1/settings/{key}",
     "/internal/v1/dashboard-config",
@@ -725,6 +754,148 @@ test("lookups mirror the legacy value/text pairs", async () => {
   assert.deepEqual(await service.getLookupValues("bogus"), []);
   const buildings = await service.getLookupValues("building");
   assert.equal(buildings[0].text, "Home");
+});
+
+test("enabled push topics use the public shape", async () => {
+  const service = makeService();
+  const topics = await service.listEnabledPushTopics();
+  assert.deepEqual(topics, [
+    {
+      key: "outages",
+      name: { en: "Outages" },
+      description: { en: "Outage alerts" },
+    },
+  ]);
+});
+
+test("registerPushDevice creates with legacy defaults and refreshes on re-register", async () => {
+  const created = makeService();
+  const device = await created.registerPushDevice({
+    token: "tok-1",
+    platform: "android",
+  });
+  assert.equal(device.platform, "android");
+  assert.equal(device.language, "uk");
+  assert.equal(device.appVersion, null);
+
+  const existing = {
+    id: id(),
+    token: "tok-1",
+    platform: "web",
+    language: "en",
+    enabled: true,
+    disabledTopics: [],
+    buildingIds: [],
+    appVersion: "1.0",
+    createdAt: new Date("2026-01-01T00:00:00.000Z"),
+    lastSeen: new Date("2026-01-01T00:00:00.000Z"),
+  };
+  const refreshing = makeService({
+    pushDevices: {
+      getDevice: async () => existing,
+      saveDevice: async (saved: Record<string, unknown>) => ({
+        ...existing,
+        platform: saved.platform,
+        language: saved.language,
+        appVersion: saved.app_version,
+        lastSeen: saved.last_seen,
+      }),
+    },
+  });
+  const refreshed = await refreshing.registerPushDevice({
+    token: "tok-1",
+    platform: "android",
+    language: "uk",
+    appVersion: "2.0",
+  });
+  assert.equal(refreshed.id, existing.id);
+  assert.equal(refreshed.platform, "android");
+  assert.equal(refreshed.appVersion, "2.0");
+});
+
+test("registerPushDevice recovers from a duplicate-key race", async () => {
+  const existing = {
+    id: id(),
+    token: "tok-1",
+    platform: "web",
+    language: "en",
+    enabled: true,
+    disabledTopics: [],
+    buildingIds: [],
+    appVersion: null,
+    createdAt: new Date("2026-01-01T00:00:00.000Z"),
+    lastSeen: new Date("2026-01-01T00:00:00.000Z"),
+  };
+  let lookups = 0;
+  const service = makeService({
+    pushDevices: {
+      getDevice: async () => {
+        lookups += 1;
+        return lookups === 1 ? null : existing;
+      },
+      saveDevice: async (saved: Record<string, unknown>) => {
+        if (saved._id === undefined) {
+          throw Object.assign(new Error("E11000 duplicate key"), {
+            code: 11000,
+          });
+        }
+        return {
+          ...existing,
+          platform: saved.platform,
+          lastSeen: saved.last_seen,
+        };
+      },
+    },
+  });
+  const device = await service.registerPushDevice({
+    token: "tok-1",
+    platform: "android",
+  });
+  assert.equal(device.id, existing.id);
+  assert.equal(device.platform, "android");
+});
+
+test("updatePushDeviceSubscriptions dedupes and defaults like legacy", async () => {
+  const existing = {
+    id: id(),
+    token: "tok-1",
+    platform: "android",
+    language: "uk",
+    enabled: false,
+    disabledTopics: ["a"],
+    buildingIds: [],
+    appVersion: null,
+    createdAt: new Date("2026-01-01T00:00:00.000Z"),
+    lastSeen: new Date("2026-01-01T00:00:00.000Z"),
+  };
+  const service = makeService({
+    pushDevices: {
+      getDevice: async () => existing,
+      saveDevice: async (saved: Record<string, unknown>) => ({
+        ...existing,
+        enabled: saved.enabled,
+        disabledTopics: saved.disabled_topics,
+        buildingIds: saved.buildings,
+        lastSeen: saved.last_seen,
+      }),
+    },
+  });
+  const updated = await service.updatePushDeviceSubscriptions({
+    token: "tok-1",
+    disabledTopics: ["b", "a", "b"],
+    buildings: ["x", "x"],
+  });
+  assert.equal(updated?.enabled, true);
+  assert.deepEqual(updated?.disabledTopics, ["b", "a"]);
+  assert.deepEqual(updated?.buildings, ["x"]);
+
+  const missing = makeService();
+  assert.equal(
+    await missing.updatePushDeviceSubscriptions({ token: "nope" }),
+    null,
+  );
+  assert.equal(await missing.getPushDeviceByToken("nope"), null);
+  assert.equal(await missing.unregisterPushDevice("tok-1"), true);
 });
 
 test("push devices and visit stats mirror the legacy shapes", async () => {

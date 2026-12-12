@@ -40,6 +40,7 @@ import {
   PowerLogsResponseDto,
   PushDeviceAdminResponseDto,
   PushTopicAdminResponseDto,
+  PushTopicPublicResponseDto,
   SettingResponseDto,
   SettingsGroupedResponseDto,
   StationAdminResponseDto,
@@ -714,6 +715,22 @@ export class AdminReadController {
   })
   async listPushTopics() {
     return this.adminReads.listPushTopics();
+  }
+
+  // Declared before `push-topics/:key` so `enabled` is not captured as a key.
+  @Get("push-topics/enabled")
+  @ApiOperation({
+    summary:
+      "Enabled push topics in the public shape (no subscriber counts). Serves the public topics route and the app-back-end.",
+  })
+  @ApiResponse({ status: 200, type: [PushTopicPublicResponseDto] })
+  @ApiResponse({
+    status: 401,
+    type: ErrorResponseDto,
+    description: UNAUTHORIZED_DESCRIPTION,
+  })
+  async listEnabledPushTopics() {
+    return this.adminReads.listEnabledPushTopics();
   }
 
   @Get("push-topics/:key")

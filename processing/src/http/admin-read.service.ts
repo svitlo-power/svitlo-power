@@ -490,17 +490,102 @@ export class AdminReadService {
   /** All registered push devices, mirroring `PushService.get_all_devices`. */
   async listPushDevices() {
     const devices = await this.pushDevices.getAllDevices();
-    return devices.map((device) => ({
-      id: device.id,
-      platform: device.platform,
-      language: device.language,
-      enabled: device.enabled,
-      disabledTopics: device.disabledTopics,
-      buildings: device.buildingIds,
-      appVersion: device.appVersion,
-      createdAt: formatPythonIso(device.createdAt, false),
-      lastSeen: formatPythonIso(device.lastSeen, false),
+    return devices.map(toPushDeviceResponse);
+  }
+
+  /** Enabled push topics in the public shape, mirroring `get_enabled_topics`. */
+  async listEnabledPushTopics() {
+    const topics = await this.pushTopics.getEnabledTopics();
+    return topics.map((topic) => ({
+      key: topic.key,
+      name: topic.name,
+      description: topic.description,
     }));
+  }
+
+  /**
+   * Registers (or refreshes) a device, mirroring
+   * `PushService.register_device`: an unknown token creates the record with
+   * `createdAt = now`; platform/language/appVersion/lastSeen always update.
+   */
+  async registerPushDevice(request: {
+    token: string;
+    platform: "android" | "web";
+    language?: string;
+    appVersion?: string | null;
+  }) {
+    const now = new Date();
+    const language = request.language ?? "uk";
+    const appVersion = request.appVersion ?? null;
+    const existing = await this.pushDevices.getDevice(request.token);
+    if (existing === null) {
+      try {
+        const created = await this.pushDevices.saveDevice({
+          token: request.token,
+          platform: request.platform,
+          language,
+          app_version: appVersion,
+          created_at: now,
+          last_seen: now,
+        });
+        return toPushDeviceResponse(created);
+      } catch (error) {
+        // A concurrent request inserted the same token first; update that
+        // record instead, exactly as the legacy DuplicateKeyError branch.
+        if (!isDuplicateKeyError(error)) throw error;
+        const raced = await this.pushDevices.getDevice(request.token);
+        if (raced === null) throw error;
+        const updated = await this.pushDevices.saveDevice({
+          _id: raced.id,
+          platform: request.platform,
+          language,
+          app_version: appVersion,
+          last_seen: now,
+        });
+        return toPushDeviceResponse(updated);
+      }
+    }
+    const updated = await this.pushDevices.saveDevice({
+      _id: existing.id,
+      platform: request.platform,
+      language,
+      app_version: appVersion,
+      last_seen: now,
+    });
+    return toPushDeviceResponse(updated);
+  }
+
+  /** One device by token, or null when unregistered. */
+  async getPushDeviceByToken(token: string) {
+    const device = await this.pushDevices.getDevice(token);
+    return device === null ? null : toPushDeviceResponse(device);
+  }
+
+  /**
+   * Updates a device's subscription state, mirroring
+   * `PushService.update_subscriptions`. Returns null when unregistered.
+   */
+  async updatePushDeviceSubscriptions(request: {
+    token: string;
+    enabled?: boolean;
+    disabledTopics?: string[];
+    buildings?: string[];
+  }) {
+    const device = await this.pushDevices.getDevice(request.token);
+    if (device === null) return null;
+    const updated = await this.pushDevices.saveDevice({
+      _id: device.id,
+      enabled: request.enabled ?? true,
+      disabled_topics: dedupe(request.disabledTopics ?? []),
+      buildings: dedupe(request.buildings ?? []),
+      last_seen: new Date(),
+    });
+    return toPushDeviceResponse(updated);
+  }
+
+  /** Removes a device by token. */
+  async unregisterPushDevice(token: string): Promise<boolean> {
+    return this.pushDevices.deleteDevice(token);
   }
 
   // -- Visits --------------------------------------------------------------
@@ -1163,6 +1248,44 @@ function toSettingResponse(setting: SystemSettingSchemaClass) {
     created_at: formatLegacyTimestamp(setting.created_at),
     updated_at: formatLegacyTimestamp(setting.updated_at),
   };
+}
+
+/** `PushDeviceResponse` wire shape (naive-UTC timestamps, as legacy). */
+function toPushDeviceResponse(device: {
+  id: string;
+  platform: string;
+  language: string;
+  enabled: boolean;
+  disabledTopics: string[];
+  buildingIds: string[];
+  appVersion: string | null;
+  createdAt: Date;
+  lastSeen: Date;
+}) {
+  return {
+    id: device.id,
+    platform: device.platform,
+    language: device.language,
+    enabled: device.enabled,
+    disabledTopics: device.disabledTopics,
+    buildings: device.buildingIds,
+    appVersion: device.appVersion,
+    createdAt: formatPythonIso(device.createdAt, false),
+    lastSeen: formatPythonIso(device.lastSeen, false),
+  };
+}
+
+/** Order-preserving dedupe, mirroring `list(dict.fromkeys(...))`. */
+function dedupe(values: string[]): string[] {
+  return [...new Set(values)];
+}
+
+function isDuplicateKeyError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    (error as { code?: unknown }).code === 11000
+  );
 }
 
 type BotInfoLoader = (

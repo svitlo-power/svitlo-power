@@ -1702,6 +1702,44 @@
         "tags": ["internal-v1"]
       }
     },
+    "/internal/v1/push-topics/enabled": {
+      "get": {
+        "operationId": "AdminReadController_listEnabledPushTopics",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PushTopicPublicResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Enabled push topics in the public shape (no subscriber counts). Serves the public topics route and the app-back-end.",
+        "tags": ["internal-v1"]
+      }
+    },
     "/internal/v1/push-topics/{key}": {
       "get": {
         "operationId": "AdminReadController_getPushTopic",
@@ -2044,6 +2082,208 @@
           }
         ],
         "summary": "Sync one station's Deye connection now and return the station as stored.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/push-devices/register": {
+      "post": {
+        "operationId": "PushDevicesController_registerDevice",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushDeviceRegisterRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushDeviceAdminResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Register a device by token (creates it, or refreshes platform/language/appVersion/lastSeen).",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/push-devices/current": {
+      "post": {
+        "operationId": "PushDevicesController_getCurrentDevice",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushDeviceTokenRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushDeviceAdminResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Device not registered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Device by token, or 404 when unregistered.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/push-devices/subscriptions": {
+      "post": {
+        "operationId": "PushDevicesController_updateSubscriptions",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushDeviceSubscriptionsRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushDeviceAdminResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Device not registered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Update a device's enabled flag, disabled topics and buildings, or 404 when unregistered.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/push-devices/unregister": {
+      "post": {
+        "operationId": "PushDevicesController_unregisterDevice",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushDeviceTokenRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "success": true
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Remove a device by token.",
         "tags": ["internal-v1"]
       }
     }
@@ -3410,6 +3650,27 @@
           "subscribers"
         ]
       },
+      "PushTopicPublicResponseDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "description": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["key", "name", "description"]
+      },
       "SettingsGroupedResponseDto": {
         "type": "object",
         "properties": {
@@ -3716,6 +3977,69 @@
           }
         },
         "required": ["id", "stationId", "connectionId"]
+      },
+      "PushDeviceRegisterRequestDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "platform": {
+            "type": "string",
+            "enum": ["android", "web"]
+          },
+          "language": {
+            "type": "string",
+            "description": "Defaults to `uk`."
+          },
+          "appVersion": {
+            "type": "object",
+            "nullable": true
+          }
+        },
+        "required": ["token", "platform"]
+      },
+      "PushDeviceTokenRequestDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          }
+        },
+        "required": ["token"]
+      },
+      "PushDeviceSubscriptionsRequestDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Defaults to `true`."
+          },
+          "disabledTopics": {
+            "description": "Defaults to `[]`.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "buildings": {
+            "description": "Defaults to `[]`.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["token"]
       }
     }
   }

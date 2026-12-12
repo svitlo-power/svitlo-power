@@ -10,6 +10,7 @@ import { InternalReadController } from "./internal-read.controller.js";
 import { MessageDeliverController } from "./message-deliver.controller.js";
 import { MessagePreviewController } from "./message-preview.controller.js";
 import { MessagePreviewService } from "./message-preview.service.js";
+import { PushDevicesController } from "./push-devices.controller.js";
 import { StationSyncController } from "./station-sync.controller.js";
 
 /**
@@ -35,6 +36,7 @@ import { StationSyncController } from "./station-sync.controller.js";
     MessagePreviewController,
     MessageDeliverController,
     StationSyncController,
+    PushDevicesController,
   ],
   providers: [MessagePreviewService, AdminReadService],
 })

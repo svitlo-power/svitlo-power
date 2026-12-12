@@ -27,6 +27,7 @@ import { MessagePreviewService } from "./message-preview.service.js";
 import { AdminReadController } from "./admin-read.controller.js";
 import { AdminReadService } from "./admin-read.service.js";
 import { TelegramInfoService } from "../messages/delivery/telegram-info.service.js";
+import { PushDevicesController } from "./push-devices.controller.js";
 import { StationSyncController } from "./station-sync.controller.js";
 import { StationSyncService } from "../stations/station-sync.service.js";
 import { StationsRepository } from "../database/repositories/stations.repository.js";
@@ -54,6 +55,7 @@ import { DEYE_POLLING_LEASE } from "../tokens.js";
     MessagePreviewController,
     MessageDeliverController,
     StationSyncController,
+    PushDevicesController,
   ],
   providers: [
     { provide: BotsRepository, useValue: {} },
