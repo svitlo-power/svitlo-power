@@ -16,7 +16,10 @@ from app.models.api import (
     PushTopicStateRequest,
 )
 from app.services import PushService, PushMessage
+from app.settings import Settings
+from app.routes.admin_reads import call_processing, via_processing
 from app.utils.jwt_dependencies import jwt_required
+from shared.features import FeatureFlag
 
 
 logger = logging.getLogger(__name__)
@@ -70,7 +73,14 @@ def register(app: FastAPI):
     @app.get("/api/push/topics")
     async def get_topics(
         push = Injected(PushService),
+        settings = Injected(Settings),
     ) -> List[PushTopicResponse]:
+        if via_processing(FeatureFlag.PUSH_TOPICS_VIA_PROCESSING):
+            return await call_processing(
+                settings,
+                "pushTopics.enabled",
+                lambda client: client.get("/internal/v1/push-topics/enabled"),
+            )
         return await push.get_enabled_topics()
 
 
@@ -82,7 +92,17 @@ def register(app: FastAPI):
     async def get_all_topics(
         _ = Depends(jwt_required),
         push = Injected(PushService),
+        settings = Injected(Settings),
     ) -> List[PushTopicAdminResponse]:
+        if via_processing(FeatureFlag.PUSH_TOPICS_VIA_PROCESSING):
+            # Both topic reads (public enabled list above and this admin
+            # list) proxy to Processing behind the same flag. The device
+            # routes stay on the back-end.
+            return await call_processing(
+                settings,
+                "pushTopics.list",
+                lambda client: client.get("/internal/v1/push-topics"),
+            )
         return await push.get_all_topics()
 
 
@@ -102,7 +122,14 @@ def register(app: FastAPI):
     async def get_devices(
         _ = Depends(jwt_required),
         push = Injected(PushService),
+        settings = Injected(Settings),
     ) -> List[PushDeviceResponse]:
+        if via_processing(FeatureFlag.PUSH_DEVICES_VIA_PROCESSING):
+            return await call_processing(
+                settings,
+                "pushDevices.list",
+                lambda client: client.get("/internal/v1/push-devices"),
+            )
         return await push.get_all_devices()
 
 

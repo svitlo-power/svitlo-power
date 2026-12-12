@@ -11,7 +11,7 @@ test("internal API client sends bearer auth and camelCase body", async () => {
   let observedUrl = "";
   let observedInit: RequestInit | undefined;
   const client = new InternalApiClient(
-    "http://internal/internal/v1/app/",
+    "http://internal/internal/v1/",
     "service-secret",
     1000,
     async (url, init) => {
@@ -29,7 +29,7 @@ test("internal API client sends bearer auth and camelCase body", async () => {
 
   assert.equal(
     observedUrl,
-    "http://internal/internal/v1/app/dashboard/buildings/507f1f77bcf86cd799439011/power-logs",
+    "http://internal/internal/v1/buildings/507f1f77bcf86cd799439011/power-logs",
   );
   assert.equal(
     new Headers(observedInit?.headers).get("authorization"),
@@ -56,6 +56,48 @@ test("internal API client exposes upstream status and detail without hiding fail
     assert.equal(error.detail, "Device not registered");
     return true;
   });
+});
+
+test("internal API client reads the Nest message field and resolves health at the origin", async () => {
+  const urls: string[] = [];
+  const client = new InternalApiClient(
+    "http://internal:8100/internal/v1",
+    "token",
+    1000,
+    async (url) => {
+      urls.push(String(url));
+      return Response.json(
+        {
+          message: "Device not registered",
+          error: "Not Found",
+          statusCode: 404,
+        },
+        { status: 404 },
+      );
+    },
+  );
+
+  await assert.rejects(client.getDevice("device-token"), (error: unknown) => {
+    assert.ok(error instanceof InternalApiError);
+    assert.equal(error.detail, "Device not registered");
+    return true;
+  });
+  assert.equal(
+    urls[0],
+    "http://internal:8100/internal/v1/push-devices/current",
+  );
+
+  const healthClient = new InternalApiClient(
+    "http://internal:8100/internal/v1",
+    "token",
+    1000,
+    async (url) => {
+      urls.push(String(url));
+      return Response.json({ status: "alive" });
+    },
+  );
+  await healthClient.getHealth();
+  assert.equal(urls[1], "http://internal:8100/health/live");
 });
 
 test("snapshot reconciliation adopts newer versions and rejects older snapshots", async () => {
@@ -200,8 +242,9 @@ test("internal API client rejects missing credentials and malformed success resp
     async () => new Response("not json", { status: 200 }),
   );
 
+  // Authenticated calls still require a token...
   await assert.rejects(
-    missingToken.getHealth(),
+    missingToken.getDevice("device-token"),
     (error: unknown) =>
       error instanceof InternalApiError && error.status === 503,
   );
@@ -210,6 +253,23 @@ test("internal API client rejects missing credentials and malformed success resp
     (error: unknown) =>
       error instanceof InternalApiError && error.status === 502,
   );
+});
+
+test("internal API health probe is unauthenticated", async () => {
+  const seen: { url: string; headers: Headers }[] = [];
+  const client = new InternalApiClient(
+    "http://internal:8100/internal/v1",
+    "",
+    1000,
+    async (url, init) => {
+      seen.push({ url: String(url), headers: new Headers(init?.headers) });
+      return Response.json({ status: "alive" });
+    },
+  );
+  const health = await client.getHealth();
+  assert.equal(health.status, "alive");
+  assert.equal(seen[0].url, "http://internal:8100/health/live");
+  assert.equal(seen[0].headers.get("authorization"), null);
 });
 
 function snapshotPayload(overrides: Record<string, unknown> = {}): string {

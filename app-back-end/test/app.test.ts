@@ -49,10 +49,6 @@ const api = {
   unregisterDevice: async () => ({ success: true }),
   getPushTopics: async () => [],
   getHealth: async () => ({ status: "ok" as const }),
-  getReadiness: async () => ({
-    status: "ready" as const,
-    checks: { mongodb: "healthy", redis: "healthy" },
-  }),
 };
 const snapshot = {
   getOutageSchedule: () => null,

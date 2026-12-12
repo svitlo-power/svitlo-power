@@ -2,9 +2,12 @@ from beanie import PydanticObjectId
 from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi_injector import Injected
 from pydantic import BaseModel, Field
+from app.routes.admin_reads import call_processing, via_processing
 from app.services.authorization import AuthorizationService
+from app.settings import Settings
 from app.utils import get_client_ip
 from app.utils.jwt_dependencies import jwt_refresh_required, jwt_required
+from shared.features import FeatureFlag
 
 class LoginRequest(BaseModel):
     user_name: str = Field(alias="userName")
@@ -53,8 +56,19 @@ def register(app: FastAPI):
     async def profile(
         claims=Depends(jwt_required),
         authorization: AuthorizationService = Injected(AuthorizationService),
+        settings: Settings = Injected(Settings),
     ):
         user_name = claims["sub"]
+        if via_processing(FeatureFlag.AUTH_PROFILE_VIA_PROCESSING):
+            user = await call_processing(
+                settings,
+                "auth.profile",
+                lambda client: client.get(f"/internal/v1/users/by-name/{user_name}"),
+            )
+            if user is None:
+                raise HTTPException(status_code=400, detail="Cannot find user")
+            return {"success": True, "userName": user["name"], "userId": str(user["id"])}
+
         user = await authorization.get_user(user_name)
         if user is None:
             raise HTTPException(status_code=400, detail="Cannot find user")

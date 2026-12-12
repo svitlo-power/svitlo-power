@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { InjectModel } from "@nestjs/mongoose";
+import { isObjectId } from "@svitlo-power/shared-typescript";
 import {
   BotDocument,
   BotSchemaClass,
@@ -38,8 +39,9 @@ export class BotsRepository {
     return documents.map(toBotRecord);
   }
 
-  /** Single bot, or `null` when the id does not exist. */
+  /** Single bot, or `null` when the id does not exist or is malformed. */
   async getBot(botId: string): Promise<BotRecord | null> {
+    if (!isObjectId(botId)) return null;
     const document = await this.model
       .findById(botId)
       .lean<LeanDocument<BotSchemaClass> | null>()

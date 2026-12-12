@@ -19,9 +19,9 @@ export class DeviceRegistrationDto {
   @MaxLength(4096)
   token!: string;
 
-  @ApiProperty({ enum: ["android", "ios"] })
-  @IsIn(["android", "ios"])
-  platform!: "android" | "ios";
+  @ApiProperty({ enum: ["android", "ios", "web"] })
+  @IsIn(["android", "ios", "web"])
+  platform!: "android" | "ios" | "web";
 
   @ApiPropertyOptional({ default: "uk" })
   @IsOptional()

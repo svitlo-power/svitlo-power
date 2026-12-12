@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { InjectModel } from "@nestjs/mongoose";
+import { isObjectId } from "@svitlo-power/shared-typescript";
 import {
   MessageDocument,
   MessageSchemaClass,
@@ -64,6 +65,7 @@ export class MessagesRepository {
   }
 
   async getMessage(messageId: string): Promise<MessageRecord | null> {
+    if (!isObjectId(messageId)) return null;
     const document = await this.model
       .findById(messageId)
       .lean<LeanDocument<MessageSchemaClass> | null>()

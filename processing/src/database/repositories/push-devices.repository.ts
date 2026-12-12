@@ -11,7 +11,7 @@ import { documentId, LeanDocument, toObjectId } from "./repository.utils.js";
 export interface PushDeviceRecord {
   id: string;
   token: string;
-  platform: "android" | "web";
+  platform: "android" | "ios" | "web";
   language: string;
   enabled: boolean;
   disabledTopics: string[];

@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { InjectModel } from "@nestjs/mongoose";
+import { isObjectId } from "@svitlo-power/shared-typescript";
 import {
   UserDocument,
   UserSchemaClass,
@@ -16,6 +17,7 @@ export interface UserRecord {
   isAdmin: boolean;
   reportMode: "ping" | "event" | null;
   hasApiKey: boolean;
+  apiKey: string | null;
 }
 
 /**
@@ -49,6 +51,7 @@ export class UsersRepository {
   }
 
   async getUserById(userId: string): Promise<UserRecord | null> {
+    if (!isObjectId(userId)) return null;
     const document = await this.model
       .findOne({ _id: userId, is_active: true })
       .lean<LeanDocument<UserSchemaClass> | null>()
@@ -73,7 +76,7 @@ function toUserRecord(document: LeanDocument<UserSchemaClass>): UserRecord {
     isReporter: document.is_reporter,
     isAdmin: document.is_admin,
     reportMode: document.report_mode ?? null,
-    // The API key is a credential; only its presence is exposed.
     hasApiKey: document.api_key !== null && document.api_key !== undefined,
+    apiKey: document.api_key ?? null,
   };
 }

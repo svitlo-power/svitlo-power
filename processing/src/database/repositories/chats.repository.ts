@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { InjectModel } from "@nestjs/mongoose";
+import { isObjectId } from "@svitlo-power/shared-typescript";
 import {
   AllowedChatDocument,
   AllowedChatSchemaClass,
@@ -62,6 +63,26 @@ export class ChatsRepository {
       .lean<LeanDocument<AllowedChatSchemaClass>[]>()
       .exec();
     return documents.map(toAllowedChatRecord);
+  }
+
+  /** One allowed chat by id, or null when absent or malformed. */
+  async getAllowedChat(id: string): Promise<AllowedChatRecord | null> {
+    if (!isObjectId(id)) return null;
+    const document = await this.allowedChatModel
+      .findById(id)
+      .lean<LeanDocument<AllowedChatSchemaClass> | null>()
+      .exec();
+    return document === null ? null : toAllowedChatRecord(document);
+  }
+
+  /** One chat request by id, or null when absent. */
+  async getChatRequest(id: string): Promise<ChatRequestRecord | null> {
+    if (!isObjectId(id)) return null;
+    const document = await this.chatRequestModel
+      .findById(id)
+      .lean<LeanDocument<ChatRequestSchemaClass> | null>()
+      .exec();
+    return document === null ? null : toChatRequestRecord(document);
   }
 
   /** Whether this chat is already allowed for the given bot. */

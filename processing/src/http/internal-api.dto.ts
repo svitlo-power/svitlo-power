@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import {
   IsBoolean,
+  IsDefined,
   IsIn,
   IsInt,
   IsOptional,
@@ -106,6 +107,10 @@ export class FilterConfigDto {
     description:
       "Date filters take a DateValue or DateRangeValue; other types take a scalar or ObjectId string.",
   })
+  // `@IsDefined` whitelists the field for the global ValidationPipe
+  // (`forbidNonWhitelisted`): without a validator decorator the pipe
+  // rejects every filter value as an unknown property.
+  @IsDefined()
   value!: unknown;
 }
 
@@ -133,78 +138,6 @@ export class ExtDataCreateDto {
   @IsOptional()
   @IsString()
   receivedAt?: string;
-}
-
-export class BotResponseDto {
-  @ApiProperty() id!: string;
-  @ApiProperty({ nullable: true }) token!: string | null;
-  @ApiProperty() enabled!: boolean;
-  @ApiProperty({ description: "Whether the Telegram webhook is registered." })
-  hookEnabled!: boolean;
-}
-
-export class AllowedChatResponseDto {
-  @ApiProperty() id!: string;
-  @ApiProperty({ nullable: true }) chatId!: string | null;
-  @ApiProperty({ nullable: true, description: "Resolved bot `Link`." })
-  botId!: string | null;
-  @ApiProperty({ type: String, format: "date-time" }) approveDate!: string;
-}
-
-export class ChatRequestResponseDto {
-  @ApiProperty() id!: string;
-  @ApiProperty({ nullable: true }) chatId!: string | null;
-  @ApiProperty({ nullable: true, description: "Resolved bot `Link`." })
-  botId!: string | null;
-  @ApiProperty({ type: String, format: "date-time" }) requestDate!: string;
-}
-
-export class MessageResponseDto {
-  @ApiProperty() id!: string;
-  @ApiProperty({ nullable: true }) channelId!: string | null;
-  @ApiProperty({ nullable: true }) name!: string | null;
-  @ApiProperty({ nullable: true }) messageTemplate!: string | null;
-  @ApiProperty({ nullable: true }) shouldSendTemplate!: string | null;
-  @ApiProperty({ nullable: true }) timeoutTemplate!: string | null;
-  @ApiProperty({ nullable: true }) templateMacros!: string | null;
-  @ApiProperty({ nullable: true, description: "Resolved bot `Link`." })
-  botId!: string | null;
-  @ApiProperty({ nullable: true, type: String, format: "date-time" })
-  lastSentTime!: string | null;
-  @ApiProperty() enabled!: boolean;
-  @ApiProperty({ nullable: true }) language!: string | null;
-  @ApiProperty({
-    type: [String],
-    description: "Resolved station `Link` ids.",
-  })
-  stationIds!: string[];
-  @ApiProperty({
-    description:
-      "Phase 6.1 delivery gate. The Processor delivers only `true`; the legacy sender only `false`.",
-  })
-  migrated!: boolean;
-}
-
-export class ExtDeviceResponseDto {
-  @ApiProperty() id!: string;
-  @ApiProperty() macAddress!: string;
-  @ApiProperty() fwVersion!: string;
-  @ApiProperty() fsVersion!: string;
-  @ApiProperty() uptime!: number;
-  @ApiProperty({ type: String, format: "date-time" }) updatedAt!: string;
-  @ApiProperty({ nullable: true, description: "Resolved owner `Link`." })
-  userId!: string | null;
-}
-
-export class PushTopicResponseDto {
-  @ApiProperty() id!: string;
-  @ApiProperty() key!: string;
-  @ApiProperty({ type: "object", additionalProperties: { type: "string" } })
-  name!: Record<string, string>;
-  @ApiProperty({ type: "object", additionalProperties: { type: "string" } })
-  description!: Record<string, string>;
-  @ApiProperty() enabled!: boolean;
-  @ApiProperty() order!: number;
 }
 
 /**
@@ -263,24 +196,4 @@ export class ErrorResponseDto {
   @ApiProperty({ example: "Unauthorized" }) error!: string;
 
   @ApiProperty({ example: 401 }) statusCode!: number;
-}
-
-/** Domain user view. Identity (JWT/OIDC) is out of Phase 6. */
-export class UserResponseDto {
-  @ApiProperty() id!: string;
-  @ApiProperty() name!: string;
-  @ApiProperty() isActive!: boolean;
-  @ApiProperty() isReporter!: boolean;
-  @ApiProperty() isAdmin!: boolean;
-  @ApiProperty({
-    enum: ["ping", "event", null],
-    nullable: true,
-    description: "Reporting mode.",
-  })
-  reportMode!: "ping" | "event" | null;
-  @ApiProperty({
-    description:
-      "Whether an API key is set. The key itself is a credential and is never returned.",
-  })
-  hasApiKey!: boolean;
 }

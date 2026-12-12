@@ -3,6 +3,7 @@ import { InjectModel } from "@nestjs/mongoose";
 import {
   buildQueryPipeline,
   DataQuery,
+  isObjectId,
   limitFor,
   PageableResponse,
   skipFor,
@@ -87,6 +88,7 @@ export class ExtDataRepository {
   }
 
   async getExtDataById(extDataId: string): Promise<ExtDataRecord | null> {
+    if (!isObjectId(extDataId)) return null;
     const document = await this.model
       .findById(extDataId)
       .lean<LeanDocument<ExtDataSchemaClass> | null>()
@@ -144,6 +146,47 @@ export class ExtDataRepository {
       .lean<{ _id: Types.ObjectId }[]>()
       .exec();
     return documents.map((document) => String(document._id));
+  }
+
+  /**
+   * Observations in `[start, end]`, oldest first.
+   *
+   * Mirrors `ExtDataReadRepository.get_ext_data_statistics`.
+   */
+  async getExtDataStatistics(
+    userId: string,
+    start: Date,
+    end: Date,
+  ): Promise<ExtDataRecord[]> {
+    const documents = await this.model
+      .find({
+        user_id: toObjectId(userId),
+        received_at: { $gte: start, $lte: end },
+      })
+      .sort({ received_at: 1 })
+      .lean<LeanDocument<ExtDataSchemaClass>[]>()
+      .exec();
+    return documents.map(toExtDataRecord);
+  }
+
+  /**
+   * Most recent observation strictly before `before`, or null.
+   *
+   * Mirrors `ExtDataReadRepository.get_last_ext_data_before_date`.
+   */
+  async getLastExtDataBeforeDate(
+    userId: string,
+    before: Date,
+  ): Promise<ExtDataRecord | null> {
+    const document = await this.model
+      .findOne({
+        user_id: toObjectId(userId),
+        received_at: { $lt: before },
+      })
+      .sort({ received_at: -1 })
+      .lean<LeanDocument<ExtDataSchemaClass> | null>()
+      .exec();
+    return document === null ? null : toExtDataRecord(document);
   }
 }
 

@@ -88,7 +88,7 @@ export interface PushTopic {
 
 export interface DeviceRegistration {
   token: string;
-  platform: "android" | "ios";
+  platform: "android" | "ios" | "web";
   language?: string;
   appVersion?: string;
 }
@@ -111,8 +111,18 @@ export class InternalApiError extends Error {
   }
 }
 
+/**
+ * Client for the Processing `/internal/v1` surface.
+ *
+ * The base URL is the Processing internal root (e.g.
+ * `http://svitlo-power-processing:8100/internal/v1`); every path below is
+ * relative to it. Health probes live outside the prefix on Processing
+ * (`/health/live`, `/health/ready`), so they are resolved against the
+ * origin instead.
+ */
 export class InternalApiClient {
   private readonly baseUrl: string;
+  private readonly origin: string;
 
   constructor(
     baseUrl: string,
@@ -121,21 +131,22 @@ export class InternalApiClient {
     private readonly fetcher: typeof fetch = fetch,
   ) {
     this.baseUrl = baseUrl.replace(/\/+$/, "");
+    this.origin = new URL(this.baseUrl).origin;
   }
 
   getBuildings(): Promise<Building[]> {
-    return this.request("/dashboard/buildings");
+    return this.request("/buildings");
   }
 
   getBuildingSummaries(buildingIds: string[]): Promise<BuildingSummary[]> {
-    return this.request("/dashboard/buildings/summary", {
+    return this.request("/buildings/summary", {
       method: "POST",
       body: JSON.stringify({ buildingIds }),
     });
   }
 
   getDashboardConfig(): Promise<DashboardConfig> {
-    return this.request("/dashboard/config");
+    return this.request("/dashboard-config");
   }
 
   getPowerLogs(
@@ -144,7 +155,7 @@ export class InternalApiClient {
     endDate: string,
   ): Promise<PowerLogs> {
     return this.request(
-      `/dashboard/buildings/${encodeURIComponent(buildingId)}/power-logs`,
+      `/buildings/${encodeURIComponent(buildingId)}/power-logs`,
       {
         method: "POST",
         body: JSON.stringify({ startDate, endDate }),
@@ -153,54 +164,56 @@ export class InternalApiClient {
   }
 
   getOutageSchedule(queue: string): Promise<OutageSchedule> {
-    return this.request(`/outages-schedule/${encodeURIComponent(queue)}`);
+    return this.request(
+      `/outage-schedules/schedule/${encodeURIComponent(queue)}`,
+    );
   }
 
   registerDevice(device: DeviceRegistration): Promise<PushDevice> {
-    return this.request("/push/devices", {
+    return this.request("/push-devices/register", {
       method: "POST",
       body: JSON.stringify(device),
     });
   }
 
   getDevice(token: string): Promise<PushDevice> {
-    return this.request("/push/devices/current", {
+    return this.request("/push-devices/current", {
       method: "POST",
       body: JSON.stringify({ token }),
     });
   }
 
   updateSubscriptions(subscriptions: DeviceSubscriptions): Promise<PushDevice> {
-    return this.request("/push/devices/subscriptions", {
+    return this.request("/push-devices/subscriptions", {
       method: "POST",
       body: JSON.stringify(subscriptions),
     });
   }
 
   unregisterDevice(token: string): Promise<{ success: true }> {
-    return this.request("/push/devices/unregister", {
+    return this.request("/push-devices/unregister", {
       method: "POST",
       body: JSON.stringify({ token }),
     });
   }
 
   getPushTopics(): Promise<PushTopic[]> {
-    return this.request("/push/topics");
+    return this.request("/push-topics/enabled");
   }
 
-  getHealth(): Promise<{ status: "ok" }> {
-    return this.request("/health");
+  getHealth(): Promise<{ status: string }> {
+    // Processing's /health/live is public; probe it unauthenticated so a
+    // missing token does not mask a healthy upstream.
+    return this.request("/health/live", {}, this.origin, false);
   }
 
-  getReadiness(): Promise<{
-    status: "ready" | "not_ready";
-    checks: Record<string, string>;
-  }> {
-    return this.request("/ready");
-  }
-
-  private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
-    if (!this.serviceToken) {
+  private async request<T>(
+    path: string,
+    init: RequestInit = {},
+    baseUrl: string = this.baseUrl,
+    authenticated = true,
+  ): Promise<T> {
+    if (authenticated && !this.serviceToken) {
       throw new InternalApiError(
         "Internal API is not configured",
         503,
@@ -210,11 +223,13 @@ export class InternalApiClient {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
     try {
-      const response = await this.fetcher(`${this.baseUrl}${path}`, {
+      const response = await this.fetcher(`${baseUrl}${path}`, {
         ...init,
         signal: controller.signal,
         headers: {
-          Authorization: `Bearer ${this.serviceToken}`,
+          ...(authenticated
+            ? { Authorization: `Bearer ${this.serviceToken}` }
+            : {}),
           ...(init.body ? { "Content-Type": "application/json" } : {}),
           ...init.headers,
         },
@@ -232,10 +247,14 @@ export class InternalApiClient {
         }
       }
       if (!response.ok) {
+        // FastAPI errors carry `detail`; Nest (Processing) errors carry
+        // `message`. Surface whichever the upstream sent.
         const detail =
           payload && typeof payload === "object" && "detail" in payload
             ? (payload as { detail: unknown }).detail
-            : undefined;
+            : payload && typeof payload === "object" && "message" in payload
+              ? (payload as { message: unknown }).message
+              : undefined;
         throw new InternalApiError(
           `Internal API request failed with status ${response.status}`,
           response.status,
