@@ -41,6 +41,12 @@ export interface DashboardSnapshotClientOptions {
   reader: SnapshotRedisReader;
   subscriber: RedisSubscription;
   refreshUrl: string;
+  /**
+   * Bearer token for the refresh endpoint. The legacy back-end refresh route
+   * was unauthenticated; Processing's is token-guarded, so callers pointing
+   * at Processing must supply it.
+   */
+  refreshToken?: string;
   staleThresholdSeconds?: number;
   requestedBy?: string;
   reconciliationIntervalMs?: number;
@@ -95,6 +101,7 @@ export class DashboardSnapshotClient {
   private readonly reader: SnapshotRedisReader;
   private readonly subscriber: RedisSubscription;
   private readonly refreshUrl: string;
+  private readonly refreshToken?: string;
   private readonly staleThresholdSeconds: number;
   private readonly requestedBy: string;
   private readonly reconciliationIntervalMs: number;
@@ -119,6 +126,7 @@ export class DashboardSnapshotClient {
     this.reader = options.reader;
     this.subscriber = options.subscriber;
     this.refreshUrl = options.refreshUrl;
+    this.refreshToken = options.refreshToken;
     this.staleThresholdSeconds = options.staleThresholdSeconds ?? 300;
     this.requestedBy = options.requestedBy ?? "app-back-end";
     this.reconciliationIntervalMs = options.reconciliationIntervalMs ?? 60_000;
@@ -334,7 +342,12 @@ export class DashboardSnapshotClient {
     try {
       const response = await this.fetcher(this.refreshUrl, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(this.refreshToken
+            ? { Authorization: `Bearer ${this.refreshToken}` }
+            : {}),
+        },
         body: JSON.stringify({
           reason: "cache-miss",
           requestedBy: this.requestedBy,

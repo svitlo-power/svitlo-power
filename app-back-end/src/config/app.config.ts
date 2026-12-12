@@ -119,7 +119,7 @@ export const appConfig = registerAs("app", (): AppConfiguration => ({
   appAccessToken: process.env.APP_ACCESS_TOKEN ?? "",
   internalApiUrl:
     process.env.INTERNAL_API_URL ??
-    "http://svitlo-power-back-end:5005/internal/v1/app",
+    "http://svitlo-power-processing:8100/internal/v1",
   internalApiToken: process.env.INTERNAL_API_TOKEN ?? "",
   internalApiTimeoutMs:
     Number(process.env.INTERNAL_API_TIMEOUT_SECONDS ?? 10) * 1000 +
@@ -127,7 +127,7 @@ export const appConfig = registerAs("app", (): AppConfiguration => ({
   redisUrl: process.env.REDIS_URI ?? "redis://svitlo-power-rds:6379/0",
   snapshotRefreshUrl:
     process.env.APP_BACKEND_SNAPSHOT_REFRESH_URL ??
-    "http://svitlo-power-back-end:5005/internal/v1/snapshots/refresh",
+    "http://svitlo-power-processing:8100/internal/v1/snapshots/refresh",
   snapshotStaleThresholdSeconds: Number(
     process.env.APP_BACKEND_REDIS_DASHBOARD_STALE_THRESHOLD_SECONDS ?? 300,
   ),
