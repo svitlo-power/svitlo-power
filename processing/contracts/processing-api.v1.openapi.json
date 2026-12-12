@@ -3035,7 +3035,7 @@
           },
           "platform": {
             "type": "string",
-            "enum": ["android", "web"]
+            "enum": ["android", "ios", "web"]
           },
           "language": {
             "type": "string"
@@ -3988,7 +3988,7 @@
           },
           "platform": {
             "type": "string",
-            "enum": ["android", "web"]
+            "enum": ["android", "ios", "web"]
           },
           "language": {
             "type": "string",

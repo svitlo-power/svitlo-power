@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
+import { OBJECT_ID_PATTERN } from "@svitlo-power/shared-typescript";
 import {
   IsArray,
   IsBoolean,
@@ -6,6 +7,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  Matches,
   MaxLength,
   Min,
   MinLength,
@@ -556,7 +558,7 @@ export class LookupValueDto {
 /** Mirrors `PushDeviceResponse` (shared push API). */
 export class PushDeviceAdminResponseDto {
   @ApiProperty() id!: string;
-  @ApiProperty({ enum: ["android", "web"] }) platform!: string;
+  @ApiProperty({ enum: ["android", "ios", "web"] }) platform!: string;
   @ApiProperty() language!: string;
   @ApiProperty() enabled!: boolean;
   @ApiProperty({ type: [String] }) disabledTopics!: string[];
@@ -616,9 +618,9 @@ export class PushDeviceRegisterRequestDto {
   @MaxLength(4096)
   token!: string;
 
-  @ApiProperty({ enum: ["android", "web"] })
-  @IsIn(["android", "web"])
-  platform!: "android" | "web";
+  @ApiProperty({ enum: ["android", "ios", "web"] })
+  @IsIn(["android", "ios", "web"])
+  platform!: "android" | "ios" | "web";
 
   @ApiPropertyOptional({ description: "Defaults to `uk`." })
   @IsOptional()
@@ -662,7 +664,7 @@ export class PushDeviceSubscriptionsRequestDto {
   @ApiPropertyOptional({ type: [String], description: "Defaults to `[]`." })
   @IsOptional()
   @IsArray()
-  @IsString({ each: true })
+  @Matches(OBJECT_ID_PATTERN, { each: true })
   buildings?: string[];
 }
 

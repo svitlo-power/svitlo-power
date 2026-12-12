@@ -9,6 +9,7 @@ import { AdminReadController } from "../src/http/admin-read.controller.js";
 import {
   BuildingsSummaryRequestDto,
   ExtDataQueryDto,
+  PushDeviceSubscriptionsRequestDto,
   StationsDataQueryDto,
 } from "../src/http/admin-read.dto.js";
 import { toDataQuery } from "../src/http/ext-data-query.js";
@@ -189,12 +190,14 @@ function makeService(overrides: Record<string, unknown> = {}) {
     pushDevices: {
       countTopicDevices: async () => 7,
       getDevice: async () => null,
+      // Stores verbatim: the schema has no Mongoose defaults, so the fake
+      // must not invent them — the service is responsible for passing them.
       saveDevice: async (device: Record<string, unknown>) => ({
         id: (device._id as string) ?? id(),
         token: device.token ?? "tok",
         platform: device.platform ?? "android",
         language: device.language ?? "uk",
-        enabled: device.enabled ?? true,
+        enabled: device.enabled as boolean,
         disabledTopics: device.disabled_topics ?? [],
         buildingIds: device.buildings ?? [],
         appVersion: device.app_version ?? null,
@@ -530,6 +533,24 @@ test("buildings summary DTO passes the global ValidationPipe", async () => {
   assert.deepEqual(dto.buildingIds, ["507f1f77bcf86cd799439011"]);
 });
 
+test("push subscriptions DTO rejects non-ObjectId building ids", async () => {
+  const pipe = new ValidationPipe({
+    whitelist: true,
+    forbidNonWhitelisted: true,
+  });
+  await assert.rejects(
+    pipe.transform(
+      { token: "tok", buildings: ["not-an-object-id"] },
+      { type: "body", metatype: PushDeviceSubscriptionsRequestDto, data: "" },
+    ),
+  );
+  const dto = await pipe.transform(
+    { token: "tok", buildings: ["507f1f77bcf86cd799439011"] },
+    { type: "body", metatype: PushDeviceSubscriptionsRequestDto, data: "" },
+  );
+  assert.deepEqual(dto.buildings, ["507f1f77bcf86cd799439011"]);
+});
+
 test("the contract publishes every Phase 6.2a read endpoint", () => {
   const document = JSON.parse(readFileSync(CONTRACT_PATH, "utf8")) as {
     paths: Record<string, Record<string, unknown>>;
@@ -811,6 +832,43 @@ test("registerPushDevice creates with legacy defaults and refreshes on re-regist
   assert.equal(refreshed.id, existing.id);
   assert.equal(refreshed.platform, "android");
   assert.equal(refreshed.appVersion, "2.0");
+});
+
+test("registerPushDevice creates new devices with legacy defaults", async () => {
+  // The schema declares no Mongoose defaults, so the service must pass
+  // enabled/disabled_topics/buildings explicitly; otherwise enabled-only
+  // queries (getEnabledTokens, countTopicDevices) never match fresh devices.
+  let saved: Record<string, unknown> | undefined;
+  const service = makeService({
+    pushDevices: {
+      getDevice: async () => null,
+      saveDevice: async (device: Record<string, unknown>) => {
+        saved = device;
+        return {
+          id: id(),
+          token: device.token as string,
+          platform: device.platform as "android" | "ios" | "web",
+          language: device.language as string,
+          enabled: device.enabled as boolean,
+          disabledTopics: (device.disabled_topics as string[]) ?? [],
+          buildingIds: (device.buildings as string[]) ?? [],
+          appVersion: (device.app_version as string | null) ?? null,
+          createdAt: device.created_at as Date,
+          lastSeen: device.last_seen as Date,
+        };
+      },
+    },
+  });
+  const device = await service.registerPushDevice({
+    token: "tok-new",
+    platform: "ios",
+  });
+  assert.equal(device.enabled, true);
+  assert.deepEqual(device.disabledTopics, []);
+  assert.deepEqual(device.buildings, []);
+  assert.equal(saved?.enabled, true);
+  assert.deepEqual(saved?.disabled_topics, []);
+  assert.deepEqual(saved?.buildings, []);
 });
 
 test("registerPushDevice recovers from a duplicate-key race", async () => {

@@ -510,7 +510,7 @@ export class AdminReadService {
    */
   async registerPushDevice(request: {
     token: string;
-    platform: "android" | "web";
+    platform: "android" | "ios" | "web";
     language?: string;
     appVersion?: string | null;
   }) {
@@ -524,6 +524,12 @@ export class AdminReadService {
           token: request.token,
           platform: request.platform,
           language,
+          // The schema declares no Mongoose defaults; without these the
+          // document lacks `enabled` and enabled-only queries never match
+          // a freshly registered device. Legacy model defaults apply here.
+          enabled: true,
+          disabled_topics: [],
+          buildings: [],
           app_version: appVersion,
           created_at: now,
           last_seen: now,

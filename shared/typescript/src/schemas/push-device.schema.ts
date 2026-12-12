@@ -6,7 +6,7 @@ import type { ObjectIdRefList } from "./relations.js";
 @Schema({ collection: "push_devices", versionKey: false, strict: false })
 export class PushDeviceSchemaClass {
   token!: string;
-  platform!: "android" | "web";
+  platform!: "android" | "ios" | "web";
   language!: string;
   enabled!: boolean;
   /** Opt-out list: the device gets every enabled topic except these. */
