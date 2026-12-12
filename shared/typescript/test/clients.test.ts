@@ -242,8 +242,9 @@ test("internal API client rejects missing credentials and malformed success resp
     async () => new Response("not json", { status: 200 }),
   );
 
+  // Authenticated calls still require a token...
   await assert.rejects(
-    missingToken.getHealth(),
+    missingToken.getDevice("device-token"),
     (error: unknown) =>
       error instanceof InternalApiError && error.status === 503,
   );
@@ -252,6 +253,23 @@ test("internal API client rejects missing credentials and malformed success resp
     (error: unknown) =>
       error instanceof InternalApiError && error.status === 502,
   );
+});
+
+test("internal API health probe is unauthenticated", async () => {
+  const seen: { url: string; headers: Headers }[] = [];
+  const client = new InternalApiClient(
+    "http://internal:8100/internal/v1",
+    "",
+    1000,
+    async (url, init) => {
+      seen.push({ url: String(url), headers: new Headers(init?.headers) });
+      return Response.json({ status: "alive" });
+    },
+  );
+  const health = await client.getHealth();
+  assert.equal(health.status, "alive");
+  assert.equal(seen[0].url, "http://internal:8100/health/live");
+  assert.equal(seen[0].headers.get("authorization"), null);
 });
 
 function snapshotPayload(overrides: Record<string, unknown> = {}): string {

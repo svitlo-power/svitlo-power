@@ -88,7 +88,7 @@ export interface PushTopic {
 
 export interface DeviceRegistration {
   token: string;
-  platform: "android" | "ios";
+  platform: "android" | "ios" | "web";
   language?: string;
   appVersion?: string;
 }
@@ -202,22 +202,18 @@ export class InternalApiClient {
   }
 
   getHealth(): Promise<{ status: string }> {
-    return this.request("/health/live", {}, this.origin);
-  }
-
-  getReadiness(): Promise<{
-    status: "ready" | "not_ready";
-    checks: Record<string, string>;
-  }> {
-    return this.request("/health/ready", {}, this.origin);
+    // Processing's /health/live is public; probe it unauthenticated so a
+    // missing token does not mask a healthy upstream.
+    return this.request("/health/live", {}, this.origin, false);
   }
 
   private async request<T>(
     path: string,
     init: RequestInit = {},
     baseUrl: string = this.baseUrl,
+    authenticated = true,
   ): Promise<T> {
-    if (!this.serviceToken) {
+    if (authenticated && !this.serviceToken) {
       throw new InternalApiError(
         "Internal API is not configured",
         503,
@@ -231,7 +227,9 @@ export class InternalApiClient {
         ...init,
         signal: controller.signal,
         headers: {
-          Authorization: `Bearer ${this.serviceToken}`,
+          ...(authenticated
+            ? { Authorization: `Bearer ${this.serviceToken}` }
+            : {}),
           ...(init.body ? { "Content-Type": "application/json" } : {}),
           ...init.headers,
         },
