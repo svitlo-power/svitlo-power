@@ -62,11 +62,19 @@ class ProcessingTimeoutError(ProcessingClientError):
 
 
 class ProcessingResponseError(ProcessingClientError):
-    """The Processor answered with an unexpected status or malformed body."""
+    """The Processor answered with an unexpected status or malformed body.
 
-    def __init__(self, message: str, status: int | None = None) -> None:
+    ``detail`` carries the upstream error message extracted from the
+    Processing error body, so proxy handlers can forward it as the legacy
+    ``detail`` string instead of the prefixed exception text.
+    """
+
+    def __init__(
+        self, message: str, status: int | None = None, detail: str | None = None
+    ) -> None:
         super().__init__(message)
         self.status = status
+        self.detail = detail
 
 
 @dataclass(frozen=True)
@@ -213,7 +221,7 @@ class ProcessingClient:
         if status >= 400:
             detail = await self._errorDetail(response)
             raise ProcessingResponseError(
-                f"Processing returned {status}: {detail}", status
+                f"Processing returned {status}: {detail}", status, detail
             )
 
         if response.content_type != "application/json":

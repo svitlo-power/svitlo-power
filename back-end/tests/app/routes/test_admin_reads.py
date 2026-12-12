@@ -16,6 +16,7 @@ from app.routes import admin_reads
 from app.routes.admin_reads import call_processing, get_or_404, via_processing
 from app.clients import (
     ProcessingNotConfiguredError,
+    ProcessingResponseError,
     ProcessingTimeoutError,
     ProcessingUnauthorizedError,
 )
@@ -123,6 +124,30 @@ class TestCallProcessing:
                         _settings(), "bots.list", lambda c: c.get("/internal/v1/bots")
                     )
             assert exc.value.status_code == 502
+
+        import asyncio
+
+        asyncio.run(run())
+
+    def test_response_error_forwards_the_upstream_detail(self):
+        # The proxied detail must be the upstream message itself (the legacy
+        # string), not the prefixed exception text.
+        async def run():
+            stub = _client_stub()
+            stub.get = AsyncMock(
+                side_effect=ProcessingResponseError(
+                    "Processing returned 404: Unable to fetch YASNO regions",
+                    404,
+                    "Unable to fetch YASNO regions",
+                )
+            )
+            with patch.object(admin_reads, "build_client", return_value=stub):
+                with pytest.raises(Exception) as exc:
+                    await call_processing(
+                        _settings(), "yasno.regions", lambda c: c.get("/internal/v1/outage-schedules/regions")
+                    )
+            assert exc.value.status_code == 404
+            assert exc.value.detail == "Unable to fetch YASNO regions"
 
         import asyncio
 

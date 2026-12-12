@@ -161,6 +161,8 @@ async def test_an_unexpected_status_is_a_response_error():
                 await client.get("/internal/v1/bots")
         assert error.value.status == 500
         assert "boom" in str(error.value)
+        # The extracted upstream message rides along for proxy handlers.
+        assert error.value.detail == "boom"
     finally:
         await runner.cleanup()
 

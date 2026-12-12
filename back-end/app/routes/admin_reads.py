@@ -78,12 +78,14 @@ async def call_processing(
     except ProcessingResponseError as error:
         # A Processing 404/400 is a domain answer, not a transport failure:
         # pass its status through so the admin UI sees the same code the
-        # legacy route would have produced.
+        # legacy route would have produced. The detail is the upstream
+        # message extracted from the Processing error body, matching the
+        # legacy `detail` string.
         logger.warning(
             "Processing %s answered %s: %s", operation, error.status, error
         )
         raise HTTPException(
-            status_code=error.status or 502, detail=str(error)
+            status_code=error.status or 502, detail=error.detail or str(error)
         ) from error
     except ProcessingClientError as error:
         logger.warning("Processing %s failed: %s", operation, error)
