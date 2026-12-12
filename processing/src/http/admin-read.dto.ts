@@ -577,6 +577,26 @@ export class VisitStatsResponseDto {
   @ApiProperty() dailyVisitors!: number;
 }
 
+/** Body of `POST /internal/v1/messages/get-channel`. Mirrors the legacy `getChannel` payload. */
+export class GetChannelRequestDto {
+  @ApiProperty({ description: "Telegram channel id (e.g. `-100…`)." })
+  @IsString()
+  channelId!: string;
+
+  @ApiProperty({ description: "Bot whose token resolves the channel." })
+  @IsString()
+  botId!: string;
+}
+
+/** Response of `POST /internal/v1/messages/get-channel`. */
+export class GetChannelResponseDto {
+  @ApiProperty({
+    description:
+      "Resolved channel title, or the legacy `Invalid channel identifier` placeholder.",
+  })
+  channelName!: string;
+}
+
 /** Mirrors `UnitSchedule` from the Redis `outages_schedule` hash. */
 export class UnitScheduleDto {
   @ApiProperty({

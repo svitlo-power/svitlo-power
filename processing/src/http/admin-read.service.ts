@@ -742,6 +742,21 @@ export class AdminReadService {
     };
   }
 
+  /**
+   * Channel title for the message editor's live preview, mirroring the
+   * legacy `_get_channel_name` contract: the resolved title, or
+   * `"Invalid channel identifier"` on any failure.
+   *
+   * Note the legacy route never actually resolved a name — its sync handler
+   * called the async `get_chat_info` without awaiting, so `.title` raised
+   * and every call returned the placeholder. This port returns the real
+   * title; the deviation is documented in the PR.
+   */
+  async getChannelName(channelId: string, botId: string): Promise<string> {
+    const info = await this.telegram.getChatInfo(channelId, botId);
+    return info?.title ?? "Invalid channel identifier";
+  }
+
   // -- Ext data ------------------------------------------------------------
 
   async queryExtData(query: ExtDataQueryDto) {

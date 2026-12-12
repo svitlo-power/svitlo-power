@@ -51,14 +51,25 @@ def register(app: FastAPI):
 
 
     @app.post("/api/messages/getChannel")
-    def get_channel(
-        channel_id: str = Body(..., alias="channelId"), 
-        bot_id: PydanticObjectId = Body(..., alias="botId"), 
+    async def get_channel(
+        channel_id: str = Body(..., alias="channelId"),
+        bot_id: PydanticObjectId = Body(..., alias="botId"),
         _ = Depends(jwt_required),
-        telegram = Injected(TelegramService)
+        telegram = Injected(TelegramService),
+        settings = Injected(Settings),
     ):
         if not channel_id or not bot_id:
             raise HTTPException(status_code=400, detail="channelId and botId should be specified")
+        if via_processing(FeatureFlag.MESSAGES_VIA_PROCESSING):
+            result = await call_processing(
+                settings,
+                "messages.getChannel",
+                lambda client: client.post(
+                    "/internal/v1/messages/get-channel",
+                    {"channelId": channel_id, "botId": str(bot_id)},
+                ),
+            )
+            return { 'success': True, 'channelName': result["channelName"] }
         channel_name = _get_channel_name(telegram, channel_id, bot_id)
         return { 'success': True, 'channelName': channel_name }
 

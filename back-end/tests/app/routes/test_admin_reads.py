@@ -535,6 +535,71 @@ class TestVisitStatsProxy:
         counter.get_today_stats.assert_not_awaited()
 
 
+class TestGetChannelProxy:
+    def _app(self, telegram):
+        from app.routes.messages import register
+
+        app = FastAPI()
+        register(app)
+        injector = MagicMock()
+        injector.get = MagicMock(
+            side_effect=lambda cls: _settings()
+            if cls.__name__ == "Settings"
+            else telegram
+        )
+        app.state.injector = injector
+        from app.utils.jwt_dependencies import jwt_required
+
+        app.dependency_overrides[jwt_required] = lambda: {"sub": "admin"}
+        return app
+
+    def test_flag_off_uses_the_legacy_service(self):
+        feature_flags.set_enabled(FeatureFlag.MESSAGES_VIA_PROCESSING, False)
+        telegram = MagicMock()
+        telegram.get_chat_info = MagicMock(side_effect=Exception("boom"))
+        app = self._app(telegram)
+        response = TestClient(app).post(
+            "/api/messages/getChannel",
+            json={"channelId": "-1001", "botId": "507f1f77bcf86cd799439011"},
+        )
+        assert response.status_code == 200
+        assert response.json() == {
+            "success": True,
+            "channelName": "Invalid channel identifier",
+        }
+
+    def test_flag_on_forwards_to_the_processing(self):
+        feature_flags.set_enabled(FeatureFlag.MESSAGES_VIA_PROCESSING, True)
+        telegram = MagicMock()
+        app = self._app(telegram)
+        with patch(
+            "app.routes.messages.call_processing",
+            new=AsyncMock(return_value={"channelName": "My Channel"}),
+        ) as forwarded:
+            response = TestClient(app).post(
+                "/api/messages/getChannel",
+                json={"channelId": "-1001", "botId": "507f1f77bcf86cd799439011"},
+            )
+        assert response.status_code == 200
+        assert response.json() == {"success": True, "channelName": "My Channel"}
+        forwarded.assert_awaited_once()
+        telegram.get_chat_info.assert_not_called()
+
+    def test_empty_channel_is_400_in_both_modes(self):
+        telegram = MagicMock()
+        app = self._app(telegram)
+        for enabled in (False, True):
+            feature_flags.set_enabled(FeatureFlag.MESSAGES_VIA_PROCESSING, enabled)
+            response = TestClient(app).post(
+                "/api/messages/getChannel",
+                json={"channelId": "", "botId": "507f1f77bcf86cd799439011"},
+            )
+            assert response.status_code == 400
+            assert response.json() == {
+                "detail": "channelId and botId should be specified"
+            }
+
+
 class TestAuthProfileProxy:
     def test_flag_on_forwards_to_the_processing(self):
         feature_flags.set_enabled(FeatureFlag.AUTH_PROFILE_VIA_PROCESSING, True)

@@ -531,6 +531,7 @@ test("the contract publishes every Phase 6.2a read endpoint", () => {
     "/internal/v1/chat-requests/{id}",
     "/internal/v1/messages",
     "/internal/v1/messages/{id}",
+    "/internal/v1/messages/get-channel",
     "/internal/v1/ext-data/query",
     "/internal/v1/ext-data/{id}",
     "/internal/v1/ext-devices",
@@ -734,6 +735,40 @@ test("push devices and visit stats mirror the legacy shapes", async () => {
   assert.equal(device.createdAt, "2026-01-01T00:00:00");
   const stats = await service.getVisitStats();
   assert.deepEqual(stats, { totalVisitors: 42, dailyVisitors: 3 });
+});
+
+test("getChannelName resolves the title and falls back to the placeholder", async () => {
+  const ok = makeService();
+  assert.equal(await ok.getChannelName("-1001", id()), "My Channel");
+
+  const failing = makeService({
+    telegram: fakeTelegram({ chatTitle: null, chatUsername: null }),
+  });
+  assert.equal(
+    await failing.getChannelName("-1001", id()),
+    "Invalid channel identifier",
+  );
+});
+
+test("getChannel rejects empty ids with the legacy 400", async () => {
+  const controller = new AdminReadController({
+    getChannelName: async () => "My Channel",
+  } as never);
+  await assert.rejects(
+    () => controller.getChannel({ channelId: "", botId: "x" }),
+    (error: { response?: { message?: string }; status?: number }) => {
+      assert.equal(error.status, 400);
+      assert.equal(
+        error.response?.message,
+        "channelId and botId should be specified",
+      );
+      return true;
+    },
+  );
+  assert.deepEqual(
+    await controller.getChannel({ channelId: "-1001", botId: "x" }),
+    { channelName: "My Channel" },
+  );
 });
 
 test("stations-data query validation mirrors the legacy validator", async () => {

@@ -193,6 +193,7 @@ handling and the Deye `station_id` vs. `StationData.station_id` asymmetry in
 | `POST /internal/v1/stations/{id}/sync`                       | Sync one station's Deye connection now (Phase 6.3b). `{id}` is the Mongo `_id`.     |
 | `POST /internal/v1/buildings/summary`, `GET /internal/v1/buildings/with-summary` | Live building summaries (6.2a follow-up)                          |
 | `POST /internal/v1/stations-data/query`, `GET /internal/v1/stations-data/{id}` | Downsampled series + station details (6.2a follow-up)               |
+| `POST /internal/v1/messages/get-channel`                     | Live channel-title resolution for the message editor (6.2a follow-up)               |
 | `GET /internal/v1/lookups/{name}`                            | Admin dropdown value/text pairs (6.2a follow-up)                                    |
 | `GET /internal/v1/push-devices`                              | Registered push devices for the admin UI (6.2a follow-up)                           |
 | `GET /internal/v1/visits/stats`                              | Today's visit counters (6.2a follow-up)                                             |
@@ -605,7 +606,7 @@ cannot observe the cutover.
 | Users          | `FEATURE_USERS_VIA_PROCESSING`    | `POST /api/users/users` (acting admin still filtered out) |
 | Bots           | `FEATURE_BOTS_VIA_PROCESSING`     | `GET /api/bots`                                          |
 | Chats          | `FEATURE_CHATS_VIA_PROCESSING`    | `POST /api/chats/allowedChats`, `POST /api/chats/chatRequests` |
-| Messages       | `FEATURE_MESSAGES_VIA_PROCESSING` | `GET /api/messages/messages`, `GET /api/messages/message/{id}` |
+| Messages       | `FEATURE_MESSAGES_VIA_PROCESSING` | `GET /api/messages/messages`, `GET /api/messages/message/{id}`, `POST /api/messages/getChannel` |
 | Ext data       | `FEATURE_EXT_DATA_VIA_PROCESSING` | `POST /api/ext-data/list`, `GET /api/ext-data/{id}` (reads only) |
 | Ext devices    | `FEATURE_EXT_DEVICES_VIA_PROCESSING` | `GET /api/ext-device`                                 |
 | Push topics    | `FEATURE_PUSH_TOPICS_VIA_PROCESSING` | `GET /api/push/topics/all` (admin list only)          |
@@ -634,11 +635,14 @@ rollback path until each resource's cutover is verified in production;
 removing it is the 6.2b exit condition, not part of this issue.
 
 With the follow-up above, every DB-backed **read** route has a Processing
-endpoint behind a flag. What still hits MongoDB directly in the back-end is
-writes (6.2b), the identity flows (login/refresh/password — Phase 7), the
-visit counter write, and `POST /api/messages/getChannel` (a live Telegram
-call, not a DB read). Removing the legacy read code entirely is the 6.2b
-exit condition.
+endpoint behind a flag — including `POST /api/messages/getChannel` (a live
+Telegram `getChat`, proxied behind `FEATURE_MESSAGES_VIA_PROCESSING`; the
+legacy route never actually resolved a name because its sync handler called
+the async `get_chat_info` without awaiting, so Processing returning the real
+title is a documented deviation). What still hits MongoDB directly in the
+back-end is writes (6.2b), the identity flows (login/refresh/password —
+Phase 7) and the visit counter write. Removing the legacy read code
+entirely is the 6.2b exit condition.
 
 ## Development
 

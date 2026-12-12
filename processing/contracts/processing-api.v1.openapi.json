@@ -1438,6 +1438,61 @@
         "tags": ["internal-v1"]
       }
     },
+    "/internal/v1/messages/get-channel": {
+      "post": {
+        "operationId": "AdminReadController_getChannel",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GetChannelRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetChannelResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`channelId` and `botId` should be specified.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Resolve a Telegram channel's title for the message editor. Live `getChat` call; falls back to the legacy placeholder on any failure.",
+        "tags": ["internal-v1"]
+      }
+    },
     "/internal/v1/ext-data/query": {
       "post": {
         "operationId": "AdminReadController_queryExtData",
@@ -3144,6 +3199,30 @@
           "language",
           "migrated"
         ]
+      },
+      "GetChannelRequestDto": {
+        "type": "object",
+        "properties": {
+          "channelId": {
+            "type": "string",
+            "description": "Telegram channel id (e.g. `-100…`)."
+          },
+          "botId": {
+            "type": "string",
+            "description": "Bot whose token resolves the channel."
+          }
+        },
+        "required": ["channelId", "botId"]
+      },
+      "GetChannelResponseDto": {
+        "type": "object",
+        "properties": {
+          "channelName": {
+            "type": "string",
+            "description": "Resolved channel title, or the legacy `Invalid channel identifier` placeholder."
+          }
+        },
+        "required": ["channelName"]
       },
       "PagingConfigDto": {
         "type": "object",

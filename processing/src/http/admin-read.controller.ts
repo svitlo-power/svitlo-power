@@ -31,6 +31,8 @@ import {
   ExtDataQueryDto,
   ExtDataResponseDto,
   ExtDeviceAdminResponseDto,
+  GetChannelRequestDto,
+  GetChannelResponseDto,
   LookupValueDto,
   MessageAdminResponseDto,
   MessageListAdminResponseDto,
@@ -612,6 +614,33 @@ export class AdminReadController {
   })
   async getMessage(@Param("id") id: string) {
     return this.adminReads.getMessage(id);
+  }
+
+  @Post("messages/get-channel")
+  @ApiOperation({
+    summary:
+      "Resolve a Telegram channel's title for the message editor. Live `getChat` call; falls back to the legacy placeholder on any failure.",
+  })
+  @ApiResponse({ status: 200, type: GetChannelResponseDto })
+  @ApiResponse({
+    status: 400,
+    type: ErrorResponseDto,
+    description: "`channelId` and `botId` should be specified.",
+  })
+  @ApiResponse({
+    status: 401,
+    type: ErrorResponseDto,
+    description: UNAUTHORIZED_DESCRIPTION,
+  })
+  async getChannel(@Body() body: GetChannelRequestDto) {
+    if (!body.channelId || !body.botId) {
+      throw badRequest("channelId and botId should be specified");
+    }
+    const channelName = await this.adminReads.getChannelName(
+      body.channelId,
+      body.botId,
+    );
+    return { channelName };
   }
 
   // -- Ext data ------------------------------------------------------------
