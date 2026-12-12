@@ -5,9 +5,11 @@ import { test } from "node:test";
 import { ValidationPipe } from "@nestjs/common";
 import { Types } from "mongoose";
 import { AdminReadService } from "../src/http/admin-read.service.js";
+import { AdminReadController } from "../src/http/admin-read.controller.js";
 import {
   BuildingsSummaryRequestDto,
   ExtDataQueryDto,
+  StationsDataQueryDto,
 } from "../src/http/admin-read.dto.js";
 import { toDataQuery } from "../src/http/ext-data-query.js";
 import { TelegramInfoService } from "../src/messages/delivery/telegram-info.service.js";
@@ -292,11 +294,67 @@ test("bots resolve the Telegram username and fall back to the placeholder", asyn
   const [bot] = await ok.listBots();
   assert.equal(bot.name, "mybot");
 
+  // The legacy bots surface initializes "Invalid bot token" (unlike
+  // chats/messages, which use "Invalid bot identifier").
   const failing = makeService({
     telegram: fakeTelegram({ botUsername: null }),
   });
   const [failed] = await failing.listBots();
-  assert.equal(failed.name, "Invalid bot identifier");
+  assert.equal(failed.name, "Invalid bot token");
+});
+
+test("chats keep the Invalid bot identifier placeholder", async () => {
+  const failing = makeService({
+    telegram: fakeTelegram({
+      botUsername: null,
+      chatTitle: null,
+      chatUsername: null,
+    }),
+  });
+  const [chat] = await failing.listAllowedChats();
+  assert.equal(chat.botName, "Invalid bot identifier");
+  assert.equal(chat.chatName, "Invalid chat identifier");
+});
+
+test("telegram lookups are memoized per request", async () => {
+  let botInfoCalls = 0;
+  const sharedBotId = id();
+  const service = makeService({
+    telegram: {
+      getBotInfo: async () => {
+        botInfoCalls += 1;
+        return { username: "sharedbot" };
+      },
+      getChatInfo: async () => ({ title: "Chan", username: "chan" }),
+    },
+    chats: {
+      getAllowedChats: async () => [
+        {
+          id: id(),
+          chatId: "1",
+          botId: sharedBotId,
+          approveDate: new Date("2026-01-01T00:00:00.000Z"),
+        },
+        {
+          id: id(),
+          chatId: "2",
+          botId: sharedBotId,
+          approveDate: new Date("2026-01-01T00:00:00.000Z"),
+        },
+        {
+          id: id(),
+          chatId: "3",
+          botId: sharedBotId,
+          approveDate: new Date("2026-01-01T00:00:00.000Z"),
+        },
+      ],
+    },
+  });
+  const chats = await service.listAllowedChats();
+  assert.equal(chats.length, 3);
+  assert.equal(botInfoCalls, 1);
+  // Aware-datetime isoformat shape: +00:00, no fractional part when zero.
+  assert.equal(chats[0].approveDate, "2026-01-01T00:00:00+00:00");
 });
 
 test("allowed chats resolve chat and bot names", async () => {
@@ -676,6 +734,78 @@ test("push devices and visit stats mirror the legacy shapes", async () => {
   assert.equal(device.createdAt, "2026-01-01T00:00:00");
   const stats = await service.getVisitStats();
   assert.deepEqual(stats, { totalVisitors: 42, dailyVisitors: 3 });
+});
+
+test("stations-data query validation mirrors the legacy validator", async () => {
+  const controller = new AdminReadController({
+    getStationsData: async () => [],
+  } as never);
+  const bad = async (body: unknown, message: string) => {
+    await assert.rejects(
+      () => controller.queryStationsData(body as StationsDataQueryDto),
+      (error: { response?: { message?: string }; status?: number }) => {
+        assert.equal(error.status, 400);
+        assert.equal(error.response?.message, message);
+        return true;
+      },
+    );
+  };
+  await bad(
+    {
+      lastSeconds: 60,
+      startDate: "2026-01-01T00:00:00Z",
+      endDate: "2026-01-02T00:00:00Z",
+    },
+    "Provide either lastSeconds OR startDate + endDate, not both",
+  );
+  await bad(
+    { lastSeconds: 60, startDate: "2026-01-01T00:00:00Z" },
+    "Provide either lastSeconds OR startDate + endDate, not both",
+  );
+  await bad(
+    { startDate: "2026-01-01T00:00:00Z" },
+    "Both startDate and endDate must be provided together",
+  );
+  await bad(
+    { endDate: "2026-01-02T00:00:00Z" },
+    "Both startDate and endDate must be provided together",
+  );
+  await bad(
+    { startDate: "2026-01-02T00:00:00Z", endDate: "2026-01-01T00:00:00Z" },
+    "startDate must be earlier than endDate",
+  );
+  await bad(
+    { startDate: "2026-01-01T00:00:00Z", endDate: "2026-01-01T00:00:00Z" },
+    "startDate must be earlier than endDate",
+  );
+  await bad({}, "You must provide either lastSeconds OR startDate + endDate");
+  // Valid forms pass through.
+  assert.deepEqual(await controller.queryStationsData({ lastSeconds: 60 }), []);
+  assert.deepEqual(
+    await controller.queryStationsData({
+      startDate: "2026-01-01T00:00:00Z",
+      endDate: "2026-01-02T00:00:00Z",
+    }),
+    [],
+  );
+});
+
+test("stations-data language is restricted to en|uk by the pipe", async () => {
+  const pipe = new ValidationPipe({
+    whitelist: true,
+    forbidNonWhitelisted: true,
+  });
+  await assert.rejects(() =>
+    pipe.transform(
+      { lastSeconds: 60, language: "de" },
+      { type: "body", metatype: StationsDataQueryDto, data: "" },
+    ),
+  );
+  const dto = await pipe.transform(
+    { lastSeconds: 60, language: "uk" },
+    { type: "body", metatype: StationsDataQueryDto, data: "" },
+  );
+  assert.equal(dto.language, "uk");
 });
 
 test("user by name returns the active user or null", async () => {

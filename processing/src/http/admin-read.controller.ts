@@ -230,16 +230,31 @@ export class AdminReadController {
     description: UNAUTHORIZED_DESCRIPTION,
   })
   async queryStationsData(@Body() body: StationsDataQueryDto) {
+    // Mirrors the legacy `StationsDataRequest.validate_time_range`.
     const hasLastSeconds = body.lastSeconds !== undefined;
-    const hasRange = body.startDate !== undefined && body.endDate !== undefined;
-    if (hasLastSeconds === hasRange) {
-      throw new HttpException(
-        {
-          message: "Provide exactly one of lastSeconds or startDate/endDate",
-          error: "Bad Request",
-          statusCode: 400,
-        },
-        400,
+    const hasStart = body.startDate !== undefined;
+    const hasEnd = body.endDate !== undefined;
+    const hasRange = hasStart || hasEnd;
+    if (hasLastSeconds && hasRange) {
+      throw badRequest(
+        "Provide either lastSeconds OR startDate + endDate, not both",
+      );
+    }
+    if (hasRange) {
+      if (!hasStart || !hasEnd) {
+        throw badRequest(
+          "Both startDate and endDate must be provided together",
+        );
+      }
+      const start = parseStationsDataDate(body.startDate as string);
+      const end = parseStationsDataDate(body.endDate as string);
+      if (start >= end) {
+        throw badRequest("startDate must be earlier than endDate");
+      }
+    }
+    if (!hasLastSeconds && !hasRange) {
+      throw badRequest(
+        "You must provide either lastSeconds OR startDate + endDate",
       );
     }
     return this.adminReads.getStationsData(body);
@@ -734,6 +749,21 @@ export class AdminReadController {
   async getDashboardConfig() {
     return this.adminReads.getDashboardConfig();
   }
+}
+
+function badRequest(message: string): HttpException {
+  return new HttpException(
+    { message, error: "Bad Request", statusCode: 400 },
+    400,
+  );
+}
+
+function parseStationsDataDate(raw: string): Date {
+  const date = new Date(raw.replace("Z", "+00:00"));
+  if (Number.isNaN(date.getTime())) {
+    throw badRequest(`Invalid date format: ${raw}`);
+  }
+  return date;
 }
 
 function parsePowerLogDate(raw: string): Date {

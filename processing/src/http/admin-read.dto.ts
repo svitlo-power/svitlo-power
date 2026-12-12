@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import {
   IsArray,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -478,10 +479,11 @@ export class StationsDataQueryDto {
 
   @ApiPropertyOptional({
     description:
-      "Request language for the station alias name. Defaults to `en`.",
+      "Request language for the station alias name (`en` or `uk`). Defaults to `en`.",
+    enum: ["en", "uk"],
   })
   @IsOptional()
-  @IsString()
+  @IsIn(["en", "uk"])
   language?: string;
 }
 

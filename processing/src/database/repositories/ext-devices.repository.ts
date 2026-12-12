@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { InjectModel } from "@nestjs/mongoose";
+import { isObjectId } from "@svitlo-power/shared-typescript";
 import {
   ExtDeviceDocument,
   ExtDeviceSchemaClass,
@@ -76,6 +77,7 @@ export class ExtDevicesRepository {
 
   /** One device by Mongo `_id`, or null when absent. */
   async getDeviceById(deviceId: string): Promise<ExtDeviceRecord | null> {
+    if (!isObjectId(deviceId)) return null;
     const document = await this.model
       .findById(deviceId)
       .lean<LeanDocument<ExtDeviceSchemaClass> | null>()

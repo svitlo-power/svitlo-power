@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { InjectModel } from "@nestjs/mongoose";
+import { isObjectId } from "@svitlo-power/shared-typescript";
 import {
   UserDocument,
   UserSchemaClass,
@@ -50,6 +51,7 @@ export class UsersRepository {
   }
 
   async getUserById(userId: string): Promise<UserRecord | null> {
+    if (!isObjectId(userId)) return null;
     const document = await this.model
       .findOne({ _id: userId, is_active: true })
       .lean<LeanDocument<UserSchemaClass> | null>()

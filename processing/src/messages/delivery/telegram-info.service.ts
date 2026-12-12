@@ -64,13 +64,22 @@ export class TelegramInfoService {
     this.fetchJson = fetchJson ?? fetchTelegramJson;
   }
 
-  /** Bot username via `getMe`, or null when the bot or Telegram is unavailable. */
-  async getBotInfo(botId: string | null): Promise<TelegramBotInfo | null> {
-    const token = await this.botToken(botId);
-    if (token === null) return null;
+  /**
+   * Bot username via `getMe`, or null when the bot or Telegram is unavailable.
+   *
+   * `token` may be passed when the caller already has it (the bots list
+   * does), skipping the repository lookup.
+   */
+  async getBotInfo(
+    botId: string | null,
+    token?: string | null,
+  ): Promise<TelegramBotInfo | null> {
+    const resolvedToken =
+      token !== undefined ? token : await this.botToken(botId);
+    if (resolvedToken === null) return null;
     try {
       const data = await this.fetchJson(
-        `https://api.telegram.org/bot${token}/getMe`,
+        `https://api.telegram.org/bot${resolvedToken}/getMe`,
         {},
       );
       if (!isRecord(data) || data.ok !== true || !isRecord(data.result)) {
@@ -90,13 +99,15 @@ export class TelegramInfoService {
   async getChatInfo(
     chatId: string | null,
     botId: string | null,
+    token?: string | null,
   ): Promise<TelegramChatInfo | null> {
     if (chatId === null) return null;
-    const token = await this.botToken(botId);
-    if (token === null) return null;
+    const resolvedToken =
+      token !== undefined ? token : await this.botToken(botId);
+    if (resolvedToken === null) return null;
     try {
       const data = await this.fetchJson(
-        `https://api.telegram.org/bot${token}/getChat`,
+        `https://api.telegram.org/bot${resolvedToken}/getChat`,
         { chat_id: chatId },
       );
       if (!isRecord(data) || data.ok !== true || !isRecord(data.result)) {

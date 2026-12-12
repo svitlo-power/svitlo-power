@@ -3,6 +3,7 @@ import { InjectModel } from "@nestjs/mongoose";
 import {
   buildQueryPipeline,
   DataQuery,
+  isObjectId,
   limitFor,
   PageableResponse,
   skipFor,
@@ -87,6 +88,7 @@ export class ExtDataRepository {
   }
 
   async getExtDataById(extDataId: string): Promise<ExtDataRecord | null> {
+    if (!isObjectId(extDataId)) return null;
     const document = await this.model
       .findById(extDataId)
       .lean<LeanDocument<ExtDataSchemaClass> | null>()

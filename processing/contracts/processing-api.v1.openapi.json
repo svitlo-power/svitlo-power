@@ -2514,7 +2514,8 @@
           },
           "language": {
             "type": "string",
-            "description": "Request language for the station alias name. Defaults to `en`."
+            "description": "Request language for the station alias name (`en` or `uk`). Defaults to `en`.",
+            "enum": ["en", "uk"]
           }
         }
       },

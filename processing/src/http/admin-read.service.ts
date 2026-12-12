@@ -333,12 +333,25 @@ export class AdminReadService {
 
   async listStations() {
     const connectionNames = await this.stationConnections.getConnectionNames();
-    return this.stations.getAdminStations(connectionNames);
+    const stations = await this.stations.getAdminStations(connectionNames);
+    return stations.map((station) => ({
+      ...station,
+      lastUpdateTime: station.lastUpdateTime
+        ? formatPythonIso(station.lastUpdateTime, true)
+        : null,
+    }));
   }
 
   async getStation(id: string) {
     const connectionNames = await this.stationConnections.getConnectionNames();
-    return this.stations.getAdminStation(id, connectionNames);
+    const station = await this.stations.getAdminStation(id, connectionNames);
+    if (station === null) return null;
+    return {
+      ...station,
+      lastUpdateTime: station.lastUpdateTime
+        ? formatPythonIso(station.lastUpdateTime, true)
+        : null,
+    };
   }
 
   // -- Stations data -------------------------------------------------------
@@ -565,10 +578,12 @@ export class AdminReadService {
 
   async listBots() {
     const bots = await this.bots.getBots(true);
+    const cache = new TelegramNameCache();
     return Promise.all(
       bots.map(async (bot) => ({
         id: bot.id,
-        name: await this.botName(bot.id),
+        // The token is already in hand; no repository round-trip needed.
+        name: await this.botName(bot.id, bot.token, cache),
         token: bot.token,
         enabled: bot.enabled,
         hookEnabled: bot.hookEnabled,
@@ -581,7 +596,7 @@ export class AdminReadService {
     if (bot === null) return null;
     return {
       id: bot.id,
-      name: await this.botName(bot.id),
+      name: await this.botName(bot.id, bot.token, new TelegramNameCache()),
       token: bot.token,
       enabled: bot.enabled,
       hookEnabled: bot.hookEnabled,
@@ -592,11 +607,13 @@ export class AdminReadService {
 
   async listAllowedChats() {
     const chats = await this.chats.getAllowedChats();
+    const cache = new TelegramNameCache();
     return Promise.all(
       chats.map(async (chat) => {
         const [chatName, botName] = await this.chatAndBotNames(
           chat.chatId,
           chat.botId,
+          cache,
         );
         return {
           id: chat.id,
@@ -604,7 +621,7 @@ export class AdminReadService {
           chatName,
           botId: chat.botId,
           botName,
-          approveDate: chat.approveDate,
+          approveDate: formatPythonIso(chat.approveDate, true),
         };
       }),
     );
@@ -616,6 +633,7 @@ export class AdminReadService {
     const [chatName, botName] = await this.chatAndBotNames(
       chat.chatId,
       chat.botId,
+      new TelegramNameCache(),
     );
     return {
       id: chat.id,
@@ -623,17 +641,19 @@ export class AdminReadService {
       chatName,
       botId: chat.botId,
       botName,
-      approveDate: chat.approveDate,
+      approveDate: formatPythonIso(chat.approveDate, true),
     };
   }
 
   async listChatRequests() {
     const chats = await this.chats.getChatRequests();
+    const cache = new TelegramNameCache();
     return Promise.all(
       chats.map(async (chat) => {
         const [chatName, botName] = await this.chatAndBotNames(
           chat.chatId,
           chat.botId,
+          cache,
         );
         return {
           id: chat.id,
@@ -641,7 +661,7 @@ export class AdminReadService {
           chatName,
           botId: chat.botId,
           botName,
-          requestDate: chat.requestDate,
+          requestDate: formatPythonIso(chat.requestDate, true),
         };
       }),
     );
@@ -653,6 +673,7 @@ export class AdminReadService {
     const [chatName, botName] = await this.chatAndBotNames(
       chat.chatId,
       chat.botId,
+      new TelegramNameCache(),
     );
     return {
       id: chat.id,
@@ -660,7 +681,7 @@ export class AdminReadService {
       chatName,
       botId: chat.botId,
       botName,
-      requestDate: chat.requestDate,
+      requestDate: formatPythonIso(chat.requestDate, true),
     };
   }
 
@@ -668,11 +689,13 @@ export class AdminReadService {
 
   async listMessages() {
     const messages = await this.messages.getMessages(true);
+    const cache = new TelegramNameCache();
     return Promise.all(
       messages.map(async (message) => {
         const [channelName, botName] = await this.channelAndBotNames(
           message.channelId,
           message.botId,
+          cache,
         );
         return {
           id: message.id,
@@ -680,7 +703,9 @@ export class AdminReadService {
           channelName,
           stations: message.stationIds,
           botName,
-          lastSentTime: message.lastSentTime,
+          lastSentTime: message.lastSentTime
+            ? formatPythonIso(message.lastSentTime, true)
+            : null,
           enabled: message.enabled,
           migrated: message.migrated,
         };
@@ -694,6 +719,7 @@ export class AdminReadService {
     const [channelName, botName] = await this.channelAndBotNames(
       message.channelId,
       message.botId,
+      new TelegramNameCache(),
     );
     return {
       id: message.id,
@@ -703,7 +729,9 @@ export class AdminReadService {
       stations: message.stationIds,
       botId: message.botId,
       botName,
-      lastSentTime: message.lastSentTime,
+      lastSentTime: message.lastSentTime
+        ? formatPythonIso(message.lastSentTime, true)
+        : null,
       templateMacros: message.templateMacros,
       messageTemplate: message.messageTemplate,
       shouldSendTemplate: message.shouldSendTemplate,
@@ -717,11 +745,23 @@ export class AdminReadService {
   // -- Ext data ------------------------------------------------------------
 
   async queryExtData(query: ExtDataQueryDto) {
-    return this.extData.getExtData(toDataQuery(query));
+    const page = await this.extData.getExtData(toDataQuery(query));
+    return {
+      ...page,
+      data: page.data.map((record) => ({
+        ...record,
+        receivedAt: formatPythonIso(record.receivedAt, true),
+      })),
+    };
   }
 
   async getExtData(id: string) {
-    return this.extData.getExtDataById(id);
+    const record = await this.extData.getExtDataById(id);
+    if (record === null) return null;
+    return {
+      ...record,
+      receivedAt: formatPythonIso(record.receivedAt, true),
+    };
   }
 
   // -- Ext devices ---------------------------------------------------------
@@ -731,6 +771,9 @@ export class AdminReadService {
     return Promise.all(
       devices.map(async (device) => ({
         ...device,
+        updatedAt: device.updatedAt
+          ? formatPythonIso(device.updatedAt, true)
+          : null,
         gridState: await this.latestGridState(device.userId),
       })),
     );
@@ -741,6 +784,9 @@ export class AdminReadService {
     if (device === null) return null;
     return {
       ...device,
+      updatedAt: device.updatedAt
+        ? formatPythonIso(device.updatedAt, true)
+        : null,
       gridState: await this.latestGridState(device.userId),
     };
   }
@@ -1018,18 +1064,35 @@ export class AdminReadService {
 
   // -- Telegram name helpers -------------------------------------------------
 
-  private async botName(botId: string | null): Promise<string> {
-    const info = await this.telegram.getBotInfo(botId);
-    return info?.username ?? "Invalid bot identifier";
+  /**
+   * Bot name for the bots surface. The legacy `BotsService.get_bots`
+   * initializes `"Invalid bot token"` and only overwrites it on a successful
+   * `getMe`, so that is the placeholder here — unlike chats/messages, which
+   * use `"Invalid bot identifier"`.
+   */
+  private async botName(
+    botId: string | null,
+    token: string | null | undefined,
+    cache: TelegramNameCache,
+  ): Promise<string> {
+    const info = await cache.botInfo(botId, token, (id, tok) =>
+      this.telegram.getBotInfo(id, tok),
+    );
+    return info?.username ?? "Invalid bot token";
   }
 
   private async chatAndBotNames(
     chatId: string | null,
     botId: string | null,
+    cache: TelegramNameCache,
   ): Promise<[string, string]> {
     const [chatInfo, botInfo] = await Promise.all([
-      this.telegram.getChatInfo(chatId, botId),
-      this.telegram.getBotInfo(botId),
+      cache.chatInfo(chatId, botId, (id, b) =>
+        this.telegram.getChatInfo(id, b),
+      ),
+      cache.botInfo(botId, undefined, (id, tok) =>
+        this.telegram.getBotInfo(id, tok),
+      ),
     ]);
     const chatName =
       chatInfo?.username ?? chatInfo?.title ?? "Invalid chat identifier";
@@ -1040,10 +1103,15 @@ export class AdminReadService {
   private async channelAndBotNames(
     channelId: string | null,
     botId: string | null,
+    cache: TelegramNameCache,
   ): Promise<[string, string]> {
     const [chatInfo, botInfo] = await Promise.all([
-      this.telegram.getChatInfo(channelId, botId),
-      this.telegram.getBotInfo(botId),
+      cache.chatInfo(channelId, botId, (id, b) =>
+        this.telegram.getChatInfo(id, b),
+      ),
+      cache.botInfo(botId, undefined, (id, tok) =>
+        this.telegram.getBotInfo(id, tok),
+      ),
     ]);
     const channelName = chatInfo?.title ?? "Invalid channel identifier";
     const botName = botInfo?.username ?? "Invalid bot identifier";
@@ -1080,6 +1148,61 @@ function toSettingResponse(setting: SystemSettingSchemaClass) {
     created_at: formatLegacyTimestamp(setting.created_at),
     updated_at: formatLegacyTimestamp(setting.updated_at),
   };
+}
+
+type BotInfoLoader = (
+  botId: string | null,
+  token?: string | null,
+) => Promise<{ username: string | null } | null>;
+type ChatInfoLoader = (
+  chatId: string | null,
+  botId: string | null,
+) => Promise<{ title: string | null; username: string | null } | null>;
+
+/**
+ * Per-request memo for Telegram name lookups.
+ *
+ * Admin lists resolve names for many rows that often share one bot (and
+ * sometimes one chat); without dedup each row costs a `getMe`/`getChat`
+ * HTTP call plus a bot-token repository lookup. The cache stores the
+ * in-flight promise, so concurrent rows share a single call. A fresh
+ * instance per top-level read keeps it request-scoped — no stale names
+ * across requests.
+ */
+class TelegramNameCache {
+  private readonly bots = new Map<string, Promise<unknown>>();
+  private readonly chats = new Map<string, Promise<unknown>>();
+
+  botInfo(
+    botId: string | null,
+    token: string | null | undefined,
+    load: BotInfoLoader,
+  ): Promise<{ username: string | null } | null> {
+    const key = botId ?? "";
+    let pending = this.bots.get(key);
+    if (pending === undefined) {
+      pending = load(botId, token);
+      this.bots.set(key, pending);
+    }
+    return pending as Promise<{ username: string | null } | null>;
+  }
+
+  chatInfo(
+    chatId: string | null,
+    botId: string | null,
+    load: ChatInfoLoader,
+  ): Promise<{ title: string | null; username: string | null } | null> {
+    const key = `${chatId ?? ""}|${botId ?? ""}`;
+    let pending = this.chats.get(key);
+    if (pending === undefined) {
+      pending = load(chatId, botId);
+      this.chats.set(key, pending);
+    }
+    return pending as Promise<{
+      title: string | null;
+      username: string | null;
+    } | null>;
+  }
 }
 
 interface DownsamplePoint {

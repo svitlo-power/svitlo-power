@@ -154,6 +154,21 @@ test("a missing bot yields null and hook_enabled defaults to false", async () =>
   assert.equal(await repository.getIsHookEnabled(oid(id())), false);
 });
 
+test("malformed ids yield null without touching the model", async () => {
+  // `findById` with a non-ObjectId string throws a Mongoose CastError; the
+  // single-item reads guard with `isObjectId` so the internal surface keeps
+  // its "null when absent" contract.
+  const { model, calls } = fakeModel([]);
+  const bots = new BotsRepository(model);
+  assert.equal(await bots.getBot("not-an-id"), null);
+
+  const chats = new ChatsRepository(model, model);
+  assert.equal(await chats.getAllowedChat("xyz"), null);
+  assert.equal(await chats.getChatRequest("xyz"), null);
+
+  assert.equal(calls.length, 0);
+});
+
 test("chats resolve the Beanie bot link from a DBRef", async () => {
   const botId = id();
   const { model } = fakeModel([

@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { InjectModel } from "@nestjs/mongoose";
+import { isObjectId } from "@svitlo-power/shared-typescript";
 import {
   StationConnectionDocument,
   StationConnectionSchemaClass,
@@ -50,6 +51,7 @@ export class StationConnectionsRepository {
   async getConnection(
     connectionId: string,
   ): Promise<StationConnectionRecord | null> {
+    if (!isObjectId(connectionId)) return null;
     const document = await this.model
       .findById(connectionId)
       .lean<LeanDocument<StationConnectionSchemaClass> | null>()

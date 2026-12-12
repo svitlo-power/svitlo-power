@@ -1,6 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { InjectModel } from "@nestjs/mongoose";
 import type { DeyeStation } from "@svitlo-power/shared-typescript";
+import { isObjectId } from "@svitlo-power/shared-typescript";
 import {
   StationDocument,
   StationSchemaClass,
@@ -89,11 +90,12 @@ export class StationsRepository {
     );
   }
 
-  /** One station for the admin view, or null when absent. */
+  /** One station for the admin view, or null when absent or malformed. */
   async getAdminStation(
     stationId: string,
     connectionNames: Map<string, string>,
   ): Promise<StationAdminRecord | null> {
+    if (!isObjectId(stationId)) return null;
     const document = await this.model
       .findById(stationId)
       .lean<LeanDocument<StationSchemaClass> | null>()
@@ -103,8 +105,9 @@ export class StationsRepository {
       : toStationAdminRecord(document, connectionNames);
   }
 
-  /** One station by its Mongo `_id`, or null when absent. */
+  /** One station by its Mongo `_id`, or null when absent or malformed. */
   async getStation(stationId: string): Promise<StationRecord | null> {
+    if (!isObjectId(stationId)) return null;
     const document = await this.model
       .findById(stationId)
       .lean<LeanDocument<StationSchemaClass> | null>()
