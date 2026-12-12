@@ -73,7 +73,14 @@ def register(app: FastAPI):
     @app.get("/api/push/topics")
     async def get_topics(
         push = Injected(PushService),
+        settings = Injected(Settings),
     ) -> List[PushTopicResponse]:
+        if via_processing(FeatureFlag.PUSH_TOPICS_VIA_PROCESSING):
+            return await call_processing(
+                settings,
+                "pushTopics.enabled",
+                lambda client: client.get("/internal/v1/push-topics/enabled"),
+            )
         return await push.get_enabled_topics()
 
 

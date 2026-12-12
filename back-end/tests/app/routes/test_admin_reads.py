@@ -535,6 +535,43 @@ class TestVisitStatsProxy:
         counter.get_today_stats.assert_not_awaited()
 
 
+class TestPublicTopicsProxy:
+    def test_flag_on_forwards_to_the_processing(self):
+        feature_flags.set_enabled(FeatureFlag.PUSH_TOPICS_VIA_PROCESSING, True)
+        from app.routes.push import register
+
+        push = MagicMock()
+        push.get_enabled_topics = AsyncMock(return_value=[])
+        app = _app_with(register, push)
+        payload = [
+            {
+                "key": "outages",
+                "name": {"en": "Outages"},
+                "description": {"en": "Outage alerts"},
+            }
+        ]
+        with patch(
+            "app.routes.push.call_processing",
+            new=AsyncMock(return_value=payload),
+        ) as forwarded:
+            response = TestClient(app).get("/api/push/topics")
+        assert response.status_code == 200
+        assert response.json() == payload
+        forwarded.assert_awaited_once()
+        push.get_enabled_topics.assert_not_awaited()
+
+    def test_flag_off_uses_the_legacy_service(self):
+        feature_flags.set_enabled(FeatureFlag.PUSH_TOPICS_VIA_PROCESSING, False)
+        from app.routes.push import register
+
+        push = MagicMock()
+        push.get_enabled_topics = AsyncMock(return_value=[])
+        app = _app_with(register, push)
+        response = TestClient(app).get("/api/push/topics")
+        assert response.status_code == 200
+        push.get_enabled_topics.assert_awaited_once()
+
+
 class TestGetChannelProxy:
     def _app(self, telegram):
         from app.routes.messages import register
