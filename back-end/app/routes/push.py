@@ -95,8 +95,9 @@ def register(app: FastAPI):
         settings = Injected(Settings),
     ) -> List[PushTopicAdminResponse]:
         if via_processing(FeatureFlag.PUSH_TOPICS_VIA_PROCESSING):
-            # Only the admin list moves. The public enabled-only topics
-            # route and the device routes stay on the back-end.
+            # Both topic reads (public enabled list above and this admin
+            # list) proxy to Processing behind the same flag. The device
+            # routes stay on the back-end.
             return await call_processing(
                 settings,
                 "pushTopics.list",
