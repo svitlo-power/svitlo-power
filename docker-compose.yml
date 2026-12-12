@@ -143,6 +143,14 @@ services:
       dockerfile: app-back-end/Dockerfile
     image: ${REGISTRY_URL}/svitlo-power-app-back-end:${TAG:-latest}
     restart: always
+    # Docker's json-file driver rotates by size, not days; 10mb x 30 files
+    # (~300MB) covers roughly 30d of local logs per service. Loki (30d
+    # retention) is the durable copy.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "30"
     env_file: .env
     expose:
       - "8000"
@@ -185,6 +193,14 @@ services:
       dockerfile: processing/Dockerfile
     image: ${REGISTRY_URL}/svitlo-power-processing:${TAG:-latest}
     restart: always
+    # Docker's json-file driver rotates by size, not days; 10mb x 30 files
+    # (~300MB) covers roughly 30d of local logs per service. Loki (30d
+    # retention) is the durable copy.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "30"
     env_file: .env
     environment:
       - FEATURE_PROCESSING_SHADOW_MODE=${FEATURE_PROCESSING_SHADOW_MODE:-false}

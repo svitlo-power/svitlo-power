@@ -5,7 +5,7 @@ services:
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
-      - --storage.tsdb.retention.time=15d
+      - --storage.tsdb.retention.time=30d
       - --web.enable-lifecycle
     ports:
       - "127.0.0.1:9090:9090"
@@ -32,11 +32,41 @@ services:
     networks:
       - app_network
 
+  loki:
+    image: grafana/loki:3.7.0
+    restart: unless-stopped
+    command: -config.file=/etc/loki/loki-config.yaml
+    ports:
+      - "127.0.0.1:3100:3100"
+    volumes:
+      - ./loki/loki-config.yaml:/etc/loki/loki-config.yaml:ro
+      - loki_data:/loki
+    networks:
+      - app_network
+
+  alloy:
+    image: grafana/alloy:v1.16.3
+    restart: unless-stopped
+    depends_on:
+      - loki
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - /etc/alloy/config.alloy
+    ports:
+      - "127.0.0.1:12345:12345"
+    volumes:
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - app_network
+
   grafana:
     image: grafana/grafana:12.1.1
     restart: unless-stopped
     depends_on:
       - prometheus
+      - loki
     ports:
       - "127.0.0.1:3000:3000"
     volumes:
@@ -49,6 +79,7 @@ services:
 volumes:
   prometheus_data:
   grafana_data:
+  loki_data:
 
 networks:
   app_network:

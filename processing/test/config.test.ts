@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { validateEnvironment } from "../src/config/processing.config.js";
+import {
+  resolveLogLevel,
+  validateEnvironment,
+} from "../src/config/processing.config.js";
 
 test("the environment validation applies the documented defaults", () => {
   const validated = validateEnvironment({});
@@ -80,6 +83,38 @@ test("publishing is off unless the cutover flag is set", () => {
     FEATURE_PROCESSING_PUBLISH_ENABLED: "true",
   });
   assert.equal(validated.FEATURE_PROCESSING_PUBLISH_ENABLED, "true");
+});
+
+test("production clamps the log level to warn unless DEBUG is on", () => {
+  // Production floor is warn; DEBUG=true relaxes it to info. Levels at or
+  // above the floor, and every non-production level, pass through untouched.
+  assert.equal(resolveLogLevel({ NODE_ENV: "production" }, "info"), "warn");
+  assert.equal(resolveLogLevel({ NODE_ENV: "production" }, "debug"), "warn");
+  assert.equal(
+    resolveLogLevel({ NODE_ENV: "production", DEBUG: "true" }, "debug"),
+    "info",
+  );
+  assert.equal(
+    resolveLogLevel({ NODE_ENV: "production", DEBUG: "True" }, "info"),
+    "info",
+  );
+  assert.equal(resolveLogLevel({ NODE_ENV: "production" }, "error"), "error");
+  assert.equal(resolveLogLevel({}, "debug"), "debug");
+  assert.equal(
+    validateEnvironment({
+      NODE_ENV: "production",
+      PROCESSING_LOG_LEVEL: "info",
+    }).PROCESSING_LOG_LEVEL,
+    "warn",
+  );
+  assert.equal(
+    validateEnvironment({
+      NODE_ENV: "production",
+      DEBUG: "true",
+      PROCESSING_LOG_LEVEL: "debug",
+    }).PROCESSING_LOG_LEVEL,
+    "info",
+  );
 });
 
 test("publishing without shadow mode is refused", () => {

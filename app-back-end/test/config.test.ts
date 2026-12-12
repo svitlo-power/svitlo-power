@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { appConfig } from "../src/config/app.config.js";
+import { appConfig, resolveLogLevel } from "../src/config/app.config.js";
 
 /**
  * The BFF must keep reading the dashboard from Redis after the Phase 5 cutover,
@@ -104,5 +104,30 @@ test("the reconcile interval defaults to 15s", () => {
 test("the reconcile interval is configurable in seconds", () => {
   withEnv({ APP_BACKEND_SNAPSHOT_RECONCILIATION_INTERVAL_SECONDS: "30" }, () =>
     assert.equal(appConfig().snapshotReconciliationIntervalMs, 30_000),
+  );
+});
+
+test("production clamps the log level to warn unless DEBUG is on", () => {
+  // Production floor is warn; DEBUG=true relaxes it to info. Levels at or
+  // above the floor, and every non-production level, pass through untouched.
+  assert.equal(resolveLogLevel({ NODE_ENV: "production" }, "info"), "warn");
+  assert.equal(resolveLogLevel({ NODE_ENV: "production" }, "debug"), "warn");
+  assert.equal(
+    resolveLogLevel({ NODE_ENV: "production", DEBUG: "true" }, "debug"),
+    "info",
+  );
+  assert.equal(
+    resolveLogLevel({ NODE_ENV: "production", DEBUG: "True" }, "info"),
+    "info",
+  );
+  assert.equal(resolveLogLevel({ NODE_ENV: "production" }, "error"), "error");
+  assert.equal(resolveLogLevel({}, "debug"), "debug");
+  withEnv(
+    { NODE_ENV: "production", DEBUG: undefined, APP_LOG_LEVEL: "info" },
+    () => assert.equal(appConfig().logLevel, "warn"),
+  );
+  withEnv(
+    { NODE_ENV: "production", DEBUG: "true", APP_LOG_LEVEL: "debug" },
+    () => assert.equal(appConfig().logLevel, "info"),
   );
 });
