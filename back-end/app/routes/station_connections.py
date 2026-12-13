@@ -1,5 +1,5 @@
 from beanie import PydanticObjectId
-from fastapi import FastAPI, Depends, HTTPException
+from fastapi import FastAPI, Depends, HTTPException, Request
 from fastapi_injector import Injected
 from typing import List
 
@@ -10,7 +10,7 @@ from app.models.api import (
     StationConnectionDefaultsResponse,
 )
 from app.repositories import IStationsRepository
-from app.routes.admin_reads import call_processing, via_processing
+from app.routes.admin_reads import call_mutation, call_processing, via_processing
 from app.services import StationConnectionsService
 from app.settings import Settings
 from app.utils.jwt_dependencies import jwt_required
@@ -47,9 +47,23 @@ def register(app: FastAPI):
     @app.post("/api/station-connections")
     async def create_connection(
         body: CreateStationConnectionRequest,
-        _ = Depends(jwt_required),
+        request: Request = None,
+        claims = Depends(jwt_required),
         connections = Injected(StationConnectionsService),
+        settings = Injected(Settings),
     ):
+        if via_processing(FeatureFlag.STATION_CONNECTIONS_VIA_PROCESSING):
+            return await call_mutation(
+                settings,
+                "stationConnections.create",
+                claims,
+                request,
+                lambda client: client.post(
+                    "/internal/v1/station-connections",
+                    body.model_dump(by_alias=True, mode="json"),
+                ),
+            )
+
         connection = await connections.create_connection(
             name                  = body.name,
             base_url              = body.base_url,
@@ -66,9 +80,23 @@ def register(app: FastAPI):
     async def update_connection(
         connection_id: PydanticObjectId,
         body: UpdateStationConnectionRequest,
-        _ = Depends(jwt_required),
+        request: Request = None,
+        claims = Depends(jwt_required),
         connections = Injected(StationConnectionsService),
+        settings = Injected(Settings),
     ):
+        if via_processing(FeatureFlag.STATION_CONNECTIONS_VIA_PROCESSING):
+            return await call_mutation(
+                settings,
+                "stationConnections.update",
+                claims,
+                request,
+                lambda client: client.put(
+                    f"/internal/v1/station-connections/{connection_id}",
+                    body.model_dump(by_alias=True, mode="json"),
+                ),
+            )
+
         try:
             await connections.update_connection(
                 connection_id         = connection_id,
@@ -88,10 +116,23 @@ def register(app: FastAPI):
     @app.delete("/api/station-connections/{connection_id}")
     async def delete_connection(
         connection_id: PydanticObjectId,
-        _ = Depends(jwt_required),
+        request: Request = None,
+        claims = Depends(jwt_required),
         connections = Injected(StationConnectionsService),
         stations = Injected(IStationsRepository),
+        settings = Injected(Settings),
     ):
+        if via_processing(FeatureFlag.STATION_CONNECTIONS_VIA_PROCESSING):
+            return await call_mutation(
+                settings,
+                "stationConnections.delete",
+                claims,
+                request,
+                lambda client: client.delete(
+                    f"/internal/v1/station-connections/{connection_id}"
+                ),
+            )
+
         stations_count = await stations.count_by_connection(connection_id)
         if stations_count > 0:
             raise HTTPException(

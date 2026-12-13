@@ -931,8 +931,14 @@ export class AdminMutationService {
       sync_stations_on_poll: body.syncStationsOnPoll ?? false,
     };
     // Empty/absent secrets keep the stored ciphertext, as the legacy service.
-    if (body.appSecret) data.app_secret = cipher.encrypt(body.appSecret);
-    if (body.password) data.password = cipher.encrypt(body.password);
+    // Carrying the existing ciphertext in `data` keeps the audit diff free of
+    // phantom secret changes; the `$set` writes the same value back.
+    data.app_secret = body.appSecret
+      ? cipher.encrypt(body.appSecret)
+      : existing.appSecret;
+    data.password = body.password
+      ? cipher.encrypt(body.password)
+      : existing.password;
     await this.run(
       context,
       "update",

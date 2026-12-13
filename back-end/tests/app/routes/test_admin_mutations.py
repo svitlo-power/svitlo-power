@@ -935,3 +935,114 @@ class TestPushTopicMutations:
         assert response.status_code == 200
         assert response.json() == {"success": True, "key": "outages"}
         service.set_topic_state.assert_awaited_once()
+
+
+class TestStationConnectionMutations:
+    CONNECTION_ID = "507f1f77bcf86cd799439013"
+    CREATE_PAYLOAD = {
+        "name": "Deye cloud",
+        "baseUrl": "https://eu1.deyecloud.com",
+        "appId": "app-1",
+        "appSecret": "secret-1",
+        "email": "admin@example.com",
+        "password": "password-1",
+        "syncStationsOnPoll": True,
+    }
+
+    def _app(self):
+        from app.routes.station_connections import register
+
+        app = FastAPI()
+        register(app)
+        app.dependency_overrides[jwt_required] = lambda: {"sub": "admin@example.com"}
+        return app
+
+    def test_create_proxies_when_flag_on(self):
+        feature_flags.set_enabled(FeatureFlag.STATION_CONNECTIONS_VIA_PROCESSING, True)
+        app = self._app()
+        service = MagicMock()
+        service.create_connection = AsyncMock()
+        _injector(app, StationConnectionsService=service, Settings=_settings())
+        stub = _client_stub(
+            post={"return_value": {"success": True, "id": self.CONNECTION_ID}}
+        )
+
+        with patch.object(admin_reads, "build_client", return_value=stub):
+            response = TestClient(app).post(
+                "/api/station-connections", json=self.CREATE_PAYLOAD
+            )
+
+        assert response.status_code == 200
+        assert response.json() == {"success": True, "id": self.CONNECTION_ID}
+        path, payload = stub.post.await_args.args
+        assert path == "/internal/v1/station-connections"
+        assert payload == self.CREATE_PAYLOAD
+        service.create_connection.assert_not_awaited()
+
+    def test_update_proxies_when_flag_on(self):
+        feature_flags.set_enabled(FeatureFlag.STATION_CONNECTIONS_VIA_PROCESSING, True)
+        app = self._app()
+        service = MagicMock()
+        service.update_connection = AsyncMock()
+        _injector(app, StationConnectionsService=service, Settings=_settings())
+        stub = _client_stub(
+            put={"return_value": {"success": True, "id": self.CONNECTION_ID}}
+        )
+
+        with patch.object(admin_reads, "build_client", return_value=stub):
+            response = TestClient(app).put(
+                f"/api/station-connections/{self.CONNECTION_ID}",
+                json=self.CREATE_PAYLOAD,
+            )
+
+        assert response.status_code == 200
+        assert response.json() == {"success": True, "id": self.CONNECTION_ID}
+        path, payload = stub.put.await_args.args
+        assert path == f"/internal/v1/station-connections/{self.CONNECTION_ID}"
+        assert payload == self.CREATE_PAYLOAD
+        service.update_connection.assert_not_awaited()
+
+    def test_delete_proxies_when_flag_on(self):
+        feature_flags.set_enabled(FeatureFlag.STATION_CONNECTIONS_VIA_PROCESSING, True)
+        app = self._app()
+        service = MagicMock()
+        service.delete_connection = AsyncMock()
+        stations = MagicMock()
+        stations.count_by_connection = AsyncMock(return_value=0)
+        _injector(
+            app,
+            StationConnectionsService=service,
+            IStationsRepository=stations,
+            Settings=_settings(),
+        )
+        stub = _client_stub(
+            delete={"return_value": {"success": True, "id": self.CONNECTION_ID}}
+        )
+
+        with patch.object(admin_reads, "build_client", return_value=stub):
+            response = TestClient(app).delete(
+                f"/api/station-connections/{self.CONNECTION_ID}"
+            )
+
+        assert response.status_code == 200
+        assert response.json() == {"success": True, "id": self.CONNECTION_ID}
+        path = stub.delete.await_args.args[0]
+        assert path == f"/internal/v1/station-connections/{self.CONNECTION_ID}"
+        service.delete_connection.assert_not_awaited()
+        stations.count_by_connection.assert_not_awaited()
+
+    def test_create_uses_legacy_when_flag_off(self):
+        app = self._app()
+        service = MagicMock()
+        created = MagicMock()
+        created.id = self.CONNECTION_ID
+        service.create_connection = AsyncMock(return_value=created)
+        _injector(app, StationConnectionsService=service, Settings=_settings())
+
+        response = TestClient(app).post(
+            "/api/station-connections", json=self.CREATE_PAYLOAD
+        )
+
+        assert response.status_code == 200
+        assert response.json() == {"success": True, "id": self.CONNECTION_ID}
+        service.create_connection.assert_awaited_once()
