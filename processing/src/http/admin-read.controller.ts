@@ -33,6 +33,7 @@ import {
   ExtDataResponseDto,
   GridPowerReportRequestDto,
   ExtDeviceAdminResponseDto,
+  ExtDevicePingRequestDto,
   GetChannelRequestDto,
   GetChannelResponseDto,
   LookupValueDto,
@@ -737,6 +738,22 @@ export class AdminReadController {
   })
   async getExtDevice(@Param("id") id: string) {
     return this.adminReads.getExtDevice(id);
+  }
+
+  @Post("ext-devices/ping")
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      "ESP32 device ping: upsert the device and apply the active grid-state transition. Returns `{stateChanged}` or `null` for an unknown user. The back-end keeps the reporter JWT check and the broadcasts.",
+  })
+  @ApiResponse({ status: 200, schema: { example: { stateChanged: true } } })
+  @ApiResponse({
+    status: 401,
+    type: ErrorResponseDto,
+    description: UNAUTHORIZED_DESCRIPTION,
+  })
+  async processExtDevicePing(@Body() body: ExtDevicePingRequestDto) {
+    return this.adminReads.processExtDevicePing(body);
   }
 
   // -- Push topics ---------------------------------------------------------

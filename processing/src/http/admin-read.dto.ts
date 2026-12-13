@@ -127,6 +127,22 @@ export class ExtDataPageResponseDto {
   paging!: PagingConfigDto & { total: number };
 }
 
+/**
+ * Body of `POST /internal/v1/ext-devices/ping`. Mirrors `DevicePingRequest`
+ * plus the reporter JWT subject the back-end forwards as `userName`.
+ */
+export class ExtDevicePingRequestDto {
+  @ApiProperty({ description: "Reporting user name (reporter JWT `sub`)." })
+  @IsString()
+  @MinLength(1)
+  userName!: string;
+
+  @ApiProperty() @IsString() macAddress!: string;
+  @ApiProperty() @IsString() fwVersion!: string;
+  @ApiProperty() @IsString() fsVersion!: string;
+  @ApiProperty() @IsInt() uptime!: number;
+}
+
 /** Mirrors `ExtDeviceResponse` plus the Mongo `id` the issue requires. */
 export class ExtDeviceAdminResponseDto {
   @ApiProperty() id!: string;

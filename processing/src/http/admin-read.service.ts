@@ -33,6 +33,7 @@ import { StationsDataRepository } from "../database/repositories/stations-data.r
 import { StationsRepository } from "../database/repositories/stations.repository.js";
 import { UsersRepository } from "../database/repositories/users.repository.js";
 import { VisitsCounterRepository } from "../database/repositories/visits-counter.repository.js";
+import { toObjectId } from "../database/repositories/repository.utils.js";
 import { TelegramInfoService } from "../messages/delivery/telegram-info.service.js";
 import type {
   ExtDataQueryDto,
@@ -926,6 +927,53 @@ export class AdminReadService {
         : null,
       gridState: await this.latestGridState(device.userId),
     };
+  }
+
+  /**
+   * ESP32 device ping, mirroring `ExtDeviceService.process_ping_request`
+   * (minus the broadcasts, which stay in the back-end): resolve the user,
+   * upsert the device by MAC, then apply the active grid-state transition —
+   * an observation is inserted only when the state actually changes.
+   * Returns null for an unknown user; otherwise whether the state changed.
+   */
+  async processExtDevicePing(request: {
+    userName: string;
+    macAddress: string;
+    fwVersion: string;
+    fsVersion: string;
+    uptime: number;
+  }) {
+    const user = await this.users.getUser(request.userName);
+    if (user === null) return null;
+
+    const now = new Date();
+    const existing = await this.extDevices.getExtDevice(request.macAddress);
+    if (existing === null) {
+      await this.extDevices.addDevice({
+        mac_address: request.macAddress,
+        fw_version: request.fwVersion,
+        fs_version: request.fsVersion,
+        uptime: request.uptime,
+        updated_at: now,
+        // Bare ObjectId, as Beanie stores a freshly assigned Link.
+        user: toObjectId(user.id),
+      } as never);
+    } else {
+      await this.extDevices.updateDevice({
+        _id: existing.id,
+        fw_version: request.fwVersion,
+        fs_version: request.fsVersion,
+        uptime: request.uptime,
+        updated_at: now,
+      });
+    }
+
+    const last = await this.extData.getLastExtDataByUserId(user.id);
+    const stateChanged = last === null || last.gridState === false;
+    if (stateChanged) {
+      await this.extData.addExtData(user.id, true, now);
+    }
+    return { stateChanged };
   }
 
   // -- Push topics ---------------------------------------------------------

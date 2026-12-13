@@ -1035,6 +1035,93 @@ class TestPushTopicMutations:
         service.delete_device.assert_awaited_once()
 
 
+class TestExtDevicePingMutations:
+    PAYLOAD = {
+        "macAddress": "00:11:22:33:44:55",
+        "fwVersion": "1.0.0",
+        "fsVersion": "2.0.0",
+        "uptime": 3600,
+    }
+
+    def _app(self):
+        from app.routes.ext_device import register
+        from app.utils.jwt_dependencies import jwt_reporter_only
+
+        app = FastAPI()
+        register(app)
+        app.dependency_overrides[jwt_reporter_only] = lambda: {"sub": "reporter1"}
+        return app
+
+    def test_ping_proxies_and_broadcasts_on_state_change(self):
+        feature_flags.set_enabled(FeatureFlag.EXT_DEVICES_VIA_PROCESSING, True)
+        app = self._app()
+        service = MagicMock()
+        service.process_ping_request = AsyncMock()
+        _injector(app, IExtDeviceService=service, Settings=_settings())
+        stub = _client_stub(post={"return_value": {"stateChanged": True}})
+
+        with patch.object(admin_reads, "build_client", return_value=stub), \
+             patch("app.routes.ext_device.after_mutation", new=AsyncMock()) as after:
+            response = TestClient(app).post("/api/ext-device/ping", json=self.PAYLOAD)
+
+        assert response.status_code == 200
+        assert response.json() == {"status": "ok"}
+        path, payload = stub.post.await_args.args
+        assert path == "/internal/v1/ext-devices/ping"
+        assert payload == {
+            "userName": "reporter1",
+            "macAddress": "00:11:22:33:44:55",
+            "fwVersion": "1.0.0",
+            "fsVersion": "2.0.0",
+            "uptime": 3600,
+        }
+        service.process_ping_request.assert_not_awaited()
+        assert after.await_count == 2
+
+    def test_ping_without_state_change_skips_public_side_effects(self):
+        feature_flags.set_enabled(FeatureFlag.EXT_DEVICES_VIA_PROCESSING, True)
+        app = self._app()
+        service = MagicMock()
+        service.process_ping_request = AsyncMock()
+        _injector(app, IExtDeviceService=service, Settings=_settings())
+        stub = _client_stub(post={"return_value": {"stateChanged": False}})
+
+        with patch.object(admin_reads, "build_client", return_value=stub), \
+             patch("app.routes.ext_device.after_mutation", new=AsyncMock()) as after:
+            response = TestClient(app).post("/api/ext-device/ping", json=self.PAYLOAD)
+
+        assert response.status_code == 200
+        after.assert_awaited_once()
+
+    def test_ping_unknown_user_still_answers_ok(self):
+        feature_flags.set_enabled(FeatureFlag.EXT_DEVICES_VIA_PROCESSING, True)
+        app = self._app()
+        service = MagicMock()
+        service.process_ping_request = AsyncMock()
+        _injector(app, IExtDeviceService=service, Settings=_settings())
+        stub = _client_stub(post={"return_value": None})
+
+        with patch.object(admin_reads, "build_client", return_value=stub), \
+             patch("app.routes.ext_device.after_mutation", new=AsyncMock()) as after:
+            response = TestClient(app).post("/api/ext-device/ping", json=self.PAYLOAD)
+
+        assert response.status_code == 200
+        assert response.json() == {"status": "ok"}
+        after.assert_not_awaited()
+        service.process_ping_request.assert_not_awaited()
+
+    def test_ping_uses_legacy_when_flag_off(self):
+        app = self._app()
+        service = MagicMock()
+        service.process_ping_request = AsyncMock()
+        _injector(app, IExtDeviceService=service, Settings=_settings())
+
+        response = TestClient(app).post("/api/ext-device/ping", json=self.PAYLOAD)
+
+        assert response.status_code == 200
+        service.process_ping_request.assert_awaited_once()
+
+
 class TestVisitAddMutations:
     def _app(self):
         from app.routes.visit_counter import register

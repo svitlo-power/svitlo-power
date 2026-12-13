@@ -989,6 +989,77 @@ test("reportGridPower inserts an observation for a known user, null otherwise", 
   assert.deepEqual(inserted, [["user-1", true]]);
 });
 
+test("processExtDevicePing upserts the device and reports state changes", async () => {
+  const added: Array<Record<string, unknown>> = [];
+  const updated: Array<Record<string, unknown>> = [];
+  const observations: Array<[string, boolean]> = [];
+  let lastGridState: boolean | null = null;
+  const userId = id();
+  const service = makeService({
+    users: {
+      getUser: async (name: string) =>
+        name === "reporter1" ? { id: userId } : null,
+    },
+    extDevices: {
+      getExtDevice: async (mac: string) =>
+        mac === "AA:BB" ? { id: "dev-1" } : null,
+      addDevice: async (device: Record<string, unknown>) => {
+        added.push(device);
+        return "dev-new";
+      },
+      updateDevice: async (device: Record<string, unknown>) => {
+        updated.push(device);
+        return String(device._id);
+      },
+    },
+    extData: {
+      getLastExtDataByUserId: async () =>
+        lastGridState === null ? null : { gridState: lastGridState },
+      addExtData: async (userId: string, gridState: boolean) => {
+        observations.push([userId, gridState]);
+        lastGridState = gridState;
+        return "ext-1";
+      },
+    },
+  });
+  const ping = {
+    userName: "reporter1",
+    macAddress: "AA:BB",
+    fwVersion: "2",
+    fsVersion: "3",
+    uptime: 42,
+  };
+
+  // Known device, no prior observation: state changes, observation inserted.
+  assert.deepEqual(await service.processExtDevicePing(ping), {
+    stateChanged: true,
+  });
+  assert.equal(updated.length, 1);
+  assert.equal(added.length, 0);
+  assert.deepEqual(observations, [[userId, true]]);
+
+  // Already on: no new observation.
+  assert.deepEqual(await service.processExtDevicePing(ping), {
+    stateChanged: false,
+  });
+  assert.equal(observations.length, 1);
+
+  // New device: created with the owner link.
+  assert.deepEqual(
+    await service.processExtDevicePing({ ...ping, macAddress: "CC:DD" }),
+    { stateChanged: false },
+  );
+  assert.equal(added.length, 1);
+  assert.equal(added[0].mac_address, "CC:DD");
+
+  // Unknown user: null, nothing written.
+  assert.equal(
+    await service.processExtDevicePing({ ...ping, userName: "nobody" }),
+    null,
+  );
+  assert.equal(updated.length, 2);
+});
+
 test("addVisit increments the total or the dated daily counter", async () => {
   const calls: string[] = [];
   const service = makeService({
