@@ -807,3 +807,49 @@ class TestMessageMutations:
 
         assert response.status_code == 200
         service.create_message.assert_awaited_once()
+
+
+class TestPushTopicMutations:
+    def _app(self):
+        from app.routes.push import register
+
+        app = FastAPI()
+        register(app)
+        app.dependency_overrides[jwt_required] = lambda: {"sub": "admin@example.com"}
+        return app
+
+    def test_set_state_proxies_patch_when_flag_on(self):
+        feature_flags.set_enabled(FeatureFlag.PUSH_TOPICS_VIA_PROCESSING, True)
+        app = self._app()
+        service = MagicMock()
+        service.set_topic_state = AsyncMock()
+        _injector(app, PushService=service, Settings=_settings())
+        stub = _client_stub(
+            patch={"return_value": {"success": True, "id": "outages"}}
+        )
+
+        with patch.object(admin_reads, "build_client", return_value=stub):
+            response = TestClient(app).patch(
+                "/api/push/topics/outages/state", json={"enabled": False}
+            )
+
+        assert response.status_code == 200
+        assert response.json() == {"success": True, "key": "outages"}
+        path, payload = stub.patch.await_args.args
+        assert path == "/internal/v1/push-topics/outages"
+        assert payload == {"enabled": False}
+        service.set_topic_state.assert_not_awaited()
+
+    def test_set_state_uses_legacy_when_flag_off(self):
+        app = self._app()
+        service = MagicMock()
+        service.set_topic_state = AsyncMock(return_value=True)
+        _injector(app, PushService=service, Settings=_settings())
+
+        response = TestClient(app).patch(
+            "/api/push/topics/outages/state", json={"enabled": False}
+        )
+
+        assert response.status_code == 200
+        assert response.json() == {"success": True, "key": "outages"}
+        service.set_topic_state.assert_awaited_once()

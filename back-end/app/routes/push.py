@@ -1,7 +1,7 @@
 import logging
 from typing import List
 from beanie import PydanticObjectId
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi_injector import Injected
 
 from app.models.api import (
@@ -17,7 +17,7 @@ from app.models.api import (
 )
 from app.services import PushService, PushMessage
 from app.settings import Settings
-from app.routes.admin_reads import call_processing, via_processing
+from app.routes.admin_reads import call_mutation, call_processing, via_processing
 from app.utils.jwt_dependencies import jwt_required
 from shared.features import FeatureFlag
 
@@ -110,9 +110,25 @@ def register(app: FastAPI):
     async def set_topic_state(
         key: str,
         body: PushTopicStateRequest,
-        _ = Depends(jwt_required),
+        request: Request,
+        claims = Depends(jwt_required),
         push = Injected(PushService),
+        settings = Injected(Settings),
     ):
+        if via_processing(FeatureFlag.PUSH_TOPICS_VIA_PROCESSING):
+            result = await call_mutation(
+                settings,
+                "pushTopics.setState",
+                claims,
+                request,
+                lambda client: client.patch(
+                    f"/internal/v1/push-topics/{key}",
+                    {"enabled": body.enabled},
+                ),
+            )
+            # The Processing answers {success, id}; the legacy envelope
+            # carries the topic key instead.
+            return { 'success': result["success"], 'key': key }
         if not await push.set_topic_state(key, body.enabled):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Topic not found")
         return { 'success': True, 'key': key }
