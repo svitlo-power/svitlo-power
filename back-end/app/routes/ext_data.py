@@ -28,9 +28,8 @@ def register(app: FastAPI):
         settings = Injected(Settings),
     ):
         if via_processing(FeatureFlag.EXT_DATA_VIA_PROCESSING):
-            # Only the admin list read moves. The reporter contract
-            # (`POST /api/ext-data/grid-power`, used by grid-reporter) and
-            # the admin create/delete writes stay on the back-end.
+            # The reporter contract (`POST /api/ext-data/grid-power`) keeps
+            # its reporter JWT check here and proxies the insert below.
             payload = body.model_dump(by_alias=True, mode="json")
             return await call_processing(
                 settings,
@@ -42,11 +41,37 @@ def register(app: FastAPI):
     @app.post("/api/ext-data/grid-power")
     async def update_grid_power(
         body: GridPowerRequest,
+        request: Request = None,
         claims = Depends(jwt_reporter_only),
         ext_data_service = Injected(ExtDataService),
+        settings = Injected(Settings),
     ):
         grid_state = body.grid_power.state
         user_name = claims["sub"]
+
+        if via_processing(FeatureFlag.EXT_DATA_VIA_PROCESSING):
+            # The reporter JWT check stays here; Processing resolves the
+            # user and inserts the observation. An unknown user answers
+            # null, which the legacy route surfaced as a 500.
+            result = await call_processing(
+                settings,
+                "extData.gridPower",
+                lambda client: client.post(
+                    "/internal/v1/ext-data/grid-power",
+                    {"userName": user_name, "gridState": grid_state},
+                ),
+            )
+            if result is None:
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail="Failed to update data state",
+                )
+            await after_mutation(
+                request.app,
+                public_event="ext_data_updated",
+                refresh_reason="station-change",
+            )
+            return {"status": "ok"}
 
         try:
             data_id = await ext_data_service.add_ext_data(

@@ -2757,6 +2757,53 @@
         "tags": ["internal-v1"]
       }
     },
+    "/internal/v1/ext-data/grid-power": {
+      "post": {
+        "operationId": "AdminReadController_reportGridPower",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GridPowerReportRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "id": "507f1f77bcf86cd799439011"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Reporter grid-power report: insert an observation for the named user, or `null` when unknown. The back-end keeps the reporter JWT check and the broadcast/hint side-effects.",
+        "tags": ["internal-v1"]
+      }
+    },
     "/internal/v1/ext-devices": {
       "get": {
         "operationId": "AdminReadController_listExtDevices",
@@ -5266,6 +5313,20 @@
           }
         },
         "required": ["data", "paging"]
+      },
+      "GridPowerReportRequestDto": {
+        "type": "object",
+        "properties": {
+          "userName": {
+            "type": "string",
+            "description": "Reporting user name (reporter JWT `sub`)."
+          },
+          "gridState": {
+            "type": "boolean",
+            "description": "Reported grid state."
+          }
+        },
+        "required": ["userName", "gridState"]
       },
       "ExtDeviceAdminResponseDto": {
         "type": "object",

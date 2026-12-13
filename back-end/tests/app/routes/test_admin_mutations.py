@@ -890,6 +890,70 @@ class TestExtDataMutations:
         assert response.json() == {"status": "ok", "id": "legacy1"}
         service.add_ext_data_by_user_id.assert_awaited_once()
 
+    def _reporter_app(self):
+        from app.routes.ext_data import register
+        from app.utils.jwt_dependencies import jwt_reporter_only
+
+        app = FastAPI()
+        register(app)
+        app.dependency_overrides[jwt_reporter_only] = lambda: {"sub": "reporter1"}
+        return app
+
+    def test_grid_power_proxies_and_broadcasts(self):
+        feature_flags.set_enabled(FeatureFlag.EXT_DATA_VIA_PROCESSING, True)
+        app = self._reporter_app()
+        service = MagicMock()
+        service.add_ext_data = AsyncMock()
+        _injector(app, ExtDataService=service, Settings=_settings())
+        stub = _client_stub(post={"return_value": {"id": "ext1"}})
+
+        with patch.object(admin_reads, "build_client", return_value=stub), \
+             patch("app.routes.ext_data.after_mutation", new=AsyncMock()) as after:
+            response = TestClient(app).post(
+                "/api/ext-data/grid-power", json={"grid_power": {"state": True}}
+            )
+
+        assert response.status_code == 200
+        assert response.json() == {"status": "ok"}
+        path, payload = stub.post.await_args.args
+        assert path == "/internal/v1/ext-data/grid-power"
+        assert payload == {"userName": "reporter1", "gridState": True}
+        service.add_ext_data.assert_not_awaited()
+        after.assert_awaited_once()
+
+    def test_grid_power_unknown_user_answers_legacy_500(self):
+        feature_flags.set_enabled(FeatureFlag.EXT_DATA_VIA_PROCESSING, True)
+        app = self._reporter_app()
+        service = MagicMock()
+        service.add_ext_data = AsyncMock()
+        _injector(app, ExtDataService=service, Settings=_settings())
+        stub = _client_stub(post={"return_value": None})
+
+        with patch.object(admin_reads, "build_client", return_value=stub):
+            response = TestClient(app).post(
+                "/api/ext-data/grid-power", json={"grid_power": {"state": False}}
+            )
+
+        assert response.status_code == 500
+        assert response.json()["detail"] == "Failed to update data state"
+        service.add_ext_data.assert_not_awaited()
+
+    def test_grid_power_uses_legacy_when_flag_off(self):
+        app = self._reporter_app()
+        service = MagicMock()
+        service.add_ext_data = AsyncMock(return_value="legacy1")
+        _injector(app, ExtDataService=service, Settings=_settings())
+
+        response = TestClient(app).post(
+            "/api/ext-data/grid-power", json={"grid_power": {"state": True}}
+        )
+
+        assert response.status_code == 200
+        assert response.json() == {"status": "ok"}
+        service.add_ext_data.assert_awaited_once_with(
+            user_name="reporter1", grid_state=True
+        )
+
 
 class TestPushTopicMutations:
     def _app(self):

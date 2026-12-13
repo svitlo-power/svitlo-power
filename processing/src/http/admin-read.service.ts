@@ -887,6 +887,20 @@ export class AdminReadService {
     };
   }
 
+  /**
+   * Reporter grid-power report, mirroring `ExtDataService.add_ext_data`:
+   * resolve the (active) user by name and insert an observation stamped
+   * now. Returns null when the user is unknown — the back-end maps that to
+   * its legacy 500. The `ext_data_updated` broadcast and snapshot hint stay
+   * in the back-end.
+   */
+  async reportGridPower(userName: string, gridState: boolean) {
+    const user = await this.users.getUser(userName);
+    if (user === null) return null;
+    const id = await this.extData.addExtData(user.id, gridState, new Date());
+    return { id };
+  }
+
   // -- Ext devices ---------------------------------------------------------
 
   async listExtDevices() {

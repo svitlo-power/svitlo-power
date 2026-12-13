@@ -79,6 +79,21 @@ export class ExtDataResponseDto {
 }
 
 /**
+ * Body of `POST /internal/v1/ext-data/grid-power`. The back-end keeps the
+ * reporter JWT check and forwards the token subject as `userName`.
+ */
+export class GridPowerReportRequestDto {
+  @ApiProperty({ description: "Reporting user name (reporter JWT `sub`)." })
+  @IsString()
+  @MinLength(1)
+  userName!: string;
+
+  @ApiProperty({ description: "Reported grid state." })
+  @IsBoolean()
+  gridState!: boolean;
+}
+
+/**
  * Body of `POST /internal/v1/ext-data/query`.
  *
  * Mirrors `ExtDataListRequest` (`PageableRequest & SortableRequest &

@@ -966,6 +966,29 @@ test("push devices and visit stats mirror the legacy shapes", async () => {
   assert.deepEqual(stats, { totalVisitors: 42, dailyVisitors: 3 });
 });
 
+test("reportGridPower inserts an observation for a known user, null otherwise", async () => {
+  const inserted: Array<[string, boolean]> = [];
+  const service = makeService({
+    users: {
+      getUser: async (name: string) =>
+        name === "reporter1" ? { id: "user-1" } : null,
+    },
+    extData: {
+      addExtData: async (userId: string, gridState: boolean) => {
+        inserted.push([userId, gridState]);
+        return "ext-1";
+      },
+    },
+  });
+
+  assert.deepEqual(await service.reportGridPower("reporter1", true), {
+    id: "ext-1",
+  });
+  assert.deepEqual(inserted, [["user-1", true]]);
+  assert.equal(await service.reportGridPower("nobody", false), null);
+  assert.deepEqual(inserted, [["user-1", true]]);
+});
+
 test("addVisit increments the total or the dated daily counter", async () => {
   const calls: string[] = [];
   const service = makeService({

@@ -31,6 +31,7 @@ import {
   ExtDataPageResponseDto,
   ExtDataQueryDto,
   ExtDataResponseDto,
+  GridPowerReportRequestDto,
   ExtDeviceAdminResponseDto,
   GetChannelRequestDto,
   GetChannelResponseDto,
@@ -689,6 +690,25 @@ export class AdminReadController {
   })
   async getExtData(@Param("id") id: string) {
     return this.adminReads.getExtData(id);
+  }
+
+  @Post("ext-data/grid-power")
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      "Reporter grid-power report: insert an observation for the named user, or `null` when unknown. The back-end keeps the reporter JWT check and the broadcast/hint side-effects.",
+  })
+  @ApiResponse({
+    status: 200,
+    schema: { example: { id: "507f1f77bcf86cd799439011" } },
+  })
+  @ApiResponse({
+    status: 401,
+    type: ErrorResponseDto,
+    description: UNAUTHORIZED_DESCRIPTION,
+  })
+  async reportGridPower(@Body() body: GridPowerReportRequestDto) {
+    return this.adminReads.reportGridPower(body.userName, body.gridState);
   }
 
   // -- Ext devices ---------------------------------------------------------
