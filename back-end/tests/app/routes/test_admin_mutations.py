@@ -663,3 +663,147 @@ class TestChatMutations:
 
         assert response.status_code == 200
         service.approve_chat_request.assert_awaited_once()
+
+
+class TestMessageMutations:
+    MESSAGE_ID = "507f1f77bcf86cd799439011"
+    BOT_ID = "507f1f77bcf86cd799439012"
+    PAYLOAD = {
+        "name": "Morning",
+        "channelId": "-100123",
+        "stations": [],
+        "botId": BOT_ID,
+        "messageTemplate": "hi",
+        "shouldSendTemplate": "true",
+        "timeoutTemplate": "300",
+        "enabled": True,
+        "language": "en",
+    }
+
+    def _app(self):
+        from app.routes.messages import register
+
+        app = FastAPI()
+        register(app)
+        app.dependency_overrides[jwt_required] = lambda: {"sub": "admin@example.com"}
+        return app
+
+    def test_create_proxies_post_when_flag_on(self):
+        feature_flags.set_enabled(FeatureFlag.MESSAGES_VIA_PROCESSING, True)
+        app = self._app()
+        service = MagicMock()
+        service.create_message = AsyncMock()
+        _injector(
+            app,
+            MessagesService=service,
+            TelegramService=MagicMock(),
+            Settings=_settings(),
+        )
+        stub = _client_stub(
+            post={"return_value": {"success": True, "id": self.MESSAGE_ID}}
+        )
+
+        with patch.object(admin_reads, "build_client", return_value=stub), \
+             patch("app.routes.messages.after_mutation", new=AsyncMock()) as after:
+            response = TestClient(app).post("/api/messages", json=self.PAYLOAD)
+
+        assert response.status_code == 200
+        assert response.json() == {"success": True, "id": self.MESSAGE_ID}
+        service.create_message.assert_not_awaited()
+        after.assert_awaited_once()
+
+    def test_update_proxies_put_when_flag_on(self):
+        feature_flags.set_enabled(FeatureFlag.MESSAGES_VIA_PROCESSING, True)
+        app = self._app()
+        _injector(
+            app,
+            MessagesService=MagicMock(),
+            TelegramService=MagicMock(),
+            Settings=_settings(),
+        )
+        stub = _client_stub(
+            put={"return_value": {"success": True, "id": self.MESSAGE_ID}}
+        )
+
+        with patch.object(admin_reads, "build_client", return_value=stub), \
+             patch("app.routes.messages.after_mutation", new=AsyncMock()):
+            response = TestClient(app).put(
+                f"/api/messages/{self.MESSAGE_ID}", json=self.PAYLOAD
+            )
+
+        assert response.status_code == 200
+        path, _payload = stub.put.await_args.args
+        assert path == f"/internal/v1/messages/{self.MESSAGE_ID}"
+
+    def test_state_proxies_patch_when_flag_on(self):
+        feature_flags.set_enabled(FeatureFlag.MESSAGES_VIA_PROCESSING, True)
+        app = self._app()
+        _injector(
+            app,
+            MessagesService=MagicMock(),
+            TelegramService=MagicMock(),
+            Settings=_settings(),
+        )
+        stub = _client_stub(
+            patch={"return_value": {"success": True, "id": self.MESSAGE_ID}}
+        )
+
+        with patch.object(admin_reads, "build_client", return_value=stub), \
+             patch("app.routes.messages.after_mutation", new=AsyncMock()):
+            response = TestClient(app).patch(
+                f"/api/messages/{self.MESSAGE_ID}/state", json={"enabled": False}
+            )
+
+        assert response.status_code == 200
+        path, payload = stub.patch.await_args.args
+        assert path == f"/internal/v1/messages/{self.MESSAGE_ID}/state"
+        assert payload == {"enabled": False}
+
+    def test_delete_proxies_when_flag_on(self):
+        feature_flags.set_enabled(FeatureFlag.MESSAGES_VIA_PROCESSING, True)
+        app = self._app()
+        _injector(
+            app,
+            MessagesService=MagicMock(),
+            TelegramService=MagicMock(),
+            Settings=_settings(),
+        )
+        stub = _client_stub(
+            delete={"return_value": {"success": True, "id": self.MESSAGE_ID}}
+        )
+
+        with patch.object(admin_reads, "build_client", return_value=stub), \
+             patch("app.routes.messages.after_mutation", new=AsyncMock()):
+            response = TestClient(app).delete(f"/api/messages/{self.MESSAGE_ID}")
+
+        assert response.status_code == 200
+        assert response.json() == {"success": True, "id": self.MESSAGE_ID}
+
+    def test_delete_is_404_when_flag_off(self):
+        app = self._app()
+        _injector(
+            app,
+            MessagesService=MagicMock(),
+            TelegramService=MagicMock(),
+            Settings=_settings(),
+        )
+
+        response = TestClient(app).delete(f"/api/messages/{self.MESSAGE_ID}")
+
+        assert response.status_code == 404
+
+    def test_create_uses_legacy_when_flag_off(self):
+        app = self._app()
+        service = MagicMock()
+        service.create_message = AsyncMock(return_value=self.MESSAGE_ID)
+        _injector(
+            app,
+            MessagesService=service,
+            TelegramService=MagicMock(),
+            Settings=_settings(),
+        )
+
+        response = TestClient(app).post("/api/messages", json=self.PAYLOAD)
+
+        assert response.status_code == 200
+        service.create_message.assert_awaited_once()
