@@ -377,3 +377,76 @@ class TestDashboardConfigMutations:
 
         assert response.status_code == 200
         dashboard.save_config.assert_awaited_once()
+
+
+class TestBotMutations:
+    BOT_ID = "507f1f77bcf86cd799439011"
+
+    def _app(self):
+        from app.routes.bots import register
+
+        app = FastAPI()
+        register(app)
+        app.dependency_overrides[jwt_required] = lambda: {"sub": "admin@example.com"}
+        return app
+
+    def test_create_proxies_post_when_flag_on(self):
+        feature_flags.set_enabled(FeatureFlag.BOTS_VIA_PROCESSING, True)
+        app = self._app()
+        service = MagicMock()
+        service.create_bot = AsyncMock()
+        _injector(app, BotsService=service, Settings=_settings())
+        stub = _client_stub(
+            post={"return_value": {"success": True, "id": self.BOT_ID}}
+        )
+
+        with patch.object(admin_reads, "build_client", return_value=stub):
+            response = TestClient(app).post(
+                "/api/bots",
+                json={"token": "t", "enabled": True, "hookEnabled": True},
+            )
+
+        assert response.status_code == 200
+        assert response.json() == {"success": True, "id": self.BOT_ID}
+        service.create_bot.assert_not_awaited()
+
+    def test_update_proxies_put_when_flag_on(self):
+        feature_flags.set_enabled(FeatureFlag.BOTS_VIA_PROCESSING, True)
+        app = self._app()
+        _injector(app, BotsService=MagicMock(), Settings=_settings())
+        stub = _client_stub(
+            put={"return_value": {"success": True, "id": self.BOT_ID}}
+        )
+
+        with patch.object(admin_reads, "build_client", return_value=stub):
+            response = TestClient(app).put(
+                f"/api/bots/{self.BOT_ID}",
+                json={"enabled": True, "hookEnabled": False},
+            )
+
+        assert response.status_code == 200
+        path, _payload = stub.put.await_args.args
+        assert path == f"/internal/v1/bots/{self.BOT_ID}"
+
+    def test_delete_proxies_when_flag_on(self):
+        feature_flags.set_enabled(FeatureFlag.BOTS_VIA_PROCESSING, True)
+        app = self._app()
+        _injector(app, BotsService=MagicMock(), Settings=_settings())
+        stub = _client_stub(
+            delete={"return_value": {"success": True, "id": self.BOT_ID}}
+        )
+
+        with patch.object(admin_reads, "build_client", return_value=stub):
+            response = TestClient(app).delete(f"/api/bots/{self.BOT_ID}")
+
+        assert response.status_code == 200
+        assert response.json() == {"success": True, "id": self.BOT_ID}
+
+    def test_delete_is_404_when_flag_off(self):
+        # No legacy delete route existed; flag off means no delete path.
+        app = self._app()
+        _injector(app, BotsService=MagicMock(), Settings=_settings())
+
+        response = TestClient(app).delete(f"/api/bots/{self.BOT_ID}")
+
+        assert response.status_code == 404
