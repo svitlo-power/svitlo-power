@@ -308,3 +308,72 @@ class TestSettingMutations:
 
         assert response.status_code == 200
         service.set_value.assert_awaited_once()
+
+
+class TestDashboardConfigMutations:
+    PAYLOAD = {
+        "title": {"en": "New title"},
+        "outagesSchedule": {
+            "enable": True,
+            "regionId": 25,
+            "dsoId": 902,
+            "queue": "1.1",
+        },
+    }
+
+    def _app(self):
+        from app.routes.dashboard import register
+
+        app = FastAPI()
+        register(app)
+        app.dependency_overrides[jwt_required] = lambda: {"sub": "admin@example.com"}
+        return app
+
+    def test_update_proxies_put_when_flag_on(self):
+        feature_flags.set_enabled(FeatureFlag.DASHBOARD_CONFIG_VIA_PROCESSING, True)
+        app = self._app()
+        dashboard = MagicMock()
+        dashboard.save_config = AsyncMock()
+        _injector(app, DashboardService=dashboard, Settings=_settings())
+        stub = _client_stub(
+            put={
+                "return_value": {
+                    "title": {"en": "New title"},
+                    "outagesSchedule": {
+                        "enable": True,
+                        "regionId": 25,
+                        "dsoId": 902,
+                        "queue": "1.1",
+                    },
+                }
+            }
+        )
+
+        with patch.object(admin_reads, "build_client", return_value=stub), \
+             patch("app.routes.dashboard.after_mutation", new=AsyncMock()) as after:
+            response = TestClient(app).put("/api/dashboard/config", json=self.PAYLOAD)
+
+        assert response.status_code == 200
+        assert response.json()["title"] == {"en": "New title"}
+        path, payload = stub.put.await_args.args
+        assert path == "/internal/v1/dashboard-config"
+        assert payload["outagesSchedule"]["queue"] == "1.1"
+        dashboard.save_config.assert_not_awaited()
+        after.assert_awaited_once()
+
+    def test_update_uses_legacy_when_flag_off(self):
+        app = self._app()
+        from shared.models.api.dashboard import DashboardConfigResponse
+        from shared.models.localizable_value import LocalizableValue
+
+        config = DashboardConfigResponse(
+            title=LocalizableValue({"en": "Legacy"}),
+        )
+        dashboard = MagicMock()
+        dashboard.save_config = AsyncMock(return_value=config)
+        _injector(app, DashboardService=dashboard, Settings=_settings())
+
+        response = TestClient(app).put("/api/dashboard/config", json=self.PAYLOAD)
+
+        assert response.status_code == 200
+        dashboard.save_config.assert_awaited_once()

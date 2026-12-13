@@ -135,9 +135,31 @@ def register(app: FastAPI):
     @app.put("/api/dashboard/config")
     async def update_dashboard_config(
         body: SaveDashboardConfigRequest,
-        _ = Depends(jwt_required),
+        request: Request,
+        claims = Depends(jwt_required),
         dashboard = Injected(DashboardService),
+        settings = Injected(Settings),
     ):
+        if via_processing(FeatureFlag.DASHBOARD_CONFIG_VIA_PROCESSING):
+            # The Processing writes the backing settings and audits the
+            # diff; the broadcast, legacy refresh and config-change hint
+            # stay here, exactly as DashboardService.save_config ran them.
+            result = await call_mutation(
+                settings,
+                "dashboardConfig.update",
+                claims,
+                request,
+                lambda client: client.put(
+                    "/internal/v1/dashboard-config",
+                    body.model_dump(by_alias=True, mode="json"),
+                ),
+            )
+            await after_mutation(
+                request.app,
+                public_event="dashboard_config_updated",
+                refresh_reason="config-change",
+            )
+            return result
         return await dashboard.save_config(body)
 
 
