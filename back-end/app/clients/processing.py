@@ -16,6 +16,10 @@ Design constraints, all of them deliberate:
   closed. The back-end's own ``require_internal_token`` answers **503** when
   *it* has no token configured. Conflating them turns a misconfiguration into
   an authentication bug, so each raises its own error type.
+* **Actor forwarding (Phase 6.2b, #218).** Mutation calls carry the acting
+  admin's JWT ``sub`` in ``X-Actor-Sub`` and the request correlation id in
+  ``X-Request-Id`` so the Processing can write its audit row. Reads do not
+  need them and do not send them.
 """
 
 from __future__ import annotations
@@ -130,25 +134,56 @@ class ProcessingClient:
         """``GET`` an internal route and return the decoded JSON body."""
         return await self._request("GET", path, params=params)
 
-    async def post(self, path: str, payload: Mapping[str, Any]) -> Any:
+    async def post(
+        self,
+        path: str,
+        payload: Mapping[str, Any],
+        actor_sub: str | None = None,
+        request_id: str | None = None,
+    ) -> Any:
         """``POST`` a payload.
 
         Never retried: a write that succeeded but whose response was lost would
         be applied twice.
         """
-        return await self._request("POST", path, json=payload)
+        return await self._request(
+            "POST", path, json=payload, actor_sub=actor_sub, request_id=request_id
+        )
 
-    async def patch(self, path: str, payload: Mapping[str, Any]) -> Any:
+    async def patch(
+        self,
+        path: str,
+        payload: Mapping[str, Any],
+        actor_sub: str | None = None,
+        request_id: str | None = None,
+    ) -> Any:
         """``PATCH`` a payload. Never retried."""
-        return await self._request("PATCH", path, json=payload)
+        return await self._request(
+            "PATCH", path, json=payload, actor_sub=actor_sub, request_id=request_id
+        )
 
-    async def put(self, path: str, payload: Mapping[str, Any]) -> Any:
+    async def put(
+        self,
+        path: str,
+        payload: Mapping[str, Any],
+        actor_sub: str | None = None,
+        request_id: str | None = None,
+    ) -> Any:
         """``PUT`` a payload. Never retried."""
-        return await self._request("PUT", path, json=payload)
+        return await self._request(
+            "PUT", path, json=payload, actor_sub=actor_sub, request_id=request_id
+        )
 
-    async def delete(self, path: str) -> Any:
+    async def delete(
+        self,
+        path: str,
+        actor_sub: str | None = None,
+        request_id: str | None = None,
+    ) -> Any:
         """``DELETE`` a route. Never retried."""
-        return await self._request("DELETE", path)
+        return await self._request(
+            "DELETE", path, actor_sub=actor_sub, request_id=request_id
+        )
 
     # -- internals ---------------------------------------------------------
 
@@ -158,6 +193,8 @@ class ProcessingClient:
         path: str,
         params: Mapping[str, Any] | None = None,
         json: Mapping[str, Any] | None = None,
+        actor_sub: str | None = None,
+        request_id: str | None = None,
     ) -> Any:
         if not self._config.is_configured:
             # Fail before opening a connection: the Processor would answer 401
@@ -177,6 +214,10 @@ class ProcessingClient:
 
         url = f"{self._config.base_url.rstrip('/')}/{path.lstrip('/')}"
         headers = {"Authorization": f"Bearer {self._config.token}"}
+        if actor_sub:
+            headers["X-Actor-Sub"] = actor_sub
+        if request_id:
+            headers["X-Request-Id"] = request_id
 
         try:
             async with asyncio.timeout(self._config.timeout_seconds):

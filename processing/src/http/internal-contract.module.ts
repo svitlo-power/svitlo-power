@@ -24,6 +24,7 @@ import { MessageRenderService } from "../messages/delivery/message-render.servic
 import { MessageSenderRegistry } from "../messages/delivery/message-sender-registry.js";
 import { MessagePreviewController } from "./message-preview.controller.js";
 import { MessagePreviewService } from "./message-preview.service.js";
+import { AdminMutationService } from "./admin-mutation.service.js";
 import { AdminReadController } from "./admin-read.controller.js";
 import { AdminReadService } from "./admin-read.service.js";
 import { TelegramInfoService } from "../messages/delivery/telegram-info.service.js";
@@ -72,6 +73,7 @@ import { DEYE_POLLING_LEASE } from "../tokens.js";
     { provide: UsersRepository, useValue: {} },
     { provide: MessagePreviewService, useValue: {} },
     { provide: AdminReadService, useValue: {} },
+    { provide: AdminMutationService, useValue: {} },
     { provide: TelegramInfoService, useValue: {} },
     { provide: StationSyncService, useValue: {} },
     { provide: StationsRepository, useValue: {} },

@@ -3,6 +3,7 @@ import { ConfigModule, ConfigType } from "@nestjs/config";
 import { MongooseModule } from "@nestjs/mongoose";
 import {
   AllowedChatSchema,
+  AuditLogSchema,
   BotSchema,
   BuildingSchema,
   ChatRequestSchema,
@@ -69,6 +70,7 @@ import { processingConfig } from "../config/processing.config.js";
       { name: "LoginHistory", schema: LoginHistorySchema },
       { name: "VisitCounter", schema: VisitCounterSchema },
       { name: "DailyVisitCounter", schema: DailyVisitCounterSchema },
+      { name: "AuditLog", schema: AuditLogSchema },
     ]),
   ],
   exports: [MongooseModule],

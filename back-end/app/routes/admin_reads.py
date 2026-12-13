@@ -1,6 +1,7 @@
-"""Shared helpers for the Phase 6.2a admin-read proxies (#217).
+"""Shared helpers for the Phase 6.2a admin-read proxies (#217) and the
+Phase 6.2b admin-mutation proxies (#218).
 
-Each admin read route checks its per-resource flag
+Each admin route checks its per-resource flag
 (`FEATURE_<RESOURCE>_VIA_PROCESSING`). When the flag is on, the request is
 forwarded to the Processing's `/internal/v1` surface and the payload is
 returned unchanged, so the admin UI cannot observe the cutover. When it is
@@ -13,12 +14,18 @@ would hide a broken Processing behind stale-looking data and make the
 cutover unverifiable. The one exception is a `null` body on a single-item
 read, which the proxy translates to the legacy `404` where the legacy route
 had one.
+
+Mutations additionally forward the acting admin's JWT `sub` and the request
+correlation id (`call_mutation`) so the Processing can write its audit row,
+and keep the snapshot-refresh / SSE side-effects in the back-end: the
+Processing owns the document write, the back-end owns telling subscribers.
 """
 
 import logging
+import uuid
 from typing import Any, Awaitable, Callable, TypeVar
 
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 
 from app.clients import (
     ProcessingClientError,
@@ -123,3 +130,73 @@ async def legacy_or_processing(
     if not via_processing(flag):
         return await legacy()
     return await call_processing(settings, operation, processing)
+
+
+def actor_sub(claims: Any) -> str | None:
+    """The acting admin's JWT `sub`, or None when the claims carry none."""
+    if isinstance(claims, dict):
+        sub = claims.get("sub")
+        return str(sub) if sub else None
+    return str(claims) if claims else None
+
+
+def request_id(request: Request | None) -> str:
+    """Correlation id for the audit row: the inbound header, else a fresh uuid."""
+    if request is not None:
+        supplied = request.headers.get("x-request-id")
+        if supplied:
+            return supplied
+    return str(uuid.uuid4())
+
+
+async def call_mutation(
+    settings: Settings,
+    operation: str,
+    claims: Any,
+    request: Request | None,
+    make_call: Callable[[Any], Awaitable[Any]],
+) -> Any:
+    """Runs one Processing mutation, forwarding actor + request id for audit.
+
+    Same error mapping as {@link call_processing}; the only difference is the
+    forwarded headers, which the Processing needs to attribute its audit row.
+    """
+    sub = actor_sub(claims)
+    rid = request_id(request)
+    return await call_processing(
+        settings,
+        operation,
+        lambda client: make_call(_ActorClient(client, sub, rid)),
+    )
+
+
+class _ActorClient:
+    """Wraps a ProcessingClient, injecting actor/request-id into writes."""
+
+    def __init__(self, client: Any, sub: str | None, rid: str) -> None:
+        self._client = client
+        self._sub = sub
+        self._rid = rid
+
+    async def get(self, path: str, params: Any = None) -> Any:
+        return await self._client.get(path, params=params)
+
+    async def post(self, path: str, payload: Any) -> Any:
+        return await self._client.post(
+            path, payload, actor_sub=self._sub, request_id=self._rid
+        )
+
+    async def patch(self, path: str, payload: Any) -> Any:
+        return await self._client.patch(
+            path, payload, actor_sub=self._sub, request_id=self._rid
+        )
+
+    async def put(self, path: str, payload: Any) -> Any:
+        return await self._client.put(
+            path, payload, actor_sub=self._sub, request_id=self._rid
+        )
+
+    async def delete(self, path: str) -> Any:
+        return await self._client.delete(
+            path, actor_sub=self._sub, request_id=self._rid
+        )

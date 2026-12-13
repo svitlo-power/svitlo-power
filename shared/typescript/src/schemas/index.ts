@@ -1,4 +1,5 @@
 export * from "./allowed-chat.schema.js";
+export * from "./audit-log.schema.js";
 export * from "./bot.schema.js";
 export * from "./building.schema.js";
 export * from "./chat-request.schema.js";

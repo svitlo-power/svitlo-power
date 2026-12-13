@@ -4,6 +4,7 @@ import { MessageDeliveryModule } from "../messages/delivery/message-delivery.mod
 import { MetricsModule } from "../metrics/metrics.module.js";
 import { StationsModule } from "../stations/stations.module.js";
 import { TriggersModule } from "../triggers/triggers.module.js";
+import { AdminMutationService } from "./admin-mutation.service.js";
 import { AdminReadController } from "./admin-read.controller.js";
 import { AdminReadService } from "./admin-read.service.js";
 import { InternalReadController } from "./internal-read.controller.js";
@@ -38,6 +39,6 @@ import { StationSyncController } from "./station-sync.controller.js";
     StationSyncController,
     PushDevicesController,
   ],
-  providers: [MessagePreviewService, AdminReadService],
+  providers: [MessagePreviewService, AdminReadService, AdminMutationService],
 })
 export class InternalApiModule {}

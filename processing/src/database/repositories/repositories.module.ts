@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { DatabaseModule } from "../database.module.js";
 import { RedisModule } from "../../infrastructure/redis/redis.module.js";
+import { AuditLogRepository } from "./audit-log.repository.js";
 import { BotsRepository } from "./bots.repository.js";
 import { ChatsRepository } from "./chats.repository.js";
 import { DashboardRepository } from "./dashboard.repository.js";
@@ -30,6 +31,7 @@ import { VisitsCounterRepository } from "./visits-counter.repository.js";
 @Module({
   imports: [DatabaseModule, RedisModule],
   providers: [
+    AuditLogRepository,
     DashboardRepository,
     StationsDataRepository,
     SettingsRepository,
@@ -50,6 +52,7 @@ import { VisitsCounterRepository } from "./visits-counter.repository.js";
     VisitsCounterRepository,
   ],
   exports: [
+    AuditLogRepository,
     DashboardRepository,
     StationsDataRepository,
     StationsRepository,
