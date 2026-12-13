@@ -11,7 +11,6 @@ from app.models.api import PushDeviceRegisterRequest, PushDeviceSubscriptionsReq
 from shared.models.localizable_value import LocalizableValue
 from shared.models.push_device import PushDevice, PushPlatform
 from shared.models.push_topic import PushTopic
-from app.services.push.topics import DEFAULT_TOPICS
 
 
 def _device(token="tok-1", **kwargs) -> PushDevice:
@@ -215,18 +214,6 @@ class TestPushServiceSend:
 
 
 class TestPushServiceTopics:
-    @pytest.mark.asyncio
-    async def test_ensure_default_topics_creates_only_missing(self):
-        existing = _topic(DEFAULT_TOPICS[0].key, enabled=False)
-        topics = _topics([existing])
-        service = PushService(_repo(), topics, MagicMock())
-
-        await service.ensure_default_topics()
-
-        created = [c.args[0].key for c in topics.add_topic.call_args_list]
-        assert created == [t.key for t in DEFAULT_TOPICS[1:]]
-        assert existing.enabled is False
-
     @pytest.mark.asyncio
     async def test_send_to_topic_uses_subscribers(self):
         repo = _repo(devices=[_device("a")])

@@ -3,8 +3,6 @@ from beanie import PydanticObjectId
 from injector import inject
 
 from shared.features import feature_flags, FeatureFlag
-from shared.models.localizable_value import LocalizableValue
-from shared.models.push_topic import PushTopic
 from shared.services.push import PushDevicesService
 from app.clients import build_client
 from app.repositories import IPushDevicesRepository, IPushTopicsRepository
@@ -15,7 +13,6 @@ from app.models.api import (
     PushTopicAdminResponse,
 )
 from .fcm_sender import FcmSender, PushMessage
-from .topics import DEFAULT_TOPICS
 
 
 logger = logging.getLogger(__name__)
@@ -113,21 +110,6 @@ class PushService(PushDevicesService):
     # -------------------------
     # Topics
     # -------------------------
-
-    async def ensure_default_topics(self):
-        """Creates missing built-in topics; existing ones keep their state."""
-        existing = { t.key for t in await self._topics.get_all_topics() }
-        for order, definition in enumerate(DEFAULT_TOPICS):
-            if definition.key in existing:
-                continue
-            await self._topics.add_topic(PushTopic(
-                key         = definition.key,
-                name        = LocalizableValue(definition.name),
-                description = LocalizableValue(definition.description),
-                order       = order,
-            ))
-            logger.info(f"Created push topic {definition.key}")
-
 
     async def get_all_topics(self) -> list[PushTopicAdminResponse]:
         topics = await self._topics.get_all_topics()

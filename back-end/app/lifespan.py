@@ -17,7 +17,6 @@ from app.services import (
     BotsService,
     TelegramService,
     StationConnectionsService,
-    PushService,
     DashboardSnapshotService,
 )
 from app.services.dashboard.service import set_snapshot_service
@@ -52,10 +51,6 @@ async def setup_bots(injector: Injector):
     bots = await bots_service.get_enabled_bots()
     for bot in bots:
         await telegram_service.add_bot(bot.id, bot.token, bot.hook_enabled)
-
-
-async def setup_push_topics(injector: Injector):
-    await injector.get(PushService).ensure_default_topics()
 
 
 async def setup_settings(injector: Injector):
@@ -102,7 +97,6 @@ async def lifespan(app: FastAPI):
 
     await setup_bots(injector)
     await create_user(settings, injector)
-    await setup_push_topics(injector)
     await setup_settings(injector)
 
     # Initialize dashboard snapshot service
