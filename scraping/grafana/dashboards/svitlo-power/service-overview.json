@@ -95,7 +95,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({service=\"processing\", level=~\"error|warn\"}[5m]))",
+          "expr": "sum by (service) (count_over_time({service=\"processing\", level=~\"error|warn\"}[5m]))",
           "legendFormat": "{{__field.labels.service}}",
           "instant": true,
           "intervalMs": 1000,
@@ -168,7 +168,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({service=\"app-back-end\", level=~\"error|warn\"}[5m]))",
+          "expr": "sum by (service) (count_over_time({service=\"app-back-end\", level=~\"error|warn\"}[5m]))",
           "legendFormat": "{{__field.labels.service}}",
           "instant": true,
           "intervalMs": 1000,
