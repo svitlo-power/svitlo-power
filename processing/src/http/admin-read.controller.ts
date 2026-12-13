@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   HttpException,
   NotFoundException,
   Param,
@@ -49,6 +50,7 @@ import {
   StationsDataSeriesDto,
   UnitScheduleDto,
   UserAdminResponseDto,
+  VisitAddRequestDto,
   VisitStatsResponseDto,
   YasnoProviderDto,
   YasnoRegionDto,
@@ -327,6 +329,22 @@ export class AdminReadController {
   })
   async getVisitStats() {
     return this.adminReads.getVisitStats();
+  }
+
+  @Post("visits/add")
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      "Increment the total or daily visit counter (public write; the back-end keeps the `visits_updated` broadcast).",
+  })
+  @ApiResponse({ status: 200, schema: { example: { success: true } } })
+  @ApiResponse({
+    status: 401,
+    type: ErrorResponseDto,
+    description: UNAUTHORIZED_DESCRIPTION,
+  })
+  async addVisit(@Body() body: VisitAddRequestDto) {
+    return this.adminReads.addVisit(body);
   }
 
   // -- Users by name -------------------------------------------------------

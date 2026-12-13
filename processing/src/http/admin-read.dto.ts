@@ -3,6 +3,7 @@ import { OBJECT_ID_PATTERN } from "@svitlo-power/shared-typescript";
 import {
   IsArray,
   IsBoolean,
+  IsDateString,
   IsIn,
   IsInt,
   IsOptional,
@@ -579,6 +580,25 @@ export class LoginHistoryItemResponseDto {
 export class VisitStatsResponseDto {
   @ApiProperty() totalVisitors!: number;
   @ApiProperty() dailyVisitors!: number;
+}
+
+/**
+ * Body of `POST /internal/v1/visits/add`. Mirrors the legacy
+ * `POST /api/visit/add?type=…&date=…` query: `total` increments the
+ * all-time counter, `daily` the counter for `date` (the back-end resolves
+ * the legacy parse-with-fallback-to-today rule before calling).
+ */
+export class VisitAddRequestDto {
+  @ApiProperty({ enum: ["total", "daily"] })
+  @IsIn(["total", "daily"])
+  type!: "total" | "daily";
+
+  @ApiPropertyOptional({
+    description: "ISO date (`YYYY-MM-DD`) for `daily`; defaults to today.",
+  })
+  @IsOptional()
+  @IsDateString()
+  date?: string;
 }
 
 /** Body of `POST /internal/v1/messages/get-channel`. Mirrors the legacy `getChannel` payload. */

@@ -971,6 +971,82 @@ class TestPushTopicMutations:
         service.delete_device.assert_awaited_once()
 
 
+class TestVisitAddMutations:
+    def _app(self):
+        from app.routes.visit_counter import register
+
+        app = FastAPI()
+        register(app)
+        return app
+
+    def test_total_proxies_and_broadcasts(self):
+        feature_flags.set_enabled(FeatureFlag.VISIT_STATS_VIA_PROCESSING, True)
+        app = self._app()
+        service = MagicMock()
+        service.add_visit = AsyncMock()
+        service.broadcast_public = AsyncMock()
+        _injector(app, VisitCounterService=service, Settings=_settings())
+        stub = _client_stub(post={"return_value": {"success": True}})
+
+        with patch.object(admin_reads, "build_client", return_value=stub):
+            response = TestClient(app).post("/api/visit/add?type=total")
+
+        assert response.status_code == 200
+        assert response.json() == {"success": True}
+        path, payload = stub.post.await_args.args
+        assert path == "/internal/v1/visits/add"
+        assert payload == {"type": "total"}
+        service.add_visit.assert_not_awaited()
+        service.broadcast_public.assert_awaited_once_with("visits_updated")
+
+    def test_daily_resolves_date_and_falls_back_to_today(self):
+        feature_flags.set_enabled(FeatureFlag.VISIT_STATS_VIA_PROCESSING, True)
+        app = self._app()
+        service = MagicMock()
+        service.add_visit = AsyncMock()
+        service.broadcast_public = AsyncMock()
+        _injector(app, VisitCounterService=service, Settings=_settings())
+        stub = _client_stub(post={"return_value": {"success": True}})
+
+        with patch.object(admin_reads, "build_client", return_value=stub):
+            response = TestClient(app).post("/api/visit/add?type=daily&date=not-a-date")
+
+        assert response.status_code == 200
+        path, payload = stub.post.await_args.args
+        assert path == "/internal/v1/visits/add"
+        assert payload["type"] == "daily"
+        assert len(payload["date"]) == 10  # resolved to today, ISO format
+        service.add_visit.assert_not_awaited()
+
+    def test_unknown_type_broadcasts_without_writing(self):
+        feature_flags.set_enabled(FeatureFlag.VISIT_STATS_VIA_PROCESSING, True)
+        app = self._app()
+        service = MagicMock()
+        service.add_visit = AsyncMock()
+        service.broadcast_public = AsyncMock()
+        _injector(app, VisitCounterService=service, Settings=_settings())
+        stub = _client_stub(post={"return_value": {"success": True}})
+
+        with patch.object(admin_reads, "build_client", return_value=stub):
+            response = TestClient(app).post("/api/visit/add?type=page_view")
+
+        assert response.status_code == 200
+        stub.post.assert_not_awaited()
+        service.add_visit.assert_not_awaited()
+        service.broadcast_public.assert_awaited_once_with("visits_updated")
+
+    def test_uses_legacy_when_flag_off(self):
+        app = self._app()
+        service = MagicMock()
+        service.add_visit = AsyncMock()
+        _injector(app, VisitCounterService=service, Settings=_settings())
+
+        response = TestClient(app).post("/api/visit/add?type=total")
+
+        assert response.status_code == 200
+        service.add_visit.assert_awaited_once_with("total", None)
+
+
 class TestStationConnectionMutations:
     CONNECTION_ID = "507f1f77bcf86cd799439013"
     CREATE_PAYLOAD = {

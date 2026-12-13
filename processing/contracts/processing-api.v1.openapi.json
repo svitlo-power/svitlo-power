@@ -1092,6 +1092,53 @@
         "tags": ["internal-v1"]
       }
     },
+    "/internal/v1/visits/add": {
+      "post": {
+        "operationId": "AdminReadController_addVisit",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VisitAddRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "success": true
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Increment the total or daily visit counter (public write; the back-end keeps the `visits_updated` broadcast).",
+        "tags": ["internal-v1"]
+      }
+    },
     "/internal/v1/users/by-name/{name}": {
       "get": {
         "operationId": "AdminReadController_getUserByName",
@@ -4734,6 +4781,20 @@
           }
         },
         "required": ["totalVisitors", "dailyVisitors"]
+      },
+      "VisitAddRequestDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["total", "daily"]
+          },
+          "date": {
+            "type": "string",
+            "description": "ISO date (`YYYY-MM-DD`) for `daily`; defaults to today."
+          }
+        },
+        "required": ["type"]
       },
       "UserAdminResponseDto": {
         "type": "object",

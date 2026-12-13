@@ -966,6 +966,33 @@ test("push devices and visit stats mirror the legacy shapes", async () => {
   assert.deepEqual(stats, { totalVisitors: 42, dailyVisitors: 3 });
 });
 
+test("addVisit increments the total or the dated daily counter", async () => {
+  const calls: string[] = [];
+  const service = makeService({
+    visits: {
+      increaseTotalVisitsCounter: async () => {
+        calls.push("total");
+      },
+      increaseDailyVisitsCounter: async (date: Date) => {
+        calls.push(
+          `daily:${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`,
+        );
+      },
+    },
+  });
+
+  assert.deepEqual(await service.addVisit({ type: "total" }), {
+    success: true,
+  });
+  assert.deepEqual(
+    await service.addVisit({ type: "daily", date: "2026-01-02" }),
+    {
+      success: true,
+    },
+  );
+  assert.deepEqual(calls, ["total", "daily:2026-1-2"]);
+});
+
 test("getChannelName resolves the title and falls back to the placeholder", async () => {
   const ok = makeService();
   assert.equal(await ok.getChannelName("-1001", id()), "My Channel");

@@ -1,3 +1,5 @@
+from datetime import date
+
 from fastapi import FastAPI, Query
 from fastapi_injector import Injected
 from app.routes.admin_reads import call_processing, via_processing
@@ -13,7 +15,32 @@ def register(app: FastAPI):
         visit_type: str | None = Query(None, alias="type"),
         visit_date: str | None = Query(None, alias="date"),
         visit_counter = Injected(VisitCounterService),
+        settings = Injected(Settings),
     ):
+        if via_processing(FeatureFlag.VISIT_STATS_VIA_PROCESSING):
+            # The legacy service resolves the date (parse, else today) and
+            # ignores unknown types; keep that here and let Processing own
+            # the increment. The visits_updated broadcast stays local.
+            if visit_type == "total":
+                payload = {"type": "total"}
+            elif visit_type == "daily":
+                try:
+                    resolved = date.fromisoformat(visit_date) if visit_date else date.today()
+                except Exception:
+                    resolved = date.today()
+                payload = {"type": "daily", "date": resolved.isoformat()}
+            else:
+                payload = None
+
+            if payload is not None:
+                await call_processing(
+                    settings,
+                    "visits.add",
+                    lambda client: client.post("/internal/v1/visits/add", payload),
+                )
+            await visit_counter.broadcast_public("visits_updated")
+            return { "success": True }
+
         await visit_counter.add_visit(visit_type, visit_date)
         return { "success": True }
 

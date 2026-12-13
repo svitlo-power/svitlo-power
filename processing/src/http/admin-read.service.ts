@@ -605,6 +605,23 @@ export class AdminReadService {
     };
   }
 
+  /**
+   * Increments a visit counter, mirroring `VisitsCounterService.add_visit`
+   * (without the SSE broadcast, which stays in the back-end). The daily
+   * date is the back-end-resolved ISO date; absent means today (local).
+   */
+  async addVisit(request: { type: "total" | "daily"; date?: string }) {
+    if (request.type === "total") {
+      await this.visits.increaseTotalVisitsCounter();
+    } else {
+      const date = request.date
+        ? new Date(`${request.date}T00:00:00`)
+        : new Date();
+      await this.visits.increaseDailyVisitsCounter(date);
+    }
+    return { success: true };
+  }
+
   // -- Users by name -------------------------------------------------------
 
   /**
