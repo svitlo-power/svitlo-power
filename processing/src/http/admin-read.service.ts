@@ -595,6 +595,15 @@ export class AdminReadService {
     return this.pushDevices.deleteDevice(token);
   }
 
+  /**
+   * Purges devices whose FCM tokens were rejected, mirroring the cleanup in
+   * `PushService.send_to_tokens`. Returns how many rows were removed.
+   */
+  async deleteInvalidTokenDevices(tokens: string[]) {
+    const removed = await this.pushDevices.deleteDevices(tokens);
+    return { removed };
+  }
+
   // -- Visits --------------------------------------------------------------
 
   /** Today's visit counters, mirroring `VisitsCounterService.get_today_stats`. */

@@ -697,6 +697,14 @@ export class PushDeviceRegisterRequestDto {
   appVersion?: string | null;
 }
 
+/** Body of `POST /internal/v1/push-devices/invalid-tokens`: FCM-rejected tokens to purge. */
+export class PushDeviceInvalidTokensRequestDto {
+  @ApiProperty({ type: [String] })
+  @IsArray()
+  @IsString({ each: true })
+  tokens!: string[];
+}
+
 /** Body of `POST /internal/v1/push-devices/current` and `/unregister`. Mirrors `PushDeviceTokenRequest`. */
 export class PushDeviceTokenRequestDto {
   @ApiProperty({ minLength: 1, maxLength: 4096 })

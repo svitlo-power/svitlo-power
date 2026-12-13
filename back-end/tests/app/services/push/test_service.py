@@ -158,6 +158,61 @@ class TestPushServiceSend:
         service = PushService(_repo(device=None), _topics(), MagicMock())
         assert await service.send_to_device(PydanticObjectId(), PushMessage(title="t", body="b")) is None
 
+    @pytest.mark.asyncio
+    async def test_send_purges_invalid_tokens_via_processing_when_flag_on(self):
+        from unittest.mock import patch
+
+        from shared.features import feature_flags, FeatureFlag
+
+        repo = _repo(devices=[_device("a"), _device("b")])
+        sender = MagicMock()
+        sender.send = AsyncMock(return_value=FcmSendResult(success_count=1, failure_count=1, invalid_tokens=["b"]))
+        settings = MagicMock()
+        service = PushService(repo, _topics(), sender, settings)
+
+        client = MagicMock()
+        client.post = AsyncMock(return_value={"removed": 1})
+        client.close = AsyncMock()
+
+        feature_flags.set_enabled(FeatureFlag.PUSH_DEVICES_VIA_PROCESSING, True)
+        try:
+            with patch("app.services.push.service.build_client", return_value=client):
+                result = await service.send_to_all(PushMessage(title="t", body="b"))
+        finally:
+            feature_flags.set_enabled(FeatureFlag.PUSH_DEVICES_VIA_PROCESSING, False)
+
+        path, payload = client.post.await_args.args
+        assert path == "/internal/v1/push-devices/invalid-tokens"
+        assert payload == {"tokens": ["b"]}
+        repo.delete_devices.assert_not_called()
+        assert result.removed_count == 1
+
+    @pytest.mark.asyncio
+    async def test_send_purge_failure_falls_back_to_local_delete(self):
+        from unittest.mock import patch
+
+        from shared.features import feature_flags, FeatureFlag
+
+        repo = _repo(devices=[_device("a"), _device("b")])
+        sender = MagicMock()
+        sender.send = AsyncMock(return_value=FcmSendResult(success_count=1, failure_count=1, invalid_tokens=["b"]))
+        settings = MagicMock()
+        service = PushService(repo, _topics(), sender, settings)
+
+        client = MagicMock()
+        client.post = AsyncMock(side_effect=Exception("processor down"))
+        client.close = AsyncMock()
+
+        feature_flags.set_enabled(FeatureFlag.PUSH_DEVICES_VIA_PROCESSING, True)
+        try:
+            with patch("app.services.push.service.build_client", return_value=client):
+                result = await service.send_to_all(PushMessage(title="t", body="b"))
+        finally:
+            feature_flags.set_enabled(FeatureFlag.PUSH_DEVICES_VIA_PROCESSING, False)
+
+        repo.delete_devices.assert_called_once_with(["b"])
+        assert result.removed_count == 1
+
 
 class TestPushServiceTopics:
     @pytest.mark.asyncio

@@ -1105,6 +1105,23 @@ test("stampMessageLastSent stamps the message", async () => {
   assert.deepEqual(stamped, ["msg-1"]);
 });
 
+test("deleteInvalidTokenDevices purges by token and reports the count", async () => {
+  const purged: string[][] = [];
+  const service = makeService({
+    pushDevices: {
+      deleteDevices: async (tokens: string[]) => {
+        purged.push(tokens);
+        return tokens.length;
+      },
+    },
+  });
+
+  assert.deepEqual(await service.deleteInvalidTokenDevices(["a", "b"]), {
+    removed: 2,
+  });
+  assert.deepEqual(purged, [["a", "b"]]);
+});
+
 test("addVisit increments the total or the dated daily counter", async () => {
   const calls: string[] = [];
   const service = makeService({
