@@ -152,9 +152,23 @@ def register(app: FastAPI):
     @app.delete("/api/push/devices/{device_id}")
     async def delete_device(
         device_id: PydanticObjectId,
-        _ = Depends(jwt_required),
+        request: Request = None,
+        claims = Depends(jwt_required),
         push = Injected(PushService),
+        settings = Injected(Settings),
     ):
+        if via_processing(FeatureFlag.PUSH_DEVICES_VIA_PROCESSING):
+            await call_mutation(
+                settings,
+                "pushDevices.delete",
+                claims,
+                request,
+                lambda client: client.delete(
+                    f"/internal/v1/push-devices/{device_id}"
+                ),
+            )
+            return { 'success': True }
+
         if not await push.delete_device(device_id):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Device not found")
         return { 'success': True }

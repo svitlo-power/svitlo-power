@@ -936,6 +936,40 @@ class TestPushTopicMutations:
         assert response.json() == {"success": True, "key": "outages"}
         service.set_topic_state.assert_awaited_once()
 
+    def test_delete_device_proxies_when_flag_on(self):
+        feature_flags.set_enabled(FeatureFlag.PUSH_DEVICES_VIA_PROCESSING, True)
+        app = self._app()
+        service = MagicMock()
+        service.delete_device = AsyncMock()
+        _injector(app, PushService=service, Settings=_settings())
+        device_id = "507f1f77bcf86cd799439014"
+        stub = _client_stub(
+            delete={"return_value": {"success": True, "id": device_id}}
+        )
+
+        with patch.object(admin_reads, "build_client", return_value=stub):
+            response = TestClient(app).delete(f"/api/push/devices/{device_id}")
+
+        assert response.status_code == 200
+        assert response.json() == {"success": True}
+        path = stub.delete.await_args.args[0]
+        assert path == f"/internal/v1/push-devices/{device_id}"
+        service.delete_device.assert_not_awaited()
+
+    def test_delete_device_uses_legacy_when_flag_off(self):
+        app = self._app()
+        service = MagicMock()
+        service.delete_device = AsyncMock(return_value=True)
+        _injector(app, PushService=service, Settings=_settings())
+
+        response = TestClient(app).delete(
+            "/api/push/devices/507f1f77bcf86cd799439014"
+        )
+
+        assert response.status_code == 200
+        assert response.json() == {"success": True}
+        service.delete_device.assert_awaited_once()
+
 
 class TestStationConnectionMutations:
     CONNECTION_ID = "507f1f77bcf86cd799439013"
