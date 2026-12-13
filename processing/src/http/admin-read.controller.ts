@@ -8,6 +8,7 @@ import {
   NotFoundException,
   Param,
   ParseIntPipe,
+  Patch,
   Post,
   Query,
 } from "@nestjs/common";
@@ -682,6 +683,21 @@ export class AdminReadController {
       body.botId,
     );
     return { channelName };
+  }
+
+  @Patch("messages/:id/last-sent")
+  @ApiOperation({
+    summary:
+      "Stamp `last_sent_time` after a successful delivery (system write, no audit row).",
+  })
+  @ApiResponse({ status: 200, schema: { example: { success: true } } })
+  @ApiResponse({
+    status: 401,
+    type: ErrorResponseDto,
+    description: UNAUTHORIZED_DESCRIPTION,
+  })
+  async stampMessageLastSent(@Param("id") id: string) {
+    return this.adminReads.stampMessageLastSent(id);
   }
 
   // -- Ext data ------------------------------------------------------------

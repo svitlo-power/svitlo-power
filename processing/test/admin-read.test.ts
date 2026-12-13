@@ -1089,6 +1089,22 @@ test("handleIncomingChatMessage mirrors the webhook outcome branches", async () 
   assert.deepEqual(requests, [["2", botId]]);
 });
 
+test("stampMessageLastSent stamps the message", async () => {
+  const stamped: string[] = [];
+  const service = makeService({
+    messages: {
+      setLastSent: async (id: string) => {
+        stamped.push(id);
+      },
+    },
+  });
+
+  assert.deepEqual(await service.stampMessageLastSent("msg-1"), {
+    success: true,
+  });
+  assert.deepEqual(stamped, ["msg-1"]);
+});
+
 test("addVisit increments the total or the dated daily counter", async () => {
   const calls: string[] = [];
   const service = makeService({

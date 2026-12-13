@@ -106,6 +106,27 @@ class MessageProcessorService(BaseService):
             return False
 
 
+    async def _stamp_last_sent(self, client, message):
+        """Stamps `last_sent_time` after a successful Processing delivery.
+
+        Behind `MESSAGES_VIA_PROCESSING` the stamp is a Processing write; a
+        failure falls back to the local write so scheduling cannot spin on
+        an unstamped message (delivery dedups, so no double-send either way).
+        """
+        if feature_flags.is_enabled(FeatureFlag.MESSAGES_VIA_PROCESSING):
+            try:
+                await client.patch(
+                    f"/internal/v1/messages/{_text(message.id)}/last-sent", {}
+                )
+                return
+            except Exception as e:
+                logger.error(
+                    f"Processing last-sent stamp failed for '{message.name}': {e}; "
+                    "falling back to the local write"
+                )
+        await self._messages.set_last_sent(message.id)
+
+
     def _scheduled_at(self, message, info) -> datetime:
         """The tick a `delivery_id` is computed from.
 
@@ -180,7 +201,7 @@ class MessageProcessorService(BaseService):
                     if await self._deliver(
                         client, message, scheduled_at, info.message
                     ):
-                        await self._messages.set_last_sent(message.id)
+                        await self._stamp_last_sent(client, message)
                         message.last_sent_time = datetime.now(timezone.utc)
                 except Exception as e:
                     logger.error(f"Error sending message '{message.name}': {e}")

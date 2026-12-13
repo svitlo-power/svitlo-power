@@ -813,6 +813,16 @@ export class AdminReadService {
 
   // -- Messages ------------------------------------------------------------
 
+  /**
+   * Stamps `last_sent_time` after a successful delivery, mirroring
+   * `MessagesRepository.set_last_sent` (a missing message is a no-op).
+   * System write: no audit row.
+   */
+  async stampMessageLastSent(id: string) {
+    await this.messages.setLastSent(id);
+    return { success: true };
+  }
+
   async listMessages() {
     const messages = await this.messages.getMessages(true);
     const cache = new TelegramNameCache();

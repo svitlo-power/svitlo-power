@@ -2663,6 +2663,52 @@
         "tags": ["internal-v1"]
       }
     },
+    "/internal/v1/messages/{id}/last-sent": {
+      "patch": {
+        "operationId": "AdminReadController_stampMessageLastSent",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "success": true
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Stamp `last_sent_time` after a successful delivery (system write, no audit row).",
+        "tags": ["internal-v1"]
+      }
+    },
     "/internal/v1/ext-data/query": {
       "post": {
         "operationId": "AdminReadController_queryExtData",
