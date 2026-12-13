@@ -97,6 +97,49 @@
         ],
         "summary": "List Deye connections. `appSecret` and `password` are Fernet ciphertext.",
         "tags": ["internal-v1"]
+      },
+      "post": {
+        "operationId": "AdminMutationController_createStationConnection",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateStationConnectionRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResultDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Create a Deye connection (secrets stored encrypted).",
+        "tags": ["internal-v1"]
       }
     },
     "/internal/v1/station-connections/{id}": {
@@ -140,6 +183,130 @@
           }
         ],
         "summary": "Single Deye connection, or `null` when absent.",
+        "tags": ["internal-v1"]
+      },
+      "put": {
+        "operationId": "AdminMutationController_updateStationConnection",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateStationConnectionRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResultDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Connection not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Update a Deye connection; empty/absent secrets keep the stored values.",
+        "tags": ["internal-v1"]
+      },
+      "delete": {
+        "operationId": "AdminMutationController_deleteStationConnection",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResultDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Connection not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Connection is still used by stations.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Delete a Deye connection that no station uses.",
         "tags": ["internal-v1"]
       }
     },
@@ -187,6 +354,49 @@
           }
         ],
         "summary": "List buildings for the admin UI. Not paginated.",
+        "tags": ["internal-v1"]
+      },
+      "post": {
+        "operationId": "AdminMutationController_createBuilding",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveBuildingRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResultDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Create a building.",
         "tags": ["internal-v1"]
       }
     },
@@ -269,6 +479,120 @@
           }
         ],
         "summary": "Single building for editing, or `null` when absent.",
+        "tags": ["internal-v1"]
+      },
+      "patch": {
+        "operationId": "AdminMutationController_updateBuilding",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveBuildingRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResultDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Building not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Replace a building's editable fields.",
+        "tags": ["internal-v1"]
+      },
+      "delete": {
+        "operationId": "AdminMutationController_deleteBuilding",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResultDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Building not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Delete a building and renumber the remaining `order` values.",
         "tags": ["internal-v1"]
       }
     },
@@ -473,6 +797,68 @@
           }
         ],
         "summary": "Single station, or `null` when absent.",
+        "tags": ["internal-v1"]
+      },
+      "patch": {
+        "operationId": "AdminMutationController_updateStation",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveStationRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResultDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Station not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Edit a station's admin fields (enabled, order, battery capacity, alias, SOC overrides).",
         "tags": ["internal-v1"]
       }
     },
@@ -1020,6 +1406,59 @@
         ],
         "summary": "List domain users for the admin UI. Not paginated.",
         "tags": ["internal-v1"]
+      },
+      "post": {
+        "operationId": "AdminMutationController_createUser",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUserRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateUserResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A user with that name already exists.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Create a domain user. Non-reporters get a password-reset token in the response.",
+        "tags": ["internal-v1"]
       }
     },
     "/internal/v1/users/{id}": {
@@ -1064,6 +1503,120 @@
         ],
         "summary": "Single domain user, or `null` when absent.",
         "tags": ["internal-v1"]
+      },
+      "put": {
+        "operationId": "AdminMutationController_updateUser",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResultDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "User not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Update a domain user's name/flags/report mode.",
+        "tags": ["internal-v1"]
+      },
+      "delete": {
+        "operationId": "AdminMutationController_deleteUser",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResultDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "User not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Delete a domain user.",
+        "tags": ["internal-v1"]
       }
     },
     "/internal/v1/bots": {
@@ -1101,6 +1654,49 @@
           }
         ],
         "summary": "List bots with Telegram-resolved names. Not paginated.",
+        "tags": ["internal-v1"]
+      },
+      "post": {
+        "operationId": "AdminMutationController_createBot",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBotRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResultDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Create a bot and (un)register its Telegram webhook.",
         "tags": ["internal-v1"]
       }
     },
@@ -1146,6 +1742,120 @@
         ],
         "summary": "Single bot with its Telegram name, or `null` when absent.",
         "tags": ["internal-v1"]
+      },
+      "put": {
+        "operationId": "AdminMutationController_updateBot",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBotRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResultDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Bot not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Update a bot and (un)register its Telegram webhook.",
+        "tags": ["internal-v1"]
+      },
+      "delete": {
+        "operationId": "AdminMutationController_deleteBot",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResultDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Bot not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Delete a bot and unregister its Telegram webhook.",
+        "tags": ["internal-v1"]
       }
     },
     "/internal/v1/allowed-chats": {
@@ -1183,6 +1893,49 @@
           }
         ],
         "summary": "List allowed chats with Telegram-resolved names. Not paginated.",
+        "tags": ["internal-v1"]
+      },
+      "post": {
+        "operationId": "AdminMutationController_createAllowedChat",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAllowedChatRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResultDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Allow a chat on a bot directly (no pending request).",
         "tags": ["internal-v1"]
       }
     },
@@ -1227,6 +1980,58 @@
           }
         ],
         "summary": "Single allowed chat, or `null` when absent.",
+        "tags": ["internal-v1"]
+      },
+      "delete": {
+        "operationId": "AdminMutationController_deleteAllowedChat",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResultDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Allowed chat not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Disallow a chat: delete the allowed row and recreate a pending request, as the legacy disallow does.",
         "tags": ["internal-v1"]
       }
     },
@@ -1310,6 +2115,120 @@
         ],
         "summary": "Single chat request, or `null` when absent.",
         "tags": ["internal-v1"]
+      },
+      "patch": {
+        "operationId": "AdminMutationController_patchChatRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchChatRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResultDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Chat request not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "`approved` moves the request into allowed chats; `rejected` drops it.",
+        "tags": ["internal-v1"]
+      },
+      "delete": {
+        "operationId": "AdminMutationController_deleteChatRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResultDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Chat request not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Reject (drop) a pending chat request.",
+        "tags": ["internal-v1"]
       }
     },
     "/internal/v1/chats/{id}": {
@@ -1392,6 +2311,49 @@
         ],
         "summary": "List messages with Telegram-resolved names. Not paginated.",
         "tags": ["internal-v1"]
+      },
+      "post": {
+        "operationId": "AdminMutationController_createMessage",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMessageRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResultDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Create a message; `migrated` is recomputed from an error-free Processing preview.",
+        "tags": ["internal-v1"]
       }
     },
     "/internal/v1/messages/{id}": {
@@ -1435,6 +2397,120 @@
           }
         ],
         "summary": "Single message for editing, or `null` when absent.",
+        "tags": ["internal-v1"]
+      },
+      "put": {
+        "operationId": "AdminMutationController_updateMessage",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMessageRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResultDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Message not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Replace a message; `migrated` is recomputed from an error-free Processing preview.",
+        "tags": ["internal-v1"]
+      },
+      "delete": {
+        "operationId": "AdminMutationController_deleteMessage",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResultDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Message not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Delete a message.",
         "tags": ["internal-v1"]
       }
     },
@@ -1579,6 +2655,58 @@
           }
         ],
         "summary": "Single ext-data record, or `null` when absent.",
+        "tags": ["internal-v1"]
+      },
+      "delete": {
+        "operationId": "AdminMutationController_deleteExtData",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResultDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ext-data record not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Delete one reporter observation.",
         "tags": ["internal-v1"]
       }
     },
@@ -1782,6 +2910,68 @@
         ],
         "summary": "Single push topic by key, or `null` when absent.",
         "tags": ["internal-v1"]
+      },
+      "patch": {
+        "operationId": "AdminMutationController_setPushTopicState",
+        "parameters": [
+          {
+            "name": "key",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushTopicStateRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResultDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Topic not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Enable or disable a push topic.",
+        "tags": ["internal-v1"]
       }
     },
     "/internal/v1/settings": {
@@ -1861,6 +3051,78 @@
         ],
         "summary": "Single setting by key, or `null` when absent.",
         "tags": ["internal-v1"]
+      },
+      "put": {
+        "operationId": "AdminMutationController_updateSetting",
+        "parameters": [
+          {
+            "name": "key",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingUpdateRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Setting not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setting is read-only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Set one setting's value.",
+        "tags": ["internal-v1"]
       }
     },
     "/internal/v1/dashboard-config": {
@@ -1895,6 +3157,387 @@
           }
         ],
         "summary": "Dashboard config built from settings (title + outages schedule).",
+        "tags": ["internal-v1"]
+      },
+      "put": {
+        "operationId": "AdminMutationController_updateDashboardConfig",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveDashboardConfigRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardConfigResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Save the dashboard config (title + outage schedule) into the backing settings.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/settings/bulk": {
+      "post": {
+        "operationId": "AdminMutationController_bulkUpdateSettings",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingBulkUpdateRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "description": "Per-key success map, as the legacy route returns."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A setting in the batch is read-only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Set several settings at once; one audit row per updated key.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/users/{id}/reporter-token": {
+      "post": {
+        "operationId": "AdminMutationController_createReporterToken",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReporterTokenResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "User not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Generate and store a reporter token (JWT for reporters, API key otherwise).",
+        "tags": ["internal-v1"]
+      },
+      "delete": {
+        "operationId": "AdminMutationController_deleteReporterToken",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResultDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "User not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Clear a user's stored reporter token.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/messages/{id}/state": {
+      "patch": {
+        "operationId": "AdminMutationController_saveMessageState",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveMessageStateRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResultDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Message not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Enable or disable a message.",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/ext-data": {
+      "post": {
+        "operationId": "AdminMutationController_createExtData",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtDataCreateRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtDataCreateResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "User not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Record one reporter observation (admin create; the grid-reporter contract stays on the back-end).",
+        "tags": ["internal-v1"]
+      }
+    },
+    "/internal/v1/push-devices/{id}": {
+      "delete": {
+        "operationId": "AdminMutationController_deletePushDevice",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResultDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Device not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Delete a registered push device by id.",
         "tags": ["internal-v1"]
       }
     },
@@ -3807,6 +5450,522 @@
           "enableOutagesSchedule",
           "outagesScheduleQueue"
         ]
+      },
+      "SaveBuildingRequestDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Localized building name."
+          },
+          "color": {
+            "type": "string",
+            "description": "Hex colour, defaults to `#FFFFFF`."
+          },
+          "stationId": {
+            "type": "object",
+            "nullable": true,
+            "description": "Bound station id, or null for none."
+          },
+          "reportUserIds": {
+            "description": "Reporter user ids.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the building is enabled."
+          },
+          "order": {
+            "type": "number",
+            "description": "Display order."
+          }
+        },
+        "required": ["enabled", "order"]
+      },
+      "MutationResultDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "description": "Affected document id."
+          }
+        },
+        "required": ["success", "id"]
+      },
+      "SaveStationRequestDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the station is enabled."
+          },
+          "order": {
+            "type": "number",
+            "description": "Display order."
+          },
+          "batteryCapacity": {
+            "type": "object",
+            "nullable": true,
+            "description": "Battery capacity in kWh, or null."
+          },
+          "alias": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Localized station alias, or null."
+          },
+          "dischargeTargetSoc": {
+            "type": "object",
+            "nullable": true,
+            "description": "Discharge SOC override; null clears it (falls back to the global setting)."
+          },
+          "chargeTargetSoc": {
+            "type": "object",
+            "nullable": true,
+            "description": "Charge SOC override; null clears it (falls back to the global setting)."
+          }
+        },
+        "required": ["enabled", "order"]
+      },
+      "SettingUpdateRequestDto": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "object",
+            "description": "New value (`SystemSettingValue`): number, string, boolean, datetime or localized-text map."
+          }
+        },
+        "required": ["value"]
+      },
+      "SettingBulkUpdateRequestDto": {
+        "type": "object",
+        "properties": {
+          "updates": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Map of setting key to new value."
+          }
+        },
+        "required": ["updates"]
+      },
+      "SaveDashboardConfigRequestDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Localized dashboard title."
+          },
+          "outagesSchedule": {
+            "nullable": true,
+            "description": "Outage schedule selection.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OutagesScheduleConfigDto"
+              }
+            ]
+          }
+        },
+        "required": ["title"]
+      },
+      "CreateBotRequestDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Telegram bot token."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the bot is enabled."
+          },
+          "hookEnabled": {
+            "type": "boolean",
+            "description": "Whether the Telegram webhook is registered."
+          }
+        },
+        "required": ["token", "enabled", "hookEnabled"]
+      },
+      "UpdateBotRequestDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the bot is enabled."
+          },
+          "hookEnabled": {
+            "type": "boolean",
+            "description": "Whether the Telegram webhook is registered."
+          }
+        },
+        "required": ["enabled", "hookEnabled"]
+      },
+      "CreateUserRequestDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Login name."
+          },
+          "isActive": {
+            "type": "boolean",
+            "description": "Whether the user is active."
+          },
+          "isReporter": {
+            "type": "boolean",
+            "description": "Whether the user reports grid state."
+          },
+          "reportMode": {
+            "type": "string",
+            "enum": ["ping", "event"],
+            "nullable": true,
+            "description": "Reporting mode; required for reporters."
+          }
+        },
+        "required": ["name", "isActive", "isReporter"]
+      },
+      "CreateUserResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "resetToken": {
+            "type": "object",
+            "nullable": true,
+            "description": "Password-reset token for non-reporter users; null for reporters."
+          }
+        },
+        "required": ["id", "resetToken"]
+      },
+      "UpdateUserRequestDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Login name."
+          },
+          "isActive": {
+            "type": "boolean",
+            "description": "Whether the user is active."
+          },
+          "isReporter": {
+            "type": "boolean",
+            "description": "Whether the user reports grid state."
+          },
+          "reportMode": {
+            "type": "string",
+            "enum": ["ping", "event"],
+            "nullable": true,
+            "description": "Reporting mode; required for reporters."
+          }
+        },
+        "required": ["name", "isActive", "isReporter"]
+      },
+      "ReporterTokenResponseDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Generated reporter API key / JWT."
+          }
+        },
+        "required": ["token"]
+      },
+      "CreateAllowedChatRequestDto": {
+        "type": "object",
+        "properties": {
+          "chatId": {
+            "type": "string",
+            "description": "Telegram chat id."
+          },
+          "botId": {
+            "type": "string",
+            "description": "Bot the chat is allowed on."
+          }
+        },
+        "required": ["chatId", "botId"]
+      },
+      "PatchChatRequestDto": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": ["approved", "rejected"],
+            "description": "`approved` moves the request to allowed chats; `rejected` drops it."
+          }
+        },
+        "required": ["state"]
+      },
+      "CreateMessageRequestDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Message name."
+          },
+          "channelId": {
+            "type": "string",
+            "description": "Telegram channel id."
+          },
+          "stations": {
+            "description": "Bound station ids.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "botId": {
+            "type": "string",
+            "description": "Bot that sends the message."
+          },
+          "templateMacros": {
+            "type": "object",
+            "nullable": true,
+            "description": "Template macros code."
+          },
+          "messageTemplate": {
+            "type": "string",
+            "description": "`messageTemplate(stations, station, data)` body."
+          },
+          "shouldSendTemplate": {
+            "type": "string",
+            "description": "`shouldSendTemplate(stations, station, data)` body."
+          },
+          "timeoutTemplate": {
+            "type": "string",
+            "description": "`timeoutTemplate(stations, station, data)` body."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the message is enabled."
+          },
+          "language": {
+            "type": "string",
+            "description": "Culture code, e.g. `en` or `uk`."
+          }
+        },
+        "required": [
+          "name",
+          "channelId",
+          "stations",
+          "botId",
+          "messageTemplate",
+          "shouldSendTemplate",
+          "timeoutTemplate",
+          "enabled",
+          "language"
+        ]
+      },
+      "UpdateMessageRequestDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Message name."
+          },
+          "channelId": {
+            "type": "string",
+            "description": "Telegram channel id."
+          },
+          "stations": {
+            "description": "Bound station ids.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "botId": {
+            "type": "string",
+            "description": "Bot that sends the message."
+          },
+          "templateMacros": {
+            "type": "object",
+            "nullable": true,
+            "description": "Template macros code."
+          },
+          "messageTemplate": {
+            "type": "string",
+            "description": "`messageTemplate(stations, station, data)` body."
+          },
+          "shouldSendTemplate": {
+            "type": "string",
+            "description": "`shouldSendTemplate(stations, station, data)` body."
+          },
+          "timeoutTemplate": {
+            "type": "string",
+            "description": "`timeoutTemplate(stations, station, data)` body."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the message is enabled."
+          },
+          "language": {
+            "type": "string",
+            "description": "Culture code, e.g. `en` or `uk`."
+          }
+        },
+        "required": [
+          "name",
+          "channelId",
+          "stations",
+          "botId",
+          "messageTemplate",
+          "shouldSendTemplate",
+          "timeoutTemplate",
+          "enabled",
+          "language"
+        ]
+      },
+      "SaveMessageStateRequestDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "New enabled state."
+          }
+        },
+        "required": ["enabled"]
+      },
+      "PushTopicStateRequestDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "New enabled state."
+          }
+        },
+        "required": ["enabled"]
+      },
+      "ExtDataCreateRequestDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "description": "Reporting user id."
+          },
+          "gridState": {
+            "type": "boolean",
+            "description": "Reported grid state."
+          },
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Observation time; defaults to now."
+          }
+        },
+        "required": ["userId", "gridState"]
+      },
+      "ExtDataCreateResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": ["id"]
+      },
+      "CreateStationConnectionRequestDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "baseUrl": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "appId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "appSecret": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Deye app secret (stored encrypted)."
+          },
+          "email": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Deye password (stored encrypted)."
+          },
+          "syncStationsOnPoll": {
+            "type": "boolean",
+            "description": "Sync stations on each poll."
+          }
+        },
+        "required": [
+          "name",
+          "baseUrl",
+          "appId",
+          "appSecret",
+          "email",
+          "password"
+        ]
+      },
+      "UpdateStationConnectionRequestDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "baseUrl": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "appId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "appSecret": {
+            "type": "object",
+            "nullable": true,
+            "description": "New app secret; empty/absent keeps the stored value."
+          },
+          "email": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "password": {
+            "type": "object",
+            "nullable": true,
+            "description": "New password; empty/absent keeps the stored value."
+          },
+          "syncStationsOnPoll": {
+            "type": "boolean",
+            "description": "Sync stations on each poll."
+          }
+        },
+        "required": ["name", "baseUrl", "appId", "email"]
       },
       "MessagePreviewRequestDto": {
         "type": "object",

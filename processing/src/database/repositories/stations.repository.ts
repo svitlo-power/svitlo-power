@@ -115,6 +115,56 @@ export class StationsRepository {
     return document === null ? null : toStationRecord(document);
   }
 
+  /**
+   * Applies the admin-editable fields to a station.
+   *
+   * Mirrors `StationsRepository.edit_station`: the SOC overrides are
+   * normalised against the global settings (a value equal to the setting is
+   * stored as null, meaning "use the setting"). Returns false when the
+   * station is absent or malformed.
+   */
+  async editStation(
+    stationId: string,
+    data: {
+      enabled: boolean;
+      order: number;
+      batteryCapacity: number | null;
+      stationAlias: Record<string, string> | null;
+      dischargeTargetSoc: number | null;
+      chargeTargetSoc: number | null;
+    },
+    normalizeSoc: (
+      field: "discharge_target_soc" | "charge_target_soc",
+      value: number | null,
+    ) => Promise<number | null>,
+  ): Promise<boolean> {
+    if (!isObjectId(stationId)) return false;
+    const [discharge, charge] = await Promise.all([
+      normalizeSoc("discharge_target_soc", data.dischargeTargetSoc),
+      normalizeSoc("charge_target_soc", data.chargeTargetSoc),
+    ]);
+    const result = await this.model.updateOne(
+      { _id: stationId },
+      {
+        $set: {
+          enabled: data.enabled,
+          order: data.order,
+          battery_capacity: data.batteryCapacity,
+          station_alias: data.stationAlias,
+          discharge_target_soc: discharge,
+          charge_target_soc: charge,
+        },
+      },
+    );
+    return result.matchedCount > 0;
+  }
+
+  /** Stations bound to a connection (the delete guard), or 0 when malformed. */
+  async countByConnection(connectionId: string): Promise<number> {
+    if (!isObjectId(connectionId)) return 0;
+    return this.model.countDocuments({ connection_id: connectionId });
+  }
+
   /** One station by its Deye `station_id`, or null when absent. */
   async getStationByDeyeId(
     deyeStationId: number,

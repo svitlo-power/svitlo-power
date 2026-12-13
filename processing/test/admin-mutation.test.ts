@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { AdminMutationService } from "../src/http/admin-mutation.service.js";
+import {
+  createChanges,
+  deleteChanges,
+  diffChanges,
+} from "../src/http/audit-changes.js";
 import { auditContextFromRequest } from "../src/http/audit-context.js";
 import type { AuditLogEntry } from "../src/database/repositories/audit-log.repository.js";
 
@@ -25,9 +30,31 @@ function fakeAuditLog(fail = false) {
 
 const context = { actorSub: "admin@example.com", requestId: "req-1" };
 
+/** Builds the service with only the audit log wired; other deps are inert. */
+function makeService(audit: unknown) {
+  const inert = {};
+  return new AdminMutationService(
+    inert as never, // config
+    audit as never,
+    inert as never, // dashboard
+    inert as never, // stations
+    inert as never, // settings
+    inert as never, // bots
+    inert as never, // users
+    inert as never, // chats
+    inert as never, // messages
+    inert as never, // pushTopics
+    inert as never, // pushDevices
+    inert as never, // extData
+    inert as never, // stationConnections
+    inert as never, // webhook
+    inert as never, // preview
+  );
+}
+
 test("run applies the mutation then audits each affected id", async () => {
   const audit = fakeAuditLog();
-  const service = new AdminMutationService(audit as never);
+  const service = makeService(audit);
   const order: string[] = [];
 
   const result = await service.run(
@@ -50,11 +77,30 @@ test("run applies the mutation then audits each affected id", async () => {
   assert.equal(audit.rows[0].resourceId, "b1");
   assert.equal(audit.rows[0].requestId, "req-1");
   assert.ok(audit.rows[0].timestamp instanceof Date);
+  assert.deepEqual(audit.rows[0].changes, []);
+});
+
+test("run records the field-level diff supplied by changesFor", async () => {
+  const audit = fakeAuditLog();
+  const service = makeService(audit);
+
+  await service.run(
+    context,
+    "update",
+    "building",
+    async () => ({ id: "b1" }),
+    ["b1"],
+    () => diffChanges({ color: "#fff", order: 1 }, { color: "#000", order: 1 }),
+  );
+
+  assert.deepEqual(audit.rows[0].changes, [
+    { field: "color", prev: "#fff", next: "#000", type: "string" },
+  ]);
 });
 
 test("run audits one row per id for bulk mutations", async () => {
   const audit = fakeAuditLog();
-  const service = new AdminMutationService(audit as never);
+  const service = makeService(audit);
 
   await service.run(
     context,
@@ -72,7 +118,7 @@ test("run audits one row per id for bulk mutations", async () => {
 
 test("a failed audit write fails the request after the mutation", async () => {
   const audit = fakeAuditLog(true);
-  const service = new AdminMutationService(audit as never);
+  const service = makeService(audit);
   let mutated = false;
 
   await assert.rejects(
@@ -95,7 +141,7 @@ test("a failed audit write fails the request after the mutation", async () => {
 
 test("a failed mutation writes no audit row", async () => {
   const audit = fakeAuditLog();
-  const service = new AdminMutationService(audit as never);
+  const service = makeService(audit);
 
   await assert.rejects(
     service.run(
@@ -126,6 +172,42 @@ test("auditContextFromRequest reads the forwarded headers", () => {
     actorSub: "admin@example.com",
     requestId: "req-9",
   });
+});
+
+test("diffChanges keeps only changed fields, with prev/next and type", () => {
+  const changes = diffChanges(
+    { name: "Home", order: 1, enabled: true, station: null },
+    { name: "Home", order: 2, enabled: true, station: "abc" },
+  );
+
+  assert.deepEqual(changes, [
+    { field: "order", prev: 1, next: 2, type: "number" },
+    { field: "station", prev: null, next: "abc", type: "string" },
+  ]);
+});
+
+test("diffChanges redacts secret fields to a changed marker", () => {
+  const changes = diffChanges(
+    { token: "old-token", enabled: true },
+    { token: "new-token", enabled: false },
+  );
+
+  assert.deepEqual(changes, [
+    { field: "token", prev: "changed", next: "changed", type: "string" },
+    { field: "enabled", prev: true, next: false, type: "boolean" },
+  ]);
+  assert.ok(!JSON.stringify(changes).includes("old-token"));
+  assert.ok(!JSON.stringify(changes).includes("new-token"));
+});
+
+test("createChanges and deleteChanges span every field", () => {
+  assert.deepEqual(createChanges({ a: 1, b: "x" }), [
+    { field: "a", prev: null, next: 1, type: "number" },
+    { field: "b", prev: null, next: "x", type: "string" },
+  ]);
+  assert.deepEqual(deleteChanges({ a: 1 }), [
+    { field: "a", prev: 1, next: null, type: "null" },
+  ]);
 });
 
 test("auditContextFromRequest defaults to an empty actor and null request id", () => {

@@ -6,6 +6,14 @@ import {
 } from "@svitlo-power/shared-typescript/schemas";
 import { Model } from "mongoose";
 
+/** One changed field of an audited mutation (see `audit-changes.ts`). */
+export interface AuditFieldChange {
+  field: string;
+  prev: unknown;
+  next: unknown;
+  type: string;
+}
+
 /** One audit row for an admin mutation (Phase 6.2b, #218). */
 export interface AuditLogEntry {
   actorSub: string;
@@ -14,6 +22,8 @@ export interface AuditLogEntry {
   resourceId: string;
   timestamp: Date;
   requestId: string | null;
+  /** Fields that actually changed; empty for a no-op write. */
+  changes: AuditFieldChange[];
 }
 
 /**
@@ -38,6 +48,7 @@ export class AuditLogRepository {
       resource_id: entry.resourceId,
       timestamp: entry.timestamp,
       request_id: entry.requestId,
+      changes: entry.changes,
     } satisfies Omit<AuditLogSchemaClass, "_id">);
   }
 }

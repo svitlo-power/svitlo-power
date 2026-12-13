@@ -1,35 +1,111 @@
-import { Injectable, Logger } from "@nestjs/common";
+import {
+  ConflictException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from "@nestjs/common";
+import { ConfigType } from "@nestjs/config";
+import {
+  DASHBOARD_SETTING_KEYS,
+  SecretCipher,
+} from "@svitlo-power/shared-typescript";
+import { Types } from "mongoose";
+import { processingConfig } from "../config/processing.config.js";
 import { AuditLogRepository } from "../database/repositories/audit-log.repository.js";
+import { BotsRepository } from "../database/repositories/bots.repository.js";
+import { ChatsRepository } from "../database/repositories/chats.repository.js";
+import { DashboardRepository } from "../database/repositories/dashboard.repository.js";
+import { ExtDataRepository } from "../database/repositories/ext-data.repository.js";
+import { MessagesRepository } from "../database/repositories/messages.repository.js";
+import { PushDevicesRepository } from "../database/repositories/push-devices.repository.js";
+import { PushTopicsRepository } from "../database/repositories/push-topics.repository.js";
+import { SettingsRepository } from "../database/repositories/settings.repository.js";
+import { StationConnectionsRepository } from "../database/repositories/station-connections.repository.js";
+import { StationsRepository } from "../database/repositories/stations.repository.js";
+import { UsersRepository } from "../database/repositories/users.repository.js";
+import { TelegramWebhookService } from "../messages/delivery/telegram-webhook.service.js";
+import type {
+  CreateAllowedChatRequestDto,
+  CreateBotRequestDto,
+  CreateMessageRequestDto,
+  CreateStationConnectionRequestDto,
+  CreateUserRequestDto,
+  ExtDataCreateRequestDto,
+  SaveBuildingRequestDto,
+  SaveDashboardConfigRequestDto,
+  SaveStationRequestDto,
+  UpdateBotRequestDto,
+  UpdateMessageRequestDto,
+  UpdateStationConnectionRequestDto,
+  UpdateUserRequestDto,
+} from "./admin-mutation.dto.js";
+import {
+  createChanges,
+  deleteChanges,
+  diffChanges,
+  type FieldChange,
+} from "./audit-changes.js";
 import type { AuditContext } from "./audit-context.js";
+import { MessagePreviewService } from "./message-preview.service.js";
+import {
+  createReporterJwt,
+  generateApiToken,
+  generatePasswordResetToken,
+} from "./reporter-token.js";
 
 /**
- * Runs one admin mutation and audits it (Phase 6.2b, #218).
+ * Admin mutations for Phase 6.2b (#218).
  *
- * Ordering is deliberate: the mutation is applied first, then the audit row
- * is written, then the result is returned. A failed audit write therefore
- * fails the request even though the write landed — the caller must never
- * acknowledge an unaudited mutation, and the admin UI surfaces the failure
- * instead of believing the change was recorded. Retrying the request is
- * safe for the idempotent verbs (PUT/PATCH/DELETE); a retried POST may
- * create a second document, which is why the back-end client never retries
- * writes on its own.
+ * Each method applies the domain write through its Phase 6.0 repository,
+ * appends the audit row(s) via {@link run}, and returns the legacy-shaped
+ * result. Side-effects that stay in the back-end (snapshot refresh hints,
+ * SSE broadcasts) are deliberately not done here: the proxy owns them, so a
+ * flag flip back to the legacy path keeps them identical.
  *
- * Bulk operations audit one row per affected resource id under a single
- * {@link run} call (see the settings bulk mutation).
+ * Error policy is the clean one agreed for this phase: unknown ids answer
+ * 404, read-only settings 409, duplicate user names 409 — instead of the
+ * legacy silent successes. The back-end proxy passes status and detail
+ * through unchanged.
  */
 @Injectable()
 export class AdminMutationService {
   private readonly logger = new Logger(AdminMutationService.name);
 
-  constructor(private readonly auditLog: AuditLogRepository) {}
+  constructor(
+    @Inject(processingConfig.KEY)
+    private readonly config: ConfigType<typeof processingConfig>,
+    private readonly auditLog: AuditLogRepository,
+    private readonly dashboard: DashboardRepository,
+    private readonly stations: StationsRepository,
+    private readonly settings: SettingsRepository,
+    private readonly bots: BotsRepository,
+    private readonly users: UsersRepository,
+    private readonly chats: ChatsRepository,
+    private readonly messages: MessagesRepository,
+    private readonly pushTopics: PushTopicsRepository,
+    private readonly pushDevices: PushDevicesRepository,
+    private readonly extData: ExtDataRepository,
+    private readonly stationConnections: StationConnectionsRepository,
+    private readonly webhook: TelegramWebhookService,
+    private readonly preview: MessagePreviewService,
+  ) {}
+
+  // -- audit plumbing ---------------------------------------------------------
 
   /**
    * Applies `mutate`, then appends one audit row per id in `resourceIds`.
    *
-   * `mutate` returns the affected ids (or the caller passes them explicitly
-   * when they are known up front, e.g. a delete by id). An empty id list
-   * audits nothing: a no-op mutation (unknown id handled by the caller as a
-   * 404 before this point) must not fabricate an audit row.
+   * Ordering is deliberate: the mutation is applied first, then the audit
+   * row is written, then the result is returned. A failed audit write
+   * therefore fails the request even though the write landed — the caller
+   * must never acknowledge an unaudited mutation. Retrying is safe for the
+   * idempotent verbs (PUT/PATCH/DELETE); a retried POST may create a second
+   * document, which is why the back-end client never retries writes.
+   *
+   * `changesFor` supplies the field-level diff per id (see
+   * `audit-changes.ts`); it defaults to an empty diff for mutations whose
+   * before/after snapshots are not captured.
    */
   async run<T>(
     context: AuditContext,
@@ -37,6 +113,7 @@ export class AdminMutationService {
     resource: string,
     mutate: () => Promise<T>,
     resourceIds: string[] | ((result: T) => string[]),
+    changesFor?: (resourceId: string, result: T) => FieldChange[],
   ): Promise<T> {
     const result = await mutate();
     const ids =
@@ -53,6 +130,7 @@ export class AdminMutationService {
           resourceId,
           timestamp,
           requestId: context.requestId,
+          changes: changesFor ? changesFor(resourceId, result) : [],
         });
       } catch (error) {
         this.logger.error(
@@ -64,4 +142,988 @@ export class AdminMutationService {
     }
     return result;
   }
+
+  private notFound(resource: string, id: string): NotFoundException {
+    return new NotFoundException({
+      message: `${resource} ${id} not found`,
+      error: "Not Found",
+      statusCode: 404,
+    });
+  }
+
+  // -- Buildings --------------------------------------------------------------
+
+  async createBuilding(context: AuditContext, body: SaveBuildingRequestDto) {
+    const data = {
+      name: body.name ?? {},
+      color: body.color ?? "#FFFFFF",
+      enabled: body.enabled,
+      order: body.order,
+      station: body.stationId ? new Types.ObjectId(body.stationId) : null,
+      report_users: (body.reportUserIds ?? []).map(
+        (userId) => new Types.ObjectId(userId),
+      ),
+    };
+    const created = await this.run(
+      context,
+      "create",
+      "building",
+      () => this.dashboard.createBuilding(data),
+      (building) => [building.id],
+      () => createChanges(data as unknown as Record<string, unknown>),
+    );
+    return { success: true, id: created.id };
+  }
+
+  async updateBuilding(
+    context: AuditContext,
+    id: string,
+    body: SaveBuildingRequestDto,
+  ) {
+    const existing = await this.dashboard.getBuildingById(id);
+    if (existing === null) throw this.notFound("Building", id);
+    const data = {
+      name: body.name ?? {},
+      color: body.color ?? "#FFFFFF",
+      enabled: body.enabled,
+      order: body.order,
+      station: body.stationId ? new Types.ObjectId(body.stationId) : null,
+      report_users: (body.reportUserIds ?? []).map(
+        (userId) => new Types.ObjectId(userId),
+      ),
+    };
+    const before = buildingSnapshot(existing);
+    await this.run(
+      context,
+      "update",
+      "building",
+      () => this.dashboard.editBuilding(id, data),
+      [id],
+      () => diffChanges(before, data as unknown as Record<string, unknown>),
+    );
+    return { success: true, id };
+  }
+
+  async deleteBuilding(context: AuditContext, id: string) {
+    const existing = await this.dashboard.getBuildingById(id);
+    if (existing === null) throw this.notFound("Building", id);
+    const before = buildingSnapshot(existing);
+    await this.run(
+      context,
+      "delete",
+      "building",
+      async () => {
+        await this.dashboard.deleteBuilding(id);
+        const remaining = await this.dashboard.getBuildings(undefined, true);
+        await this.dashboard.reorderBuildings(remaining);
+      },
+      [id],
+      () => deleteChanges(before),
+    );
+    return { success: true, id };
+  }
+
+  // -- Stations ---------------------------------------------------------------
+
+  async updateStation(
+    context: AuditContext,
+    id: string,
+    body: SaveStationRequestDto,
+  ) {
+    const station = await this.stations.getStation(id);
+    if (station === null) throw this.notFound("Station", id);
+    const admin = await this.stations.getAdminStation(id, new Map());
+    const before = admin === null ? {} : stationSnapshot(admin);
+    const data = {
+      enabled: body.enabled,
+      order: body.order,
+      batteryCapacity: body.batteryCapacity ?? null,
+      stationAlias: body.alias ?? null,
+      dischargeTargetSoc: body.dischargeTargetSoc ?? null,
+      chargeTargetSoc: body.chargeTargetSoc ?? null,
+    };
+    await this.run(
+      context,
+      "update",
+      "station",
+      () =>
+        this.stations.editStation(id, data, (field, value) =>
+          this.normalizeSocOverride(field, value),
+        ),
+      [id],
+      () => diffChanges(before, data as unknown as Record<string, unknown>),
+    );
+    return { success: true, id };
+  }
+
+  /** Mirrors `StationsRepository._normalize_soc_override`. */
+  private async normalizeSocOverride(
+    field: "discharge_target_soc" | "charge_target_soc",
+    value: number | null,
+  ): Promise<number | null> {
+    if (value === null) return null;
+    const settingValue = await this.settings.getInt(field, 0);
+    return value === settingValue ? null : value;
+  }
+
+  // -- Settings ---------------------------------------------------------------
+
+  async updateSetting(context: AuditContext, key: string, value: unknown) {
+    const setting = await this.settings.getSetting(key);
+    if (setting === null) {
+      throw new NotFoundException({
+        message: `Setting '${key}' not found`,
+        error: "Not Found",
+        statusCode: 404,
+      });
+    }
+    if (!setting.editable) {
+      throw new ConflictException({
+        message: `Setting '${key}' is read-only`,
+        error: "Conflict",
+        statusCode: 409,
+      });
+    }
+    const before = settingSnapshot(setting);
+    const updated = await this.run(
+      context,
+      "update",
+      "setting",
+      () => this.settings.setValue(key, value),
+      [key],
+      () => diffChanges(before, { value }),
+    );
+    return toSettingResponse(updated);
+  }
+
+  async bulkUpdateSettings(
+    context: AuditContext,
+    updates: Record<string, unknown>,
+  ) {
+    // Read-only rejection happens before any write, as the legacy route does.
+    for (const key of Object.keys(updates)) {
+      const setting = await this.settings.getSetting(key);
+      if (setting !== null && !setting.editable) {
+        throw new ConflictException({
+          message: `Setting '${key}' is read-only`,
+          error: "Conflict",
+          statusCode: 409,
+        });
+      }
+    }
+    const results: Record<string, boolean> = {};
+    const updatedKeys: string[] = [];
+    const beforeByKey = new Map<string, Record<string, unknown>>();
+    for (const [key, value] of Object.entries(updates)) {
+      const current = await this.settings.getSetting(key);
+      const updated = await this.settings.setValue(key, value);
+      results[key] = updated !== null;
+      if (updated !== null) {
+        updatedKeys.push(key);
+        beforeByKey.set(
+          key,
+          current === null ? { value: null } : settingSnapshot(current),
+        );
+      }
+    }
+    // One audit row per actually-updated key; unknown keys report false in
+    // the result map and audit nothing, exactly as they write nothing.
+    await this.run(
+      context,
+      "update",
+      "setting",
+      async () => results,
+      updatedKeys,
+      (key) => diffChanges(beforeByKey.get(key) ?? {}, { value: updates[key] }),
+    );
+    return results;
+  }
+
+  // -- Dashboard config ---------------------------------------------------------
+
+  async updateDashboardConfig(
+    context: AuditContext,
+    body: SaveDashboardConfigRequestDto,
+  ) {
+    const schedule = body.outagesSchedule ?? null;
+    const updates: Record<string, unknown> = {
+      [DASHBOARD_SETTING_KEYS.title]: body.title,
+      [DASHBOARD_SETTING_KEYS.outagesScheduleEnabled]: Boolean(
+        schedule?.enable,
+      ),
+    };
+    if (schedule?.enable) {
+      updates[DASHBOARD_SETTING_KEYS.outagesScheduleRegion] =
+        schedule.regionId ?? null;
+      updates[DASHBOARD_SETTING_KEYS.outagesScheduleDso] =
+        schedule.dsoId ?? null;
+      updates[DASHBOARD_SETTING_KEYS.outagesScheduleQueue] =
+        schedule.queue ?? null;
+    }
+    const beforeByKey = new Map<string, Record<string, unknown>>();
+    for (const key of Object.keys(updates)) {
+      const current = await this.settings.getSetting(key);
+      beforeByKey.set(
+        key,
+        current === null ? { value: null } : settingSnapshot(current),
+      );
+    }
+    const results: Record<string, boolean> = {};
+    for (const [key, value] of Object.entries(updates)) {
+      results[key] = (await this.settings.setValue(key, value)) !== null;
+    }
+    const failed = Object.keys(updates).filter((key) => !results[key]);
+    if (failed.length > 0) {
+      throw new Error(
+        `Unable to save dashboard settings: ${failed.join(", ")}`,
+      );
+    }
+    await this.run(
+      context,
+      "update",
+      "dashboard_config",
+      async () => undefined,
+      [DASHBOARD_SETTING_KEYS.title],
+      () =>
+        Object.entries(updates).flatMap(([key, value]) =>
+          diffChanges(beforeByKey.get(key) ?? {}, { value }).map((change) => ({
+            ...change,
+            field: `${key}.${change.field}`,
+          })),
+        ),
+    );
+    return this.buildDashboardConfig(body);
+  }
+
+  private buildDashboardConfig(body: SaveDashboardConfigRequestDto) {
+    const schedule = body.outagesSchedule ?? null;
+    const enabled = Boolean(schedule?.enable);
+    return {
+      title: body.title,
+      outagesSchedule: {
+        enable: enabled,
+        regionId: schedule?.regionId ?? null,
+        dsoId: schedule?.dsoId ?? null,
+        queue: schedule?.queue ?? null,
+      },
+      enableOutagesSchedule: enabled,
+      outagesScheduleQueue: schedule?.queue ?? null,
+    };
+  }
+
+  // -- Bots ---------------------------------------------------------------------
+
+  async createBot(context: AuditContext, body: CreateBotRequestDto) {
+    const data = {
+      token: body.token,
+      enabled: body.enabled,
+      hook_enabled: body.hookEnabled,
+    };
+    const created = await this.run(
+      context,
+      "create",
+      "bot",
+      () => this.bots.createBot(data),
+      (bot) => [bot.id],
+      () => createChanges(data as unknown as Record<string, unknown>),
+    );
+    if (created.enabled) {
+      await this.webhook.syncWebhook(
+        created.id,
+        created.token,
+        created.hookEnabled,
+      );
+    }
+    return { success: true, id: created.id };
+  }
+
+  async updateBot(
+    context: AuditContext,
+    id: string,
+    body: UpdateBotRequestDto,
+  ) {
+    const existing = await this.bots.getBot(id);
+    if (existing === null) throw this.notFound("Bot", id);
+    const data = {
+      enabled: body.enabled,
+      hook_enabled: body.hookEnabled,
+    };
+    const updated = await this.run(
+      context,
+      "update",
+      "bot",
+      () => this.bots.updateBot(id, data),
+      [id],
+      () =>
+        diffChanges(
+          {
+            enabled: existing.enabled,
+            hook_enabled: existing.hookEnabled,
+          },
+          data as unknown as Record<string, unknown>,
+        ),
+    );
+    if (updated !== null) {
+      await this.webhook.syncWebhook(
+        updated.id,
+        updated.token,
+        updated.enabled ? updated.hookEnabled : false,
+      );
+    }
+    return { success: true, id };
+  }
+
+  async deleteBot(context: AuditContext, id: string) {
+    const existing = await this.bots.getBot(id);
+    if (existing === null) throw this.notFound("Bot", id);
+    await this.run(
+      context,
+      "delete",
+      "bot",
+      () => this.bots.deleteBot(id),
+      [id],
+      () =>
+        deleteChanges({
+          token: existing.token,
+          enabled: existing.enabled,
+          hook_enabled: existing.hookEnabled,
+        }),
+    );
+    await this.webhook.syncWebhook(id, existing.token, false);
+    return { success: true, id };
+  }
+
+  // -- Users --------------------------------------------------------------------
+
+  async createUser(context: AuditContext, body: CreateUserRequestDto) {
+    this.assertReportMode(body);
+    const existing = await this.users.getUserByNameForWrite(body.name);
+    if (existing !== null) {
+      throw new ConflictException({
+        message: `User '${body.name}' already exists`,
+        error: "Conflict",
+        statusCode: 409,
+      });
+    }
+    const reset = body.isReporter ? null : generatePasswordResetToken();
+    const data = {
+      name: body.name,
+      password: null,
+      is_active: body.isActive,
+      is_reporter: body.isReporter,
+      is_admin: false,
+      api_key: null,
+      password_reset_token: reset?.token ?? null,
+      reset_token_expiration: reset?.expiresAt ?? null,
+      report_mode: body.isReporter ? (body.reportMode ?? null) : null,
+    };
+    const created = await this.run(
+      context,
+      "create",
+      "user",
+      () => this.users.createUser(data),
+      (user) => [user.id],
+      () => createChanges(data as unknown as Record<string, unknown>),
+    );
+    return { id: created.id, resetToken: reset?.token ?? null };
+  }
+
+  async updateUser(
+    context: AuditContext,
+    id: string,
+    body: UpdateUserRequestDto,
+  ) {
+    this.assertReportMode(body);
+    const existing = await this.users.getUserByIdForWrite(id);
+    if (existing === null) throw this.notFound("User", id);
+    const data: Record<string, unknown> = {
+      name: body.name,
+      is_active: body.isActive,
+      is_reporter: body.isReporter,
+      report_mode: body.isReporter ? (body.reportMode ?? null) : null,
+    };
+    // Mirrors `UsersRepository.update_user`: leaving reporter mode clears the
+    // stored API key and any pending password-reset token.
+    if (!body.isReporter && existing.hasApiKey) data.api_key = null;
+    if (existing.isReporter && !body.isReporter) {
+      data.password_reset_token = null;
+      data.reset_token_expiration = null;
+    }
+    await this.run(
+      context,
+      "update",
+      "user",
+      () => this.users.updateUser(id, data),
+      [id],
+      () => diffChanges(userSnapshot(existing), data),
+    );
+    return { success: true, id };
+  }
+
+  async deleteUser(context: AuditContext, id: string) {
+    const existing = await this.users.getUserByIdForWrite(id);
+    if (existing === null) throw this.notFound("User", id);
+    await this.run(
+      context,
+      "delete",
+      "user",
+      () => this.users.deleteUser(id),
+      [id],
+      () => deleteChanges(userSnapshot(existing)),
+    );
+    return { success: true, id };
+  }
+
+  async createReporterToken(context: AuditContext, id: string) {
+    const user = await this.users.getUserByIdForWrite(id);
+    if (user === null) throw this.notFound("User", id);
+    const token = user.isReporter
+      ? createReporterJwt(user.name, this.config.jwtSecretKey)
+      : generateApiToken();
+    await this.run(
+      context,
+      "create_token",
+      "user",
+      () => this.users.updateUser(id, { api_key: token }),
+      [id],
+      () => diffChanges({ api_key: user.apiKey }, { api_key: token }),
+    );
+    return { token };
+  }
+
+  async deleteReporterToken(context: AuditContext, id: string) {
+    const user = await this.users.getUserByIdForWrite(id);
+    if (user === null) throw this.notFound("User", id);
+    await this.run(
+      context,
+      "delete_token",
+      "user",
+      () => this.users.updateUser(id, { api_key: null }),
+      [id],
+      () => diffChanges({ api_key: user.apiKey }, { api_key: null }),
+    );
+    return { success: true, id };
+  }
+
+  private assertReportMode(body: CreateUserRequestDto): void {
+    if (body.isReporter && !body.reportMode) {
+      throw new ConflictException({
+        message: "report_mode must be set when is_reporter is True",
+        error: "Conflict",
+        statusCode: 409,
+      });
+    }
+  }
+
+  // -- Allowed chats and chat requests -------------------------------------------
+
+  async createAllowedChat(
+    context: AuditContext,
+    body: CreateAllowedChatRequestDto,
+  ) {
+    const created = await this.run(
+      context,
+      "create",
+      "allowed_chat",
+      () => this.chats.createAllowedChat(body.chatId, body.botId),
+      (chat) => [chat.id],
+      () =>
+        createChanges({
+          chat_id: body.chatId,
+          bot: body.botId,
+          approve_date: new Date(),
+        }),
+    );
+    return { success: true, id: created.id };
+  }
+
+  async deleteAllowedChat(context: AuditContext, id: string) {
+    const existing = await this.chats.getAllowedChat(id);
+    if (existing === null) throw this.notFound("Allowed chat", id);
+    await this.run(
+      context,
+      "disallow",
+      "allowed_chat",
+      () => this.chats.disallowChat(id),
+      [id],
+      () =>
+        deleteChanges({
+          chat_id: existing.chatId,
+          bot: existing.botId,
+          approve_date: existing.approveDate,
+        }),
+    );
+    return { success: true, id };
+  }
+
+  async patchChatRequest(
+    context: AuditContext,
+    id: string,
+    state: "approved" | "rejected",
+  ) {
+    const existing = await this.chats.getChatRequest(id);
+    if (existing === null) throw this.notFound("Chat request", id);
+    await this.run(
+      context,
+      state === "approved" ? "approve" : "reject",
+      "chat_request",
+      async () =>
+        state === "approved"
+          ? this.chats.approveChatRequest(id)
+          : this.chats.rejectChatRequest(id),
+      [id],
+      () =>
+        deleteChanges({
+          chat_id: existing.chatId,
+          bot: existing.botId,
+          request_date: existing.requestDate,
+        }),
+    );
+    return { success: true, id };
+  }
+
+  async deleteChatRequest(context: AuditContext, id: string) {
+    const existing = await this.chats.getChatRequest(id);
+    if (existing === null) throw this.notFound("Chat request", id);
+    await this.run(
+      context,
+      "reject",
+      "chat_request",
+      () => this.chats.rejectChatRequest(id),
+      [id],
+      () =>
+        deleteChanges({
+          chat_id: existing.chatId,
+          bot: existing.botId,
+          request_date: existing.requestDate,
+        }),
+    );
+    return { success: true, id };
+  }
+
+  // -- Messages -------------------------------------------------------------------
+
+  async createMessage(context: AuditContext, body: CreateMessageRequestDto) {
+    const migrated = await this.evaluateMigrated(body);
+    const data = {
+      channel_id: body.channelId,
+      name: body.name,
+      message_template: body.messageTemplate,
+      should_send_template: body.shouldSendTemplate,
+      timeout_template: body.timeoutTemplate,
+      template_macros: body.templateMacros ?? null,
+      bot: new Types.ObjectId(body.botId),
+      enabled: body.enabled,
+      language: body.language,
+      migrated,
+      stations: body.stations.map((id) => new Types.ObjectId(id)),
+    };
+    const created = await this.run(
+      context,
+      "create",
+      "message",
+      () => this.messages.create(data),
+      (message) => [message.id],
+      () => createChanges(data as unknown as Record<string, unknown>),
+    );
+    return { success: true, id: created.id };
+  }
+
+  async updateMessage(
+    context: AuditContext,
+    id: string,
+    body: UpdateMessageRequestDto,
+  ) {
+    const existing = await this.messages.getMessage(id);
+    if (existing === null) throw this.notFound("Message", id);
+    const migrated = await this.evaluateMigrated(body);
+    const data = {
+      channel_id: body.channelId,
+      name: body.name,
+      message_template: body.messageTemplate,
+      should_send_template: body.shouldSendTemplate,
+      timeout_template: body.timeoutTemplate,
+      template_macros: body.templateMacros ?? null,
+      bot: new Types.ObjectId(body.botId),
+      enabled: body.enabled,
+      language: body.language,
+      migrated,
+      stations: body.stations.map((stationId) => new Types.ObjectId(stationId)),
+    };
+    await this.run(
+      context,
+      "update",
+      "message",
+      () => this.messages.update(id, data),
+      [id],
+      () =>
+        diffChanges(
+          messageSnapshot(existing),
+          data as unknown as Record<string, unknown>,
+        ),
+    );
+    return { success: true, id };
+  }
+
+  async deleteMessage(context: AuditContext, id: string) {
+    const existing = await this.messages.getMessage(id);
+    if (existing === null) throw this.notFound("Message", id);
+    await this.run(
+      context,
+      "delete",
+      "message",
+      () => this.messages.delete(id),
+      [id],
+      () => deleteChanges(messageSnapshot(existing)),
+    );
+    return { success: true, id };
+  }
+
+  async saveMessageState(context: AuditContext, id: string, enabled: boolean) {
+    const existing = await this.messages.getMessage(id);
+    if (existing === null) throw this.notFound("Message", id);
+    await this.run(
+      context,
+      "set_state",
+      "message",
+      () => this.messages.saveState(id, enabled),
+      [id],
+      () => diffChanges({ enabled: existing.enabled }, { enabled }),
+    );
+    return { success: true, id };
+  }
+
+  /**
+   * Whether the candidate content renders error-free under the Processing
+   * preview (#224). Any render failure leaves the flag false, exactly as the
+   * legacy `_evaluate_migrated` does; the save itself still succeeds.
+   */
+  private async evaluateMigrated(
+    body: CreateMessageRequestDto,
+  ): Promise<boolean> {
+    try {
+      await this.preview.preview({
+        name: body.name,
+        messageTemplate: body.messageTemplate,
+        timeoutTemplate: body.timeoutTemplate,
+        shouldSendTemplate: body.shouldSendTemplate,
+        templateMacros: body.templateMacros ?? undefined,
+        stations: body.stations,
+        language: body.language,
+      });
+      return true;
+    } catch (error) {
+      this.logger.warn(
+        `Message '${body.name}' is not migrated: ${(error as Error).message}`,
+      );
+      return false;
+    }
+  }
+
+  // -- Push topics ----------------------------------------------------------------
+
+  async setPushTopicState(
+    context: AuditContext,
+    key: string,
+    enabled: boolean,
+  ) {
+    const topic = await this.pushTopics.getTopic(key);
+    if (topic === null) throw this.notFound("Push topic", key);
+    await this.run(
+      context,
+      "set_state",
+      "push_topic",
+      () => this.pushTopics.setEnabled(key, enabled),
+      [key],
+      () => diffChanges({ enabled: topic.enabled }, { enabled }),
+    );
+    return { success: true, id: key };
+  }
+
+  // -- Ext data ---------------------------------------------------------------------
+
+  async createExtData(context: AuditContext, body: ExtDataCreateRequestDto) {
+    const user = await this.users.getUserByIdForWrite(body.userId);
+    if (user === null) throw this.notFound("User", body.userId);
+    const receivedAt = body.receivedAt ? new Date(body.receivedAt) : new Date();
+    if (Number.isNaN(receivedAt.getTime())) {
+      throw new ConflictException({
+        message: `Invalid receivedAt: ${body.receivedAt}`,
+        error: "Conflict",
+        statusCode: 409,
+      });
+    }
+    const createdId = await this.run(
+      context,
+      "create",
+      "ext_data",
+      () => this.extData.addExtData(body.userId, body.gridState, receivedAt),
+      (id) => [id],
+      () =>
+        createChanges({
+          user_id: body.userId,
+          grid_state: body.gridState,
+          received_at: receivedAt,
+        }),
+    );
+    return { id: createdId };
+  }
+
+  async deleteExtData(context: AuditContext, id: string) {
+    const existing = await this.extData.getExtDataById(id);
+    if (existing === null) throw this.notFound("Ext-data record", id);
+    await this.run(
+      context,
+      "delete",
+      "ext_data",
+      () => this.extData.delete(id),
+      [id],
+      () =>
+        deleteChanges({
+          user_id: existing.userId,
+          grid_state: existing.gridState,
+          received_at: existing.receivedAt,
+        }),
+    );
+    return { success: true, id };
+  }
+
+  // -- Station connections ----------------------------------------------------------
+
+  async createStationConnection(
+    context: AuditContext,
+    body: CreateStationConnectionRequestDto,
+  ) {
+    const cipher = new SecretCipher(this.config.secretKey);
+    const data = {
+      name: body.name,
+      base_url: body.baseUrl,
+      app_id: body.appId,
+      app_secret: cipher.encrypt(body.appSecret),
+      email: body.email,
+      password: cipher.encrypt(body.password),
+      sync_stations_on_poll: body.syncStationsOnPoll ?? false,
+    };
+    const created = await this.run(
+      context,
+      "create",
+      "station_connection",
+      () => this.stationConnections.addConnection(data),
+      (connection) => [connection.id],
+      () => createChanges(data as unknown as Record<string, unknown>),
+    );
+    return { success: true, id: created.id };
+  }
+
+  async updateStationConnection(
+    context: AuditContext,
+    id: string,
+    body: UpdateStationConnectionRequestDto,
+  ) {
+    const existing = await this.stationConnections.getConnection(id);
+    if (existing === null) throw this.notFound("Station connection", id);
+    const cipher = new SecretCipher(this.config.secretKey);
+    const data: Record<string, unknown> = {
+      name: body.name,
+      base_url: body.baseUrl,
+      app_id: body.appId,
+      email: body.email,
+      sync_stations_on_poll: body.syncStationsOnPoll ?? false,
+    };
+    // Empty/absent secrets keep the stored ciphertext, as the legacy service.
+    if (body.appSecret) data.app_secret = cipher.encrypt(body.appSecret);
+    if (body.password) data.password = cipher.encrypt(body.password);
+    await this.run(
+      context,
+      "update",
+      "station_connection",
+      () =>
+        this.stationConnections.saveConnection({
+          _id: id,
+          ...(data as Record<string, unknown>),
+        } as never),
+      [id],
+      () =>
+        diffChanges(
+          {
+            name: existing.name,
+            base_url: existing.baseUrl,
+            app_id: existing.appId,
+            app_secret: existing.appSecret,
+            email: existing.email,
+            password: existing.password,
+            sync_stations_on_poll: existing.syncStationsOnPoll,
+          },
+          data,
+        ),
+    );
+    return { success: true, id };
+  }
+
+  async deleteStationConnection(context: AuditContext, id: string) {
+    const existing = await this.stationConnections.getConnection(id);
+    if (existing === null) throw this.notFound("Station connection", id);
+    const stationsCount = await this.stations.countByConnection(id);
+    if (stationsCount > 0) {
+      throw new ConflictException({
+        message: `Connection is used by ${stationsCount} station(s)`,
+        error: "Conflict",
+        statusCode: 409,
+      });
+    }
+    await this.run(
+      context,
+      "delete",
+      "station_connection",
+      () => this.stationConnections.deleteConnection(id),
+      [id],
+      () =>
+        deleteChanges({
+          name: existing.name,
+          base_url: existing.baseUrl,
+          app_id: existing.appId,
+          app_secret: existing.appSecret,
+          email: existing.email,
+          password: existing.password,
+          sync_stations_on_poll: existing.syncStationsOnPoll,
+        }),
+    );
+    return { success: true, id };
+  }
+
+  // -- Push devices (admin) -----------------------------------------------------------
+
+  async deletePushDevice(context: AuditContext, id: string) {
+    const existing = await this.pushDevices.getDeviceById(id);
+    if (existing === null) throw this.notFound("Push device", id);
+    await this.run(
+      context,
+      "delete",
+      "push_device",
+      () => this.pushDevices.deleteDeviceById(id),
+      [id],
+      () =>
+        deleteChanges({
+          token: existing.token,
+          platform: existing.platform,
+          language: existing.language,
+          enabled: existing.enabled,
+          disabled_topics: existing.disabledTopics,
+          buildings: existing.buildingIds,
+          app_version: existing.appVersion,
+        }),
+    );
+    return { success: true, id };
+  }
+}
+
+/** Before-snapshot of a building record, in stored field names. */
+function buildingSnapshot(building: {
+  name: Record<string, string>;
+  color: string;
+  enabled: boolean;
+  order: number;
+  stationId: string | null;
+  reportUserIds: string[];
+}): Record<string, unknown> {
+  return {
+    name: building.name,
+    color: building.color,
+    enabled: building.enabled,
+    order: building.order,
+    station: building.stationId,
+    report_users: building.reportUserIds,
+  };
+}
+
+/** Before-snapshot of a station admin record, in stored field names. */
+function stationSnapshot(station: {
+  enabled: boolean;
+  order: number;
+  batteryCapacity: number;
+  stationAlias: Record<string, string> | null;
+  dischargeTargetSoc: number | null;
+  chargeTargetSoc: number | null;
+}): Record<string, unknown> {
+  return {
+    enabled: station.enabled,
+    order: station.order,
+    batteryCapacity: station.batteryCapacity,
+    stationAlias: station.stationAlias,
+    dischargeTargetSoc: station.dischargeTargetSoc,
+    chargeTargetSoc: station.chargeTargetSoc,
+  };
+}
+
+/** Before-snapshot of a setting document (only the mutable `value`). */
+function settingSnapshot(setting: {
+  value?: unknown;
+}): Record<string, unknown> {
+  return { value: setting.value ?? null };
+}
+
+/** Before-snapshot of a user record, in stored field names. */
+function userSnapshot(user: {
+  name: string;
+  isActive: boolean;
+  isReporter: boolean;
+  reportMode: "ping" | "event" | null;
+  apiKey: string | null;
+}): Record<string, unknown> {
+  return {
+    name: user.name,
+    is_active: user.isActive,
+    is_reporter: user.isReporter,
+    report_mode: user.reportMode,
+    api_key: user.apiKey,
+  };
+}
+
+/** Before-snapshot of a message record, in stored field names. */
+function messageSnapshot(message: {
+  channelId: string | null;
+  name: string | null;
+  messageTemplate: string | null;
+  shouldSendTemplate: string | null;
+  timeoutTemplate: string | null;
+  templateMacros: string | null;
+  botId: string | null;
+  enabled: boolean;
+  language: string | null;
+  migrated: boolean;
+  stationIds: string[];
+}): Record<string, unknown> {
+  return {
+    channel_id: message.channelId,
+    name: message.name,
+    message_template: message.messageTemplate,
+    should_send_template: message.shouldSendTemplate,
+    timeout_template: message.timeoutTemplate,
+    template_macros: message.templateMacros,
+    bot: message.botId,
+    enabled: message.enabled,
+    language: message.language,
+    migrated: message.migrated,
+    stations: message.stationIds,
+  };
+}
+
+/** Mirrors `SettingResponse.from_model` (see `admin-read.service.ts`). */
+function toSettingResponse(
+  setting: Awaited<ReturnType<SettingsRepository["setValue"]>>,
+) {
+  if (setting === null) return null;
+  return {
+    key: setting.key,
+    label: setting.label ?? {},
+    description: setting.description ?? {},
+    setting_type: setting.setting_type,
+    default_value: setting.default_value ?? null,
+    value: setting.value ?? null,
+    validation: setting.validation ?? null,
+    editable: setting.editable,
+    category_id: setting.category_id ? String(setting.category_id) : "",
+    created_at: setting.created_at ? setting.created_at.toISOString() : "",
+    updated_at: setting.updated_at ? setting.updated_at.toISOString() : "",
+  };
 }

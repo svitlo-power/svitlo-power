@@ -1,14 +1,20 @@
 from datetime import datetime, timezone
 from typing import List
 from beanie import PydanticObjectId
-from fastapi import FastAPI, Depends, HTTPException
+from fastapi import FastAPI, Depends, HTTPException, Request
 from fastapi_injector import Injected
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.services import DashboardService
 from app.settings import Settings
 from app.utils.jwt_dependencies import get_current_jwt_optional, jwt_required
-from app.routes.admin_reads import call_processing, get_or_404, via_processing
+from app.routes.admin_reads import (
+    after_mutation,
+    call_mutation,
+    call_processing,
+    get_or_404,
+    via_processing,
+)
 from app.models.api import SaveBuildingRequest, PowerLogsRequest, PowerLogsResponse
 from shared.features import FeatureFlag
 from shared.models.api.dashboard import (
@@ -159,9 +165,28 @@ def register(app: FastAPI):
     async def edit_building(
         building_id: PydanticObjectId,
         body: SaveBuildingRequest,
-        _ = Depends(jwt_required),
+        request: Request,
+        claims = Depends(jwt_required),
         dashboard = Injected(DashboardService),
+        settings = Injected(Settings),
     ):
+        if via_processing(FeatureFlag.BUILDINGS_VIA_PROCESSING):
+            result = await call_mutation(
+                settings,
+                "buildings.update",
+                claims,
+                request,
+                lambda client: client.patch(
+                    f"/internal/v1/buildings/{building_id}",
+                    body.model_dump(by_alias=True, mode="json"),
+                ),
+            )
+            await after_mutation(
+                request.app,
+                public_event="buildings_updated",
+                refresh_reason="buildings-change",
+            )
+            return result
         await dashboard.edit_building(building_id, body)
         return { "success": True, "id": str(building_id) }
 
@@ -169,9 +194,28 @@ def register(app: FastAPI):
     @app.post("/api/dashboard/buildings")
     async def create_building(
         body: SaveBuildingRequest,
-        _ = Depends(jwt_required),
+        request: Request,
+        claims = Depends(jwt_required),
         dashboard = Injected(DashboardService),
+        settings = Injected(Settings),
     ):
+        if via_processing(FeatureFlag.BUILDINGS_VIA_PROCESSING):
+            result = await call_mutation(
+                settings,
+                "buildings.create",
+                claims,
+                request,
+                lambda client: client.post(
+                    "/internal/v1/buildings",
+                    body.model_dump(by_alias=True, mode="json"),
+                ),
+            )
+            await after_mutation(
+                request.app,
+                public_event="buildings_updated",
+                refresh_reason="buildings-change",
+            )
+            return result
         building_id = await dashboard.create_building(body)
         return { "success": True, "id": str(building_id) }
 
@@ -179,9 +223,27 @@ def register(app: FastAPI):
     @app.delete("/api/dashboard/buildings/{building_id}")
     async def delete_building(
         building_id: PydanticObjectId,
-        _ = Depends(jwt_required),
+        request: Request,
+        claims = Depends(jwt_required),
         dashboard = Injected(DashboardService),
+        settings = Injected(Settings),
     ):
+        if via_processing(FeatureFlag.BUILDINGS_VIA_PROCESSING):
+            result = await call_mutation(
+                settings,
+                "buildings.delete",
+                claims,
+                request,
+                lambda client: client.delete(
+                    f"/internal/v1/buildings/{building_id}"
+                ),
+            )
+            await after_mutation(
+                request.app,
+                public_event="buildings_updated",
+                refresh_reason="buildings-change",
+            )
+            return result
         result = await dashboard.delete_building(building_id)
         return { "success": result, "id": str(building_id) }
 

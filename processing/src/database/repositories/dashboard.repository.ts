@@ -55,10 +55,11 @@ export function toPowerEstimationStation(station: StationRecord | null): {
 }
 
 /**
- * Read-only access to buildings and their bound stations.
+ * Access to buildings and their bound stations.
  *
- * Mirrors `DashboardReadRepository.get_buildings` and
- * `StationsReadRepository.get_stations` from `shared/python`.
+ * Reads mirror `DashboardReadRepository.get_buildings` and
+ * `StationsReadRepository.get_stations` from `shared/python`; the write
+ * methods mirror `DashboardRepository` from the back-end (Phase 6.2b, #218).
  */
 @Injectable()
 export class DashboardRepository {
@@ -160,6 +161,48 @@ export class DashboardRepository {
    * silently resolves to `false`. The `$or` also covers buildings written
    * with a bare ObjectId, which `resolveLinkId` accepts on read.
    */
+  /** Creates a building; `station`/`report_users` are stored as bare ObjectIds. */
+  async createBuilding(
+    data: Omit<BuildingSchemaClass, "_id">,
+  ): Promise<BuildingRecord> {
+    const created = await this.buildingModel.create(data);
+    return toBuildingRecord(
+      created.toObject() as BuildingSchemaClass & { _id: unknown },
+    );
+  }
+
+  /** Replaces a building's editable fields; null when absent or malformed. */
+  async editBuilding(
+    id: string,
+    data: Omit<BuildingSchemaClass, "_id">,
+  ): Promise<BuildingRecord | null> {
+    if (!isObjectId(id)) return null;
+    const document = await this.buildingModel
+      .findByIdAndUpdate(id, { $set: data }, { returnDocument: "after" })
+      .lean<(BuildingSchemaClass & { _id: unknown }) | null>()
+      .exec();
+    return document === null ? null : toBuildingRecord(document);
+  }
+
+  /** Deletes a building; false when absent or malformed. */
+  async deleteBuilding(id: string): Promise<boolean> {
+    if (!isObjectId(id)) return false;
+    const result = await this.buildingModel.deleteOne({ _id: id });
+    return result.deletedCount > 0;
+  }
+
+  /** Renumbers `order` 1..n in the given sequence, as the legacy delete does. */
+  async reorderBuildings(buildings: BuildingRecord[]): Promise<void> {
+    await Promise.all(
+      buildings.map((building, index) =>
+        this.buildingModel.updateOne(
+          { _id: building.id },
+          { $set: { order: index + 1 } },
+        ),
+      ),
+    );
+  }
+
   async getBuildingByStationId(
     stationId: string,
   ): Promise<{ reportUserIds: string[] } | null> {

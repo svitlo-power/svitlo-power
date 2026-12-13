@@ -115,41 +115,81 @@ export class ChatsRepository {
     });
   }
 
-  /** Moves an approved request into `allowed_chats`. */
-  async approveChatRequest(id: string): Promise<void> {
+  /** Creates an allowed chat directly; returns the new record. */
+  async createAllowedChat(
+    chatId: string,
+    botId: string,
+  ): Promise<AllowedChatRecord> {
+    const created = await this.allowedChatModel.create({
+      chat_id: chatId,
+      bot: toObjectId(botId),
+      approve_date: new Date(),
+    });
+    return toAllowedChatRecord(
+      created.toObject() as LeanDocument<AllowedChatSchemaClass>,
+    );
+  }
+
+  /** Deletes an allowed chat; false when absent or malformed. */
+  async deleteAllowedChat(id: string): Promise<boolean> {
+    if (!isObjectId(id)) return false;
+    const result = await this.allowedChatModel.deleteOne({ _id: id });
+    return result.deletedCount > 0;
+  }
+
+  /**
+   * Moves an approved request into `allowed_chats`.
+   *
+   * Returns the new allowed-chat id, or null when the request is absent.
+   */
+  async approveChatRequest(id: string): Promise<string | null> {
+    if (!isObjectId(id)) return null;
     const request = await this.chatRequestModel
       .findById(id)
       .lean<LeanDocument<ChatRequestSchemaClass> | null>()
       .exec();
-    if (request === null) return;
+    if (request === null) return null;
 
-    await this.allowedChatModel.create({
+    const created = await this.allowedChatModel.create({
       chat_id: request.chat_id ?? null,
       bot: request.bot,
       approve_date: new Date(),
     });
     await this.chatRequestModel.deleteOne({ _id: request._id });
+    return documentId(
+      created.toObject() as LeanDocument<AllowedChatSchemaClass>,
+    );
   }
 
-  /** Drops a rejected request. */
-  async rejectChatRequest(id: string): Promise<void> {
-    await this.chatRequestModel.deleteOne({ _id: toObjectId(id) });
+  /** Drops a rejected request; false when absent or malformed. */
+  async rejectChatRequest(id: string): Promise<boolean> {
+    if (!isObjectId(id)) return false;
+    const result = await this.chatRequestModel.deleteOne({ _id: id });
+    return result.deletedCount > 0;
   }
 
-  /** Turns a disallowed chat back into a pending request. */
-  async disallowChat(id: string): Promise<void> {
+  /**
+   * Turns a disallowed chat back into a pending request.
+   *
+   * Returns the new request id, or null when the allowed chat is absent.
+   */
+  async disallowChat(id: string): Promise<string | null> {
+    if (!isObjectId(id)) return null;
     const chat = await this.allowedChatModel
       .findById(id)
       .lean<LeanDocument<AllowedChatSchemaClass> | null>()
       .exec();
-    if (chat === null) return;
+    if (chat === null) return null;
 
-    await this.chatRequestModel.create({
+    const created = await this.chatRequestModel.create({
       chat_id: chat.chat_id ?? null,
       bot: chat.bot,
       request_date: new Date(),
     });
     await this.allowedChatModel.deleteOne({ _id: chat._id });
+    return documentId(
+      created.toObject() as LeanDocument<ChatRequestSchemaClass>,
+    );
   }
 }
 

@@ -122,6 +122,18 @@ export interface ProcessingConfiguration {
   telegramTimeoutMs: number;
   /** Key used to decrypt Deye connection credentials at rest. */
   secretKey: string;
+  /**
+   * Public base URL of the back-end, used to build Telegram webhook URLs
+   * (`{base}api/tg/callback/{botId}`) on bot mutations (#218). Mirrors
+   * `TG_HOOK_BASE_URL` in the Python back-end; empty when unset, in which
+   * case webhook registration is skipped rather than aimed at a wrong host.
+   */
+  tgHookBaseUrl: string;
+  /**
+   * HS256 signing key for reporter JWTs minted by the user mutations (#218).
+   * Mirrors `JWT_SECRET_KEY` in the Python back-end (same shared `.env`).
+   */
+  jwtSecretKey: string;
   /** Interval between Deye polling ticks, in milliseconds (default 120s). */
   deyeFetchIntervalMs: number;
   /**
@@ -299,6 +311,8 @@ export const processingConfig = registerAs(
     telegramTimeoutMs: Number(process.env.TELEGRAM_TIMEOUT_MS ?? 10_000),
     /** Key used to decrypt Deye connection credentials at rest. */
     secretKey: String(process.env.SECRET_KEY ?? ""),
+    tgHookBaseUrl: String(process.env.TG_HOOK_BASE_URL ?? ""),
+    jwtSecretKey: String(process.env.JWT_SECRET_KEY ?? ""),
     /** Interval between Deye polling ticks, in milliseconds (default 120s). */
     deyeFetchIntervalMs: Number(process.env.DEYE_FETCH_INTERVAL ?? 120) * 1000,
     /** Days of station/ext/message-delivery history to keep (default 3). */

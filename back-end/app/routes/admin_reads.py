@@ -200,3 +200,52 @@ class _ActorClient:
         return await self._client.delete(
             path, actor_sub=self._sub, request_id=self._rid
         )
+
+
+async def after_mutation(
+    app: Any,
+    *,
+    public_event: str | None = None,
+    private_event: str | None = None,
+    refresh_reason: str | None = None,
+) -> None:
+    """Runs the back-end side-effects of a proxied mutation (#218).
+
+    The Processing owns the document write; the back-end owns telling
+    subscribers, exactly as the legacy services did:
+
+    * a public/private SSE broadcast (public events only while a snapshot
+      producer is active, mirroring `DashboardService._broadcast_if_enabled`);
+    * the legacy in-process snapshot refresh while the legacy producer owns
+      publishing;
+    * the fire-and-forget hint to the Processing when it owns publishing.
+
+    Best effort by design: a missing injector (a bare app in a test) or a
+    failed broadcast must not fail a write that already landed.
+    """
+    try:
+        from app.state import get_injector
+        from app.services.dashboard_snapshot.service import DashboardSnapshotService
+        from shared.services.events.service import EventsService
+
+        injector = get_injector(app)
+        if injector is None:
+            return
+
+        if public_event is not None:
+            producer_active = feature_flags.is_enabled(
+                FeatureFlag.DASHBOARD_SNAPSHOT_PUBLISH
+            ) or feature_flags.is_enabled(FeatureFlag.PROCESSING_PUBLISH_ENABLED)
+            if producer_active:
+                await injector.get(EventsService).broadcast_public(public_event)
+
+        if private_event is not None:
+            await injector.get(EventsService).broadcast_private(private_event)
+
+        if refresh_reason is not None:
+            snapshot_service = injector.get(DashboardSnapshotService)
+            if feature_flags.is_enabled(FeatureFlag.DASHBOARD_SNAPSHOT_PUBLISH):
+                await snapshot_service.refresh_and_publish()
+            await snapshot_service.notify_data_changed(refresh_reason)
+    except Exception as error:  # noqa: BLE001 - side-effects never fail the write
+        logger.warning("Post-mutation side-effects failed: %s", error)

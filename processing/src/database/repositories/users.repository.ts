@@ -21,11 +21,13 @@ export interface UserRecord {
 }
 
 /**
- * Read-only access to `users`.
+ * Access to `users`.
  *
- * Mirrors `UsersReadRepository` from `shared/python/shared/repositories/
- * implementations/users_read.py`. Every lookup filters on `is_active`, and the
- * list is **not paginated**.
+ * Reads mirror `UsersReadRepository` from `shared/python/shared/repositories/
+ * implementations/users_read.py` (every lookup filters on `is_active`, the
+ * list is **not paginated**); writes mirror `UsersRepository` from the
+ * back-end (Phase 6.2b, #218). Write lookups deliberately do **not** filter
+ * on `is_active`: the legacy write path edits inactive users too.
  */
 @Injectable()
 export class UsersRepository {
@@ -57,6 +59,50 @@ export class UsersRepository {
       .lean<LeanDocument<UserSchemaClass> | null>()
       .exec();
     return document === null ? null : toUserRecord(document);
+  }
+
+  /** Any user by id, active or not (write path), or null when absent. */
+  async getUserByIdForWrite(userId: string): Promise<UserRecord | null> {
+    if (!isObjectId(userId)) return null;
+    const document = await this.model
+      .findById(userId)
+      .lean<LeanDocument<UserSchemaClass> | null>()
+      .exec();
+    return document === null ? null : toUserRecord(document);
+  }
+
+  /** Any user by name, active or not (write path), or null when absent. */
+  async getUserByNameForWrite(userName: string): Promise<UserRecord | null> {
+    const document = await this.model
+      .findOne({ name: userName })
+      .lean<LeanDocument<UserSchemaClass> | null>()
+      .exec();
+    return document === null ? null : toUserRecord(document);
+  }
+
+  async createUser(data: Omit<UserSchemaClass, "_id">): Promise<UserRecord> {
+    const created = await this.model.create(data);
+    return toUserRecord(created.toObject() as LeanDocument<UserSchemaClass>);
+  }
+
+  /** Applies `data` to a user; null when absent or malformed. */
+  async updateUser(
+    userId: string,
+    data: Partial<UserSchemaClass>,
+  ): Promise<UserRecord | null> {
+    if (!isObjectId(userId)) return null;
+    const document = await this.model
+      .findByIdAndUpdate(userId, { $set: data }, { returnDocument: "after" })
+      .lean<LeanDocument<UserSchemaClass> | null>()
+      .exec();
+    return document === null ? null : toUserRecord(document);
+  }
+
+  /** Deletes a user; false when absent or malformed. */
+  async deleteUser(userId: string): Promise<boolean> {
+    if (!isObjectId(userId)) return false;
+    const result = await this.model.deleteOne({ _id: userId });
+    return result.deletedCount > 0;
   }
 
   async getUserByResetToken(token: string): Promise<UserRecord | null> {

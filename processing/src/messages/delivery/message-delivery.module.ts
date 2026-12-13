@@ -5,6 +5,7 @@ import { MessageRenderService } from "./message-render.service.js";
 import { MessageSenderRegistry } from "./message-sender-registry.js";
 import { TelegramInfoService } from "./telegram-info.service.js";
 import { TelegramSender } from "./telegram-sender.js";
+import { TelegramWebhookService } from "./telegram-webhook.service.js";
 import { MetricsModule } from "../../metrics/metrics.module.js";
 import { RepositoriesModule } from "../../database/repositories/repositories.module.js";
 import { MESSAGE_SENDERS } from "../../tokens.js";
@@ -25,6 +26,7 @@ import { MESSAGE_SENDERS } from "../../tokens.js";
     MessageRenderService,
     TelegramSender,
     TelegramInfoService,
+    TelegramWebhookService,
     {
       provide: MESSAGE_SENDERS,
       inject: [TelegramSender],
@@ -41,6 +43,7 @@ import { MESSAGE_SENDERS } from "../../tokens.js";
     MessageDeliveryJob,
     TelegramSender,
     TelegramInfoService,
+    TelegramWebhookService,
   ],
 })
 export class MessageDeliveryModule {}
