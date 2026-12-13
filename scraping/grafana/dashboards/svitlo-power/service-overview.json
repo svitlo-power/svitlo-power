@@ -127,7 +127,7 @@
       },
       "gridPos": {
         "h": 5,
-        "w": 6,
+        "w": 12,
         "x": 0,
         "y": 5
       },
@@ -156,72 +156,13 @@
           },
           "editorMode": "code",
           "expr": "sum by (service) (count_over_time({service=\"processing\", level=~\"error|warn\"}[5m])) or vector(0)",
-          "legendFormat": "{{__field.labels.service}}",
+          "legendFormat": "5m",
           "instant": true,
           "intervalMs": 1000,
           "maxDataPoints": 43200,
           "range": false,
           "refId": "A"
-        }
-      ],
-      "title": "Processing log errors / warnings (5m)",
-      "type": "stat"
-    },
-    {
-      "datasource": {
-        "type": "loki",
-        "uid": "loki"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "yellow",
-                "value": 1
-              },
-              {
-                "color": "red",
-                "value": 11
-              }
-            ]
-          }
         },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 5,
-        "w": 6,
-        "x": 6,
-        "y": 5
-      },
-      "id": 10,
-      "options": {
-        "colorMode": "background",
-        "graphMode": "area",
-        "justifyMode": "center",
-        "orientation": "vertical",
-        "percentChangeColorMode": "standard",
-        "reduceOptions": {
-          "calcs": ["lastNotNull"],
-          "fields": "",
-          "values": false
-        },
-        "showPercentChange": false,
-        "textMode": "value",
-        "wideLayout": true
-      },
-      "pluginVersion": "12.1.1",
-      "targets": [
         {
           "datasource": {
             "type": "loki",
@@ -229,15 +170,15 @@
           },
           "editorMode": "code",
           "expr": "sum by (service) (count_over_time({service=\"processing\", level=~\"error|warn\"}[$__range])) or vector(0)",
-          "legendFormat": "{{__field.labels.service}}",
+          "legendFormat": "range",
           "instant": true,
           "intervalMs": 1000,
           "maxDataPoints": 43200,
           "range": false,
-          "refId": "A"
+          "refId": "B"
         }
       ],
-      "title": "Processing log errors / warnings (range)",
+      "title": "Processing warns/errors — 5m / range",
       "type": "stat"
     },
     {
@@ -273,7 +214,7 @@
       },
       "gridPos": {
         "h": 5,
-        "w": 6,
+        "w": 12,
         "x": 12,
         "y": 5
       },
@@ -302,72 +243,13 @@
           },
           "editorMode": "code",
           "expr": "sum by (service) (count_over_time({service=\"app-back-end\", level=~\"error|warn\"}[5m])) or vector(0)",
-          "legendFormat": "{{__field.labels.service}}",
+          "legendFormat": "5m",
           "instant": true,
           "intervalMs": 1000,
           "maxDataPoints": 43200,
           "range": false,
           "refId": "A"
-        }
-      ],
-      "title": "App back-end log errors / warnings (5m)",
-      "type": "stat"
-    },
-    {
-      "datasource": {
-        "type": "loki",
-        "uid": "loki"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "yellow",
-                "value": 1
-              },
-              {
-                "color": "red",
-                "value": 11
-              }
-            ]
-          }
         },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 5,
-        "w": 6,
-        "x": 18,
-        "y": 5
-      },
-      "id": 11,
-      "options": {
-        "colorMode": "background",
-        "graphMode": "area",
-        "justifyMode": "center",
-        "orientation": "vertical",
-        "percentChangeColorMode": "standard",
-        "reduceOptions": {
-          "calcs": ["lastNotNull"],
-          "fields": "",
-          "values": false
-        },
-        "showPercentChange": false,
-        "textMode": "value",
-        "wideLayout": true
-      },
-      "pluginVersion": "12.1.1",
-      "targets": [
         {
           "datasource": {
             "type": "loki",
@@ -375,15 +257,15 @@
           },
           "editorMode": "code",
           "expr": "sum by (service) (count_over_time({service=\"app-back-end\", level=~\"error|warn\"}[$__range])) or vector(0)",
-          "legendFormat": "{{__field.labels.service}}",
+          "legendFormat": "range",
           "instant": true,
           "intervalMs": 1000,
           "maxDataPoints": 43200,
           "range": false,
-          "refId": "A"
+          "refId": "B"
         }
       ],
-      "title": "App back-end log errors / warnings (range)",
+      "title": "App back-end warns/errors — 5m / range",
       "type": "stat"
     },
     {
