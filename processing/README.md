@@ -41,6 +41,7 @@ Python producer, which stays authoritative.
 | `BOT_TIMEZONE`                               | `utc`                             | Timezone the message templates render in, mirroring the back-end's `BOT_TIMEZONE`. An unknown value falls back to UTC.                                                                                                   |
 | `TG_HOOK_BASE_URL`                           | _(unset)_                         | Public base URL of the back-end used to (un)register Telegram bot webhooks on bot mutations (Phase 6.2b). Unset disables webhook sync.                                                                                 |
 | `JWT_SECRET_KEY`                             | _(unset)_                         | HS256 signing key for reporter tokens minted on user mutations (Phase 6.2b). Must match the back-end's `JWT_SECRET_KEY` so the Python verifier accepts them.                                                              |
+| `DEYE_BASE_URL`, `DEYE_APP_ID`, `DEYE_APP_SECRET`, `DEYE_EMAIL`, `DEYE_PASSWORD`, `DEYE_SYNC_STATIONS_ON_POLL` | _(unset)_ | Legacy env-configured Deye connection, used only to seed the default `station_connections` row when the collection is empty (Phase 6.2b follow-up). Same shared `.env` as the back-end. |
 
 ## Message templates (Phase 6.1)
 
@@ -211,7 +212,13 @@ handling and the Deye `station_id` vs. `StationData.station_id` asymmetry in
 | `POST\|DELETE /internal/v1/allowed-chats[/{id}]`, `PATCH\|DELETE /internal/v1/chat-requests/{id}` | Chat approve/reject/disallow surface (Phase 6.2b) |
 | `POST\|PUT\|DELETE /internal/v1/messages[/{id}]`, `PATCH /internal/v1/messages/{id}/state` | Message mutations; `migrated` recomputed via preview (Phase 6.2b) |
 | `PATCH /internal/v1/push-topics/{key}`                       | Push-topic state toggle (Phase 6.2b)                                                |
-| `POST\|DELETE /internal/v1/ext-data[/{id}]`                  | Admin ext-data create/delete (Phase 6.2b; grid-reporter contract stays on the back-end) |
+| `POST\|DELETE /internal/v1/ext-data[/{id}]`                  | Admin ext-data create/delete (Phase 6.2b)                                           |
+| `POST /internal/v1/ext-data/grid-power`                      | Reporter grid-power insert (Phase 6.2b follow-up; back-end keeps the JWT check)     |
+| `POST /internal/v1/ext-devices/ping`                         | ESP32 ping: device upsert + grid-state transition (Phase 6.2b follow-up)            |
+| `POST /internal/v1/chats/incoming`                           | Telegram callback outcome + chat-request insert (Phase 6.2b follow-up)              |
+| `PATCH /internal/v1/messages/{id}/last-sent`                 | Delivery `last_sent_time` stamp (Phase 6.2b follow-up)                              |
+| `POST /internal/v1/visits/add`                               | Visit counter increment (Phase 6.2b follow-up)                                      |
+| `POST /internal/v1/push-devices/invalid-tokens`              | Purge FCM-rejected devices (Phase 6.2b follow-up)                                   |
 | `POST\|PUT\|DELETE /internal/v1/station-connections[/{id}]`  | Deye connection CRUD; secrets Fernet-encrypted (Phase 6.2b)                         |
 | `DELETE /internal/v1/push-devices/{id}`                      | Admin push-device delete (Phase 6.2b)                                               |
 
@@ -643,11 +650,11 @@ before 6.2a. **Rollback is a flag flip** (`FEATURE_<RESOURCE>_VIA_PROCESSING=fal
 failure surfaces as `502`/`503` from the proxy; it never silently falls back
 to MongoDB, so a broken cutover stays visible.
 
-Writes moved in 6.2b (see the next section); the grid-reporter contract
-survives unchanged: `POST /api/ext-data/grid-power` and
-`POST /api/ext-device/ping` stay on the back-end, as do the public push
-device/topic routes. The legacy MongoDB read code stays in place as the
-rollback path until each resource's cutover is verified in production;
+Writes moved in 6.2b (see the next section), including the reporter
+contracts (`POST /api/ext-data/grid-power`, `POST /api/ext-device/ping` —
+the back-end keeps the reporter JWT check and proxies the insert) and the
+public push device routes. The legacy MongoDB read code stays in place as
+the rollback path until each resource's cutover is verified in production;
 removing it is the 6.2b exit condition, not part of this issue.
 
 With the follow-up above, every DB-backed **read** route has a Processing
@@ -660,8 +667,8 @@ app-back-end no longer calls the back-end at all: its internal client targets
 Processing directly (reads, push-device mutations, snapshot refresh), and the
 back-end's `/internal/v1/app` surface is deleted. What still hits MongoDB
 directly in the back-end is the identity flows (login/refresh/password —
-Phase 7) and the visit counter write. Removing the legacy read/write code
-entirely is the 6.2b exit condition.
+Phase 7). Removing the legacy read/write code entirely is the 6.2b exit
+condition.
 
 ### Admin mutations (6.2b, #218)
 
@@ -685,7 +692,7 @@ issue).
 | Chats          | `FEATURE_CHATS_VIA_PROCESSING`    | approve/reject/disallow under `/api/chats`               |
 | Messages       | `FEATURE_MESSAGES_VIA_PROCESSING` | `POST/PUT /api/messages`, state patch, `DELETE /api/messages/{id}` (new) |
 | Push topics    | `FEATURE_PUSH_TOPICS_VIA_PROCESSING` | `PATCH /api/push/topics/{key}/state`                  |
-| Ext data       | `FEATURE_EXT_DATA_VIA_PROCESSING` | `POST /api/ext-data/create`, `DELETE /api/ext-data/delete/{id}` (grid-reporter `grid-power` untouched) |
+| Ext data       | `FEATURE_EXT_DATA_VIA_PROCESSING` | `POST /api/ext-data/create`, `DELETE /api/ext-data/delete/{id}`, reporter `POST /api/ext-data/grid-power` |
 | Station connections | `FEATURE_STATION_CONNECTIONS_VIA_PROCESSING` | `POST/PUT/DELETE /api/station-connections[/{id}]` |
 | Push devices   | `FEATURE_PUSH_DEVICES_VIA_PROCESSING` | `DELETE /api/push/devices/{id}` (admin delete only)  |
 
@@ -719,9 +726,26 @@ the back-end stay there: SSE broadcasts (`buildings_updated`,
 `station-change`, `config-change`, `settings-change`). Bot webhook
 (un)registration moved into Processing (`TG_HOOK_BASE_URL`); reporter JWTs
 are minted here with `JWT_SECRET_KEY`, byte-compatible with the Python
-verifier. What still writes MongoDB directly in the back-end after 6.2b:
-the identity flows (Phase 7), the visit counter, the grid-reporter
-contracts, push test-send/FCM, and the Telegram callback route.
+verifier.
+
+**Non-admin writes.** The remaining unconditional back-end writes also moved
+behind the same per-resource flags, without audit rows (they have no admin
+actor): visit increments (`POST /api/visit/add` → `POST /internal/v1/visits/add`),
+the reporter contracts (`grid-power`, ext-device `ping` — device upsert and
+grid-state transition in Processing, broadcasts stay in the back-end), the
+Telegram callback's chat-request insert (`POST /internal/v1/chats/incoming`;
+the pong reply stays in the back-end), the message `last_sent_time` stamp
+(`PATCH /internal/v1/messages/{id}/last-sent`, with a local-write fallback on
+failure), the public push-device routes (register/current/subscriptions/
+unregister — the endpoints app-back-end already used), and the FCM
+invalid-token purge (`POST /internal/v1/push-devices/invalid-tokens`, local
+fallback on failure). Push-topic seeding became the Beanie migration
+`20261213170000_seed_default_push_topics` (insert-missing-by-key, so
+production is untouched), and the default Deye connection seeding moved to
+`StationConnectionSeederService` on module init (the back-end `_migrate`
+writes stay for rollback, skipped while the flag is on). What still writes
+MongoDB directly in the back-end after 6.2b: only the identity flows
+(login/refresh/password — Phase 7) and the flag-off rollback paths.
 
 ## Development
 
