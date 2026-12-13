@@ -39,6 +39,8 @@ Python producer, which stays authoritative.
 | `DEYE_ASSUMED_OFFLINE_REPORTS`               | `2`                               | Missed reports before a station counts as offline                                                                                                                                                                        |
 | `PROCESSING_LOG_LEVEL`                       | `info`                            | Pino log level                                                                                                                                                                                                           |
 | `BOT_TIMEZONE`                               | `utc`                             | Timezone the message templates render in, mirroring the back-end's `BOT_TIMEZONE`. An unknown value falls back to UTC.                                                                                                   |
+| `TG_HOOK_BASE_URL`                           | _(unset)_                         | Public base URL of the back-end used to (un)register Telegram bot webhooks on bot mutations (Phase 6.2b). Unset disables webhook sync.                                                                                 |
+| `JWT_SECRET_KEY`                             | _(unset)_                         | HS256 signing key for reporter tokens minted on user mutations (Phase 6.2b). Must match the back-end's `JWT_SECRET_KEY` so the Python verifier accepts them.                                                              |
 
 ## Message templates (Phase 6.1)
 
@@ -200,6 +202,18 @@ handling and the Deye `station_id` vs. `StationData.station_id` asymmetry in
 | `GET /internal/v1/push-devices`                              | Registered push devices for the admin UI (6.2a follow-up)                           |
 | `GET /internal/v1/visits/stats`                              | Today's visit counters (6.2a follow-up)                                             |
 | `GET /internal/v1/users/by-name/{name}`                      | Active user by name for the auth profile read (6.2a follow-up)                      |
+| `POST\|PUT\|DELETE /internal/v1/buildings[/{id}]`            | Building mutations with audit diffs (Phase 6.2b)                                    |
+| `PATCH /internal/v1/stations/{id}`                           | Station save with SOC-override normalization (Phase 6.2b)                           |
+| `PUT /internal/v1/settings/{key}`, `POST /internal/v1/settings/bulk` | Setting writes; read-only keys answer 409 (Phase 6.2b)                    |
+| `PUT /internal/v1/dashboard-config`                          | Dashboard config save over its backing settings (Phase 6.2b)                        |
+| `POST\|PUT\|DELETE /internal/v1/bots[/{id}]`                  | Bot mutations incl. Telegram webhook sync (Phase 6.2b)                              |
+| `POST\|PUT\|DELETE /internal/v1/users[/{id}]`, `POST\|DELETE /internal/v1/users/{id}/reporter-token` | User mutations; reporter JWTs minted here (Phase 6.2b) |
+| `POST\|DELETE /internal/v1/allowed-chats[/{id}]`, `PATCH\|DELETE /internal/v1/chat-requests/{id}` | Chat approve/reject/disallow surface (Phase 6.2b) |
+| `POST\|PUT\|DELETE /internal/v1/messages[/{id}]`, `PATCH /internal/v1/messages/{id}/state` | Message mutations; `migrated` recomputed via preview (Phase 6.2b) |
+| `PATCH /internal/v1/push-topics/{key}`                       | Push-topic state toggle (Phase 6.2b)                                                |
+| `POST\|DELETE /internal/v1/ext-data[/{id}]`                  | Admin ext-data create/delete (Phase 6.2b; grid-reporter contract stays on the back-end) |
+| `POST\|PUT\|DELETE /internal/v1/station-connections[/{id}]`  | Deye connection CRUD; secrets Fernet-encrypted (Phase 6.2b)                         |
+| `DELETE /internal/v1/push-devices/{id}`                      | Admin push-device delete (Phase 6.2b)                                               |
 
 The full surface is published in
 [`contracts/processing-api.v1.openapi.json`](./contracts/processing-api.v1.openapi.json).
@@ -629,8 +643,8 @@ before 6.2a. **Rollback is a flag flip** (`FEATURE_<RESOURCE>_VIA_PROCESSING=fal
 failure surfaces as `502`/`503` from the proxy; it never silently falls back
 to MongoDB, so a broken cutover stays visible.
 
-Writes are untouched by 6.2a (they move in 6.2b), and the grid-reporter
-contract survives unchanged: `POST /api/ext-data/grid-power` and
+Writes moved in 6.2b (see the next section); the grid-reporter contract
+survives unchanged: `POST /api/ext-data/grid-power` and
 `POST /api/ext-device/ping` stay on the back-end, as do the public push
 device/topic routes. The legacy MongoDB read code stays in place as the
 rollback path until each resource's cutover is verified in production;
@@ -645,9 +659,70 @@ title is a documented deviation) and the public `GET /api/push/topics`. The
 app-back-end no longer calls the back-end at all: its internal client targets
 Processing directly (reads, push-device mutations, snapshot refresh), and the
 back-end's `/internal/v1/app` surface is deleted. What still hits MongoDB
-directly in the back-end is writes (6.2b), the identity flows
-(login/refresh/password — Phase 7) and the visit counter write. Removing the
-legacy read code entirely is the 6.2b exit condition.
+directly in the back-end is the identity flows (login/refresh/password —
+Phase 7) and the visit counter write. Removing the legacy read/write code
+entirely is the 6.2b exit condition.
+
+### Admin mutations (6.2b, #218)
+
+Every admin mutation moved behind this API one resource at a time, reusing
+the per-resource read flags from 6.2a (`FEATURE_<RESOURCE>_VIA_PROCESSING`):
+with the flag on, the back-end proxies the write to `/internal/v1` and keeps
+its SSE broadcasts and snapshot-refresh hints; with it off, the legacy
+MongoDB write path answers exactly as before. **Rollback is the same flag
+flip as for reads** — the legacy write code is deliberately retained until
+the 6.2b exit condition (deleting it is a later cleanup, not part of this
+issue).
+
+| Resource       | Flag                              | Legacy route(s) served through Processing when on        |
+| -------------- | --------------------------------- | -------------------------------------------------------- |
+| Buildings      | `FEATURE_BUILDINGS_VIA_PROCESSING` | `POST/PUT/DELETE /api/dashboard/buildings[/{id}]`       |
+| Stations       | `FEATURE_STATIONS_VIA_PROCESSING` | `PUT /api/stations/save`                                 |
+| Settings       | `FEATURE_SETTINGS_VIA_PROCESSING` | `PUT /api/settings/{key}`, `POST /api/settings/bulk`     |
+| Dashboard config | `FEATURE_DASHBOARD_CONFIG_VIA_PROCESSING` | `PUT /api/dashboard/config`                 |
+| Bots           | `FEATURE_BOTS_VIA_PROCESSING`     | `POST/PUT /api/bots[/save]`, `DELETE /api/bots/{id}` (new) |
+| Users          | `FEATURE_USERS_VIA_PROCESSING`    | `PUT /api/users/save` (upsert split into POST/PUT), `DELETE /api/users/{id}`, token generate/delete |
+| Chats          | `FEATURE_CHATS_VIA_PROCESSING`    | approve/reject/disallow under `/api/chats`               |
+| Messages       | `FEATURE_MESSAGES_VIA_PROCESSING` | `POST/PUT /api/messages`, state patch, `DELETE /api/messages/{id}` (new) |
+| Push topics    | `FEATURE_PUSH_TOPICS_VIA_PROCESSING` | `PATCH /api/push/topics/{key}/state`                  |
+| Ext data       | `FEATURE_EXT_DATA_VIA_PROCESSING` | `POST /api/ext-data/create`, `DELETE /api/ext-data/delete/{id}` (grid-reporter `grid-power` untouched) |
+| Station connections | `FEATURE_STATION_CONNECTIONS_VIA_PROCESSING` | `POST/PUT/DELETE /api/station-connections[/{id}]` |
+| Push devices   | `FEATURE_PUSH_DEVICES_VIA_PROCESSING` | `DELETE /api/push/devices/{id}` (admin delete only)  |
+
+**Audit log.** Every proxied mutation appends one row to the `audit_log`
+MongoDB **timeseries** collection (`timestamp` time field, `resource` meta
+field, second granularity): `actor_sub`, `action`, `resource`,
+`resource_id`, `timestamp`, `request_id` and `changes[]`. Each change is
+`{field, prev, next, type}` with the type of the new value
+(`string`/`number`/`boolean`/`date`/`object`/`array`/`null`); only fields
+that actually changed are recorded. Secret fields (tokens, passwords, API
+keys, app secrets) are recorded as `prev = next = "changed"` — values are
+never stored. Ordering is mutate → audit → ack: an audit failure fails the
+request (the write has already landed), so a missing audit row always means
+the mutation did not happen. Bulk settings write one row per updated key;
+dashboard-config writes one combined row with `<settingKey>.value` fields.
+
+> **Production note:** create `audit_log` as a timeseries collection before
+> the first proxied write, e.g.
+> `db.createCollection("audit_log", { timeseries: { timeField: "timestamp", metaField: "resource", granularity: "seconds" } })`.
+> Mongoose is configured with `autoCreate: false`, so a collection created
+> implicitly by the first insert would be a plain collection.
+
+The back-end forwards the acting admin as `X-Actor-Sub` (the JWT `sub`) and
+the correlation id as `X-Request-Id` (inbound header or a fresh UUID); the
+Processing guard attributes the audit row from those headers. Error policy
+is clean rather than legacy-compatible: unknown ids answer `404`, read-only
+settings / duplicate user names / in-use station connections answer `409`,
+and the proxy passes status and detail through. Side-effects that belong to
+the back-end stay there: SSE broadcasts (`buildings_updated`,
+`dashboard_config_updated`, `ext_data_updated`, `chats_updated`,
+`messages_updated`) and snapshot-refresh hints (`buildings-change`,
+`station-change`, `config-change`, `settings-change`). Bot webhook
+(un)registration moved into Processing (`TG_HOOK_BASE_URL`); reporter JWTs
+are minted here with `JWT_SECRET_KEY`, byte-compatible with the Python
+verifier. What still writes MongoDB directly in the back-end after 6.2b:
+the identity flows (Phase 7), the visit counter, the grid-reporter
+contracts, push test-send/FCM, and the Telegram callback route.
 
 ## Development
 
