@@ -150,3 +150,67 @@ class TestBuildingMutations:
 
         assert response.status_code == 200
         assert response.json() == {"success": True, "id": self.BUILDING_ID}
+
+
+class TestStationMutations:
+    STATION_ID = "507f1f77bcf86cd799439011"
+    PAYLOAD = {
+        "id": STATION_ID,
+        "enabled": True,
+        "order": 2,
+        "batteryCapacity": 12.5,
+        "alias": {"en": "Home"},
+        "dischargeTargetSoc": 15,
+        "chargeTargetSoc": 90,
+    }
+
+    def _app(self):
+        from app.routes.stations import register
+
+        app = FastAPI()
+        register(app)
+        app.dependency_overrides[jwt_required] = lambda: {"sub": "admin@example.com"}
+        return app
+
+    def test_save_proxies_patch_when_flag_on(self):
+        feature_flags.set_enabled(FeatureFlag.STATIONS_VIA_PROCESSING, True)
+        app = self._app()
+        stations = MagicMock()
+        stations.edit_station = AsyncMock()
+        _injector(
+            app,
+            StationsService=stations,
+            StationConnectionsService=MagicMock(),
+            Settings=_settings(),
+        )
+        stub = _client_stub(
+            patch={"return_value": {"success": True, "id": self.STATION_ID}}
+        )
+
+        with patch.object(admin_reads, "build_client", return_value=stub), \
+             patch("app.routes.stations.after_mutation", new=AsyncMock()) as after:
+            response = TestClient(app).put("/api/stations/save", json=self.PAYLOAD)
+
+        assert response.status_code == 200
+        assert response.json() == {"success": True, "id": self.STATION_ID}
+        path, payload = stub.patch.await_args.args
+        assert path == f"/internal/v1/stations/{self.STATION_ID}"
+        assert payload["batteryCapacity"] == 12.5
+        stations.edit_station.assert_not_awaited()
+        after.assert_awaited_once()
+
+    def test_save_uses_legacy_when_flag_off(self):
+        app = self._app()
+        stations = MagicMock()
+        stations.edit_station = AsyncMock()
+        _injector(
+            app,
+            StationsService=stations,
+            StationConnectionsService=MagicMock(),
+            Settings=_settings(),
+        )
+
+        response = TestClient(app).put("/api/stations/save", json=self.PAYLOAD)
+
+        assert response.status_code == 200
+        stations.edit_station.assert_awaited_once()
