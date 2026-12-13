@@ -809,6 +809,88 @@ class TestMessageMutations:
         service.create_message.assert_awaited_once()
 
 
+class TestExtDataMutations:
+    USER_ID = "507f1f77bcf86cd799439011"
+    DATA_ID = "507f1f77bcf86cd799439012"
+
+    def _app(self):
+        from app.routes.ext_data import register
+
+        app = FastAPI()
+        register(app)
+        app.dependency_overrides[jwt_required] = lambda: {"sub": "admin@example.com"}
+        return app
+
+    def test_create_proxies_and_broadcasts(self):
+        feature_flags.set_enabled(FeatureFlag.EXT_DATA_VIA_PROCESSING, True)
+        app = self._app()
+        service = MagicMock()
+        service.add_ext_data_by_user_id = AsyncMock()
+        _injector(app, ExtDataService=service, Settings=_settings())
+        stub = _client_stub(post={"return_value": {"id": "ext1"}})
+
+        with patch.object(admin_reads, "build_client", return_value=stub), \
+             patch("app.routes.ext_data.after_mutation", new=AsyncMock()) as after:
+            response = TestClient(app).post(
+                "/api/ext-data/create",
+                json={
+                    "user_id": self.USER_ID,
+                    "grid_state": True,
+                    "received_at": "2026-01-01T10:00:00Z",
+                },
+            )
+
+        assert response.status_code == 201
+        assert response.json() == {"status": "ok", "id": "ext1"}
+        path, payload = stub.post.await_args.args
+        assert path == "/internal/v1/ext-data"
+        assert payload["userId"] == self.USER_ID
+        assert payload["gridState"] is True
+        assert payload["receivedAt"] == "2026-01-01T10:00:00+00:00"
+        service.add_ext_data_by_user_id.assert_not_awaited()
+        after.assert_awaited_once()
+
+    def test_delete_proxies_and_broadcasts(self):
+        feature_flags.set_enabled(FeatureFlag.EXT_DATA_VIA_PROCESSING, True)
+        app = self._app()
+        service = MagicMock()
+        service.delete_ext_data = AsyncMock()
+        _injector(app, ExtDataService=service, Settings=_settings())
+        stub = _client_stub(
+            delete={"return_value": {"success": True, "id": "ext1"}}
+        )
+
+        with patch.object(admin_reads, "build_client", return_value=stub), \
+             patch("app.routes.ext_data.after_mutation", new=AsyncMock()) as after:
+            response = TestClient(app).delete(f"/api/ext-data/delete/{self.DATA_ID}")
+
+        assert response.status_code == 200
+        assert response.json() == {"status": "ok"}
+        path = stub.delete.await_args.args[0]
+        assert path == f"/internal/v1/ext-data/{self.DATA_ID}"
+        service.delete_ext_data.assert_not_awaited()
+        after.assert_awaited_once()
+
+    def test_create_uses_legacy_when_flag_off(self):
+        app = self._app()
+        service = MagicMock()
+        service.add_ext_data_by_user_id = AsyncMock(return_value="legacy1")
+        _injector(app, ExtDataService=service, Settings=_settings())
+
+        response = TestClient(app).post(
+            "/api/ext-data/create",
+            json={
+                "user_id": self.USER_ID,
+                "grid_state": False,
+                "received_at": "2026-01-01T10:00:00Z",
+            },
+        )
+
+        assert response.status_code == 201
+        assert response.json() == {"status": "ok", "id": "legacy1"}
+        service.add_ext_data_by_user_id.assert_awaited_once()
+
+
 class TestPushTopicMutations:
     def _app(self):
         from app.routes.push import register

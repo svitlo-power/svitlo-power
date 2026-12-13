@@ -1,11 +1,16 @@
 import logging
 from beanie import PydanticObjectId
-from fastapi import Body, FastAPI, Depends, HTTPException, Path, status
+from fastapi import Body, FastAPI, Depends, HTTPException, Path, Request, status
 from fastapi_injector import Injected
 from app.models.api import GridPowerRequest, ExtDataCreateRequest, ExtDataListRequest
 from app.services import ExtDataService
 from app.settings import Settings
-from app.routes.admin_reads import call_processing, via_processing
+from app.routes.admin_reads import (
+    after_mutation,
+    call_mutation,
+    call_processing,
+    via_processing,
+)
 from app.utils.jwt_dependencies import jwt_reporter_only, jwt_required
 from shared.features import FeatureFlag
 
@@ -68,9 +73,37 @@ def register(app: FastAPI):
     @app.post("/api/ext-data/create", status_code=status.HTTP_201_CREATED)
     async def create_ext_data(
         body: ExtDataCreateRequest = Body(...),
-        _ = Depends(jwt_required),
+        request: Request = None,
+        claims = Depends(jwt_required),
         ext_data_service = Injected(ExtDataService),
+        settings = Injected(Settings),
     ):
+        if via_processing(FeatureFlag.EXT_DATA_VIA_PROCESSING):
+            result = await call_mutation(
+                settings,
+                "extData.create",
+                claims,
+                request,
+                lambda client: client.post(
+                    "/internal/v1/ext-data",
+                    {
+                        "userId": str(body.user_id),
+                        "gridState": body.grid_state,
+                        "receivedAt": (
+                            body.received_at.isoformat()
+                            if body.received_at is not None
+                            else None
+                        ),
+                    },
+                ),
+            )
+            await after_mutation(
+                request.app,
+                public_event="ext_data_updated",
+                refresh_reason="station-change",
+            )
+            return { "status": "ok", "id": result["id"] }
+
         try:
             data_id = await ext_data_service.add_ext_data_by_user_id(
                 user_id    = body.user_id,
@@ -97,9 +130,26 @@ def register(app: FastAPI):
     @app.delete("/api/ext-data/delete/{data_id}")
     async def delete_ext_data(
         data_id: PydanticObjectId = Path(...),
-        _ = Depends(jwt_required),
+        request: Request = None,
+        claims = Depends(jwt_required),
         ext_data_service = Injected(ExtDataService),
+        settings = Injected(Settings),
     ):
+        if via_processing(FeatureFlag.EXT_DATA_VIA_PROCESSING):
+            await call_mutation(
+                settings,
+                "extData.delete",
+                claims,
+                request,
+                lambda client: client.delete(f"/internal/v1/ext-data/{data_id}"),
+            )
+            await after_mutation(
+                request.app,
+                public_event="ext_data_updated",
+                refresh_reason="station-change",
+            )
+            return {"status": "ok"}
+
         try:
             success = await ext_data_service.delete_ext_data(data_id)
 
