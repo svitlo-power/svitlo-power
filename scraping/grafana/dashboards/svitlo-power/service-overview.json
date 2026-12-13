@@ -74,7 +74,7 @@
       "id": 8,
       "options": {
         "colorMode": "background",
-        "graphMode": "none",
+        "graphMode": "area",
         "justifyMode": "center",
         "orientation": "vertical",
         "percentChangeColorMode": "standard",
@@ -84,7 +84,7 @@
           "values": false
         },
         "showPercentChange": false,
-        "textMode": "name",
+        "textMode": "value",
         "wideLayout": true
       },
       "pluginVersion": "12.1.1",
@@ -147,7 +147,7 @@
       "id": 9,
       "options": {
         "colorMode": "background",
-        "graphMode": "none",
+        "graphMode": "area",
         "justifyMode": "center",
         "orientation": "vertical",
         "percentChangeColorMode": "standard",
@@ -157,7 +157,7 @@
           "values": false
         },
         "showPercentChange": false,
-        "textMode": "name",
+        "textMode": "value",
         "wideLayout": true
       },
       "pluginVersion": "12.1.1",
