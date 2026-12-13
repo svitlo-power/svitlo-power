@@ -32,15 +32,25 @@ export interface AuditLogEntry {
  * The Processing writes one row per mutation after the mutation is applied
  * and before the response is acknowledged. A failed write propagates, so the
  * caller fails the request instead of acknowledging an unaudited mutation.
+ *
+ * The connection runs with `autoCreate: false` (the collections belong to
+ * the Python back-end), so Mongoose never creates `audit_log` — and the
+ * first insert would implicitly create a *plain* collection, losing the
+ * timeseries layout the schema declares. `ensureCollection` therefore
+ * creates it explicitly as timeseries before the first insert; an existing
+ * collection (timeseries or not) is left untouched.
  */
 @Injectable()
 export class AuditLogRepository {
+  private collectionEnsured = false;
+
   constructor(
     @InjectModel("AuditLog")
     private readonly model: Model<AuditLogDocument>,
   ) {}
 
   async append(entry: AuditLogEntry): Promise<void> {
+    await this.ensureCollection();
     await this.model.create({
       actor_sub: entry.actorSub,
       action: entry.action,
@@ -50,5 +60,23 @@ export class AuditLogRepository {
       request_id: entry.requestId,
       changes: entry.changes,
     } satisfies Omit<AuditLogSchemaClass, "_id">);
+  }
+
+  private async ensureCollection(): Promise<void> {
+    if (this.collectionEnsured) return;
+    try {
+      await this.model.db.createCollection("audit_log", {
+        timeseries: {
+          timeField: "timestamp",
+          metaField: "resource",
+          granularity: "seconds",
+        },
+      });
+    } catch (error) {
+      // NamespaceExists: the collection is already there (created by an
+      // earlier boot or by hand) — keep it as it is.
+      if ((error as { code?: number }).code !== 48) throw error;
+    }
+    this.collectionEnsured = true;
   }
 }

@@ -702,11 +702,10 @@ request (the write has already landed), so a missing audit row always means
 the mutation did not happen. Bulk settings write one row per updated key;
 dashboard-config writes one combined row with `<settingKey>.value` fields.
 
-> **Production note:** create `audit_log` as a timeseries collection before
-> the first proxied write, e.g.
-> `db.createCollection("audit_log", { timeseries: { timeField: "timestamp", metaField: "resource", granularity: "seconds" } })`.
-> Mongoose is configured with `autoCreate: false`, so a collection created
-> implicitly by the first insert would be a plain collection.
+> The collection is created automatically as timeseries on the first audit
+> write (`AuditLogRepository.ensureCollection`): the connection runs with
+> `autoCreate: false`, so without the explicit `createCollection` the first
+> insert would implicitly create a plain collection.
 
 The back-end forwards the acting admin as `X-Actor-Sub` (the JWT `sub`) and
 the correlation id as `X-Request-Id` (inbound header or a fresh UUID); the
