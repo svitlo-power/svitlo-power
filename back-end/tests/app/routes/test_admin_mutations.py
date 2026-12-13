@@ -214,3 +214,97 @@ class TestStationMutations:
 
         assert response.status_code == 200
         stations.edit_station.assert_awaited_once()
+
+
+class TestSettingMutations:
+    def _app(self):
+        from app.routes.settings import register
+
+        app = FastAPI()
+        register(app)
+        app.dependency_overrides[jwt_required] = lambda: {"sub": "admin@example.com"}
+        return app
+
+    def test_update_proxies_put_when_flag_on(self):
+        feature_flags.set_enabled(FeatureFlag.SETTINGS_VIA_PROCESSING, True)
+        app = self._app()
+        service = MagicMock()
+        service.set_value = AsyncMock()
+        _injector(app, SettingsService=service, Settings=_settings())
+        stub = _client_stub(
+            put={
+                "return_value": {
+                    "key": "some_key",
+                    "label": {"en": "Some"},
+                    "description": {"en": "Some setting"},
+                    "setting_type": "number",
+                    "default_value": 1,
+                    "value": 42,
+                    "validation": None,
+                    "editable": True,
+                    "category_id": "507f1f77bcf86cd799439011",
+                    "created_at": "2026-01-01T00:00:00",
+                    "updated_at": "2026-01-01T00:00:00",
+                }
+            }
+        )
+
+        with patch.object(admin_reads, "build_client", return_value=stub), \
+             patch("app.routes.settings.notify_settings_changed", new=AsyncMock()) as notify:
+            response = TestClient(app).put(
+                "/api/settings/some_key", json={"value": 42}
+            )
+
+        assert response.status_code == 200
+        assert response.json()["value"] == 42
+        path, payload = stub.put.await_args.args
+        assert path == "/internal/v1/settings/some_key"
+        assert payload == {"value": 42}
+        service.set_value.assert_not_awaited()
+        notify.assert_awaited_once()
+
+    def test_bulk_proxies_post_when_flag_on(self):
+        feature_flags.set_enabled(FeatureFlag.SETTINGS_VIA_PROCESSING, True)
+        app = self._app()
+        service = MagicMock()
+        service.bulk_update = AsyncMock()
+        _injector(app, SettingsService=service, Settings=_settings())
+        stub = _client_stub(post={"return_value": {"a": True, "b": False}})
+
+        with patch.object(admin_reads, "build_client", return_value=stub), \
+             patch("app.routes.settings.notify_settings_changed", new=AsyncMock()):
+            response = TestClient(app).post(
+                "/api/settings/bulk", json={"updates": {"a": 1, "b": 2}}
+            )
+
+        assert response.status_code == 200
+        assert response.json() == {"a": True, "b": False}
+        service.bulk_update.assert_not_awaited()
+
+    def test_update_uses_legacy_when_flag_off(self):
+        app = self._app()
+        from app.models.api import SettingResponse
+        from shared.models.localizable_value import LocalizableValue
+        from shared.models.system_setting import SystemSetting
+
+        setting = SystemSetting(
+            key="some_key",
+            label=LocalizableValue({"en": "Some"}),
+            description=LocalizableValue({"en": "Some setting"}),
+            setting_type="number",
+            default_value=1,
+            value=1,
+            category_id="507f1f77bcf86cd799439011",
+        )
+        service = MagicMock()
+        service.get_setting = AsyncMock(return_value=setting)
+        service.set_value = AsyncMock(return_value=setting)
+        _injector(app, SettingsService=service, Settings=_settings())
+
+        with patch("app.routes.settings.notify_settings_changed", new=AsyncMock()):
+            response = TestClient(app).put(
+                "/api/settings/some_key", json={"value": 42}
+            )
+
+        assert response.status_code == 200
+        service.set_value.assert_awaited_once()
