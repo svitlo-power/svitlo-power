@@ -1,0 +1,120 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: loki-logs
+    folder: Svitlo Power
+    interval: 1m
+    rules:
+      - uid: processing-log-errors
+        title: Processing log errors
+        condition: A
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: loki
+            model:
+              datasource:
+                type: loki
+                uid: loki
+              editorMode: code
+              expr: sum(count_over_time({service="processing", level="error"}[5m])) > 0
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+              range: false
+              refId: A
+        noDataState: OK
+        execErrState: Alerting
+        for: 0s
+        annotations:
+          summary: Processing logged errors in the last five minutes
+          description: The processing service emitted error-level logs in the last five minutes. Check Grafana Explore (Loki) filtered by service="processing", level="error".
+        labels:
+          severity: warning
+      - uid: processing-log-warnings
+        title: Processing log warnings
+        condition: A
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: loki
+            model:
+              datasource:
+                type: loki
+                uid: loki
+              editorMode: code
+              expr: sum(count_over_time({service="processing", level="warn"}[5m])) > 20
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+              range: false
+              refId: A
+        noDataState: OK
+        execErrState: Alerting
+        for: 2m
+        annotations:
+          summary: Processing logged many warnings in the last five minutes
+          description: The processing service emitted more than 20 warning-level logs in the last five minutes. Check Grafana Explore (Loki) filtered by service="processing", level="warn".
+        labels:
+          severity: warning
+      - uid: app-back-end-log-errors
+        title: App back-end log errors
+        condition: A
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: loki
+            model:
+              datasource:
+                type: loki
+                uid: loki
+              editorMode: code
+              expr: sum(count_over_time({service="app-back-end", level="error"}[5m])) > 0
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+              range: false
+              refId: A
+        noDataState: OK
+        execErrState: Alerting
+        for: 0s
+        annotations:
+          summary: App back-end logged errors in the last five minutes
+          description: The app-back-end service emitted error-level logs in the last five minutes. Check Grafana Explore (Loki) filtered by service="app-back-end", level="error".
+        labels:
+          severity: warning
+      - uid: app-back-end-log-warnings
+        title: App back-end log warnings
+        condition: A
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: loki
+            model:
+              datasource:
+                type: loki
+                uid: loki
+              editorMode: code
+              expr: sum(count_over_time({service="app-back-end", level="warn"}[5m])) > 20
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+              range: false
+              refId: A
+        noDataState: OK
+        execErrState: Alerting
+        for: 2m
+        annotations:
+          summary: App back-end logged many warnings in the last five minutes
+          description: The app-back-end service emitted more than 20 warning-level logs in the last five minutes. Check Grafana Explore (Loki) filtered by service="app-back-end", level="warn".
+        labels:
+          severity: warning

@@ -1,7 +1,8 @@
-# Local metrics
+# Local metrics and logs
 
 Start the application services first so the `svitlo-power_web_network` Docker
-network and their metrics endpoints exist. Then start Prometheus and Grafana:
+network and their metrics endpoints exist. Then start Prometheus, Loki, Alloy,
+and Grafana:
 
 ```powershell
 docker compose -f scraping\docker-compose.yml up -d
@@ -9,6 +10,8 @@ docker compose -f scraping\docker-compose.yml up -d
 
 - Grafana: http://localhost:3000 (default login: `admin` / `admin`)
 - Prometheus: http://localhost:9090
+- Loki: http://localhost:3100 (API only; query it through Grafana Explore)
+- Alloy: http://localhost:12345 (collector UI)
 
 Prometheus scrapes `/metrics` from the backend services on the shared Docker
 network every 15 seconds. The processing service uses port `9095`, the grid reporter
@@ -46,5 +49,31 @@ Stop only the monitoring services with:
 docker compose -f scraping\docker-compose.yml down
 ```
 
-Prometheus history and Grafana settings persist in named Docker volumes. Add
-`-v` to `down` only if you also want to remove those stored data volumes.
+Prometheus history, Loki logs, and Grafana settings persist in named Docker
+volumes. Add `-v` to `down` only if you also want to remove those stored data
+volumes.
+
+## Logs (Loki + Alloy)
+
+Grafana Alloy discovers the `processing` and `app-back-end` containers via the
+Docker socket, parses their pino JSON stdout, and pushes it to Loki. The
+`service` and `level` fields become Loki labels; `/health/ready` healthcheck
+noise is dropped in the Alloy pipeline. Query logs in Grafana Explore with the
+Loki datasource, for example:
+
+```logql
+{service="processing"}
+{service="app-back-end", level="warn"}
+{service="processing"} | json | reqId="..."
+```
+
+Retention is 30 days for both Prometheus (`--storage.tsdb.retention.time=30d`)
+and Loki (`retention_period: 720h` in `loki/loki-config.yaml`, enforced by the
+compactor). Local container logs are bounded separately by Docker's json-file
+rotation (`max-size: 10m`, `max-file: 30`) on the two services in the main
+`docker-compose.yml`; Loki is the durable copy.
+
+Provisioned alerts in `grafana/provisioning/alerting/loki-logs.yml` fire on
+error logs (any in 5m) and warning bursts (>20 in 5m) for both services. The
+Service Overview dashboard shows matching error/warning count badges at the
+top.

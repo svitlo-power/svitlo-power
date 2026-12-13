@@ -1,0 +1,81 @@
+discovery.docker "svitlo_power" {
+	host             = "unix:///var/run/docker.sock"
+	refresh_interval = "5s"
+}
+
+discovery.relabel "svitlo_power" {
+	targets = discovery.docker.svitlo_power.targets
+
+	rule {
+		source_labels = ["__meta_docker_container_name"]
+		regex         = "/(.*)"
+		target_label  = "container"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+		regex         = "(svitlo-power-processing|svitlo-power-app-back-end)"
+		action        = "keep"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+		target_label  = "service"
+	}
+}
+
+loki.source.docker "svitlo_power" {
+	host             = "unix:///var/run/docker.sock"
+	targets          = discovery.docker.svitlo_power.targets
+	forward_to       = [loki.process.svitlo_power.receiver]
+	relabel_rules    = discovery.relabel.svitlo_power.rules
+	refresh_interval = "5s"
+}
+
+loki.process "svitlo_power" {
+	// Pino emits numeric levels (30=info, 40=warn, 50=error); map them to
+	// names so LogQL can filter on level="warn" etc.
+	stage.json {
+		expressions = {
+			level   = "level",
+			service = "service",
+			reqId   = "reqId",
+			msg     = "msg",
+		}
+	}
+
+	stage.template {
+		source   = "level_name"
+		template = "{{ if eq .level \"30\" }}info{{ else if eq .level \"40\" }}warn{{ else if eq .level \"50\" }}error{{ else if eq .level \"60\" }}fatal{{ else if eq .level \"20\" }}debug{{ else if eq .level \"10\" }}trace{{ else }}unknown{{ end }}"
+	}
+
+	stage.labels {
+		values = {
+			level   = "level_name",
+			service = "",
+		}
+	}
+
+	// Healthchecks hit /health/ready and /health/live every 10s; without
+	// this filter they dominate log volume and drown real application logs.
+	stage.match {
+		selector = "{service=\"processing\"} |~ \".*/health/(ready|live).*\""
+
+		action = "drop"
+	}
+
+	stage.match {
+		selector = "{service=\"app-back-end\"} |~ \".*/health/(ready|live).*\""
+
+		action = "drop"
+	}
+
+	forward_to = [loki.write.default.receiver]
+}
+
+loki.write "default" {
+	endpoint {
+		url = "http://loki:3100/loki/api/v1/push"
+	}
+	external_labels = {}
+}

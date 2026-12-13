@@ -65,17 +65,50 @@ const positiveInteger = (
   fallback: number,
 ) => integerSetting(env, key, fallback, 1);
 
+const PINO_LEVELS = [
+  "trace",
+  "debug",
+  "info",
+  "warn",
+  "error",
+  "fatal",
+  "silent",
+] as const;
+
+/**
+ * Production log floor: `warn` minimum, relaxed to `info` when the shared
+ * `DEBUG` flag is on. Verbose levels in production flood Loki and the local
+ * json-file logs, so anything below the floor is clamped up. Non-production
+ * environments keep the configured level untouched.
+ */
+export function resolveLogLevel(
+  env: Record<string, unknown>,
+  configured: string,
+): string {
+  if (env.NODE_ENV !== "production") return configured;
+  const floor =
+    String(env.DEBUG ?? "").toLowerCase() === "true" ? "info" : "warn";
+  const configuredIndex = PINO_LEVELS.indexOf(
+    configured as (typeof PINO_LEVELS)[number],
+  );
+  const floorIndex = PINO_LEVELS.indexOf(floor);
+  return configuredIndex >= 0 && configuredIndex < floorIndex
+    ? floor
+    : configured;
+}
+
 export function validateEnvironment(
   env: Record<string, unknown>,
 ): Record<string, unknown> {
-  const logLevel = String(env.APP_LOG_LEVEL ?? "info");
+  const configuredLogLevel = String(env.APP_LOG_LEVEL ?? "info");
   if (
     !["trace", "debug", "info", "warn", "error", "fatal", "silent"].includes(
-      logLevel,
+      configuredLogLevel,
     )
   ) {
     throw new Error("APP_LOG_LEVEL must be a valid Pino level");
   }
+  const logLevel = resolveLogLevel(env, configuredLogLevel);
   return {
     ...env,
     PORT: positiveInteger(env, "PORT", 8000),
@@ -150,7 +183,7 @@ export const appConfig = registerAs("app", (): AppConfiguration => ({
   apiDocsEnabled:
     process.env.API_DOCS_ENABLED === "true" &&
     process.env.NODE_ENV !== "production",
-  logLevel: process.env.APP_LOG_LEVEL ?? "info",
+  logLevel: resolveLogLevel(process.env, process.env.APP_LOG_LEVEL ?? "info"),
   prettyLogs:
     process.env.APP_LOG_PRETTY === "true" &&
     process.env.NODE_ENV !== "production",
