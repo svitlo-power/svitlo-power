@@ -165,6 +165,17 @@ export class StationsRepository {
     return this.model.countDocuments({ connection_id: connectionId });
   }
 
+  /**
+   * Attaches every station without a connection to `connectionId`. Mirrors
+   * `StationsRepository.assign_connection_to_unassigned` (startup seeding).
+   */
+  async assignConnectionToUnassigned(connectionId: string): Promise<void> {
+    await this.model.updateMany(
+      { connection_id: null },
+      { $set: { connection_id: toObjectId(connectionId) } },
+    );
+  }
+
   /** One station by its Deye `station_id`, or null when absent. */
   async getStationByDeyeId(
     deyeStationId: number,

@@ -137,6 +137,18 @@ export interface ProcessingConfiguration {
   /** Interval between Deye polling ticks, in milliseconds (default 120s). */
   deyeFetchIntervalMs: number;
   /**
+   * Legacy env-configured Deye connection, used only to seed the default
+   * `station_connections` row when the collection is empty (#218). Mirrors
+   * the `DEYE_*` settings of the Python back-end (same shared `.env`); empty
+   * when unset, in which case seeding is skipped.
+   */
+  deyeBaseUrl: string;
+  deyeAppId: string;
+  deyeAppSecret: string;
+  deyeEmail: string;
+  deyePassword: string;
+  deyeSyncStationsOnPoll: boolean;
+  /**
    * Phase 6 capability ownership, with per-capability polarity. See
    * {@link readCapabilityFlags}.
    */
@@ -315,6 +327,14 @@ export const processingConfig = registerAs(
     jwtSecretKey: String(process.env.JWT_SECRET_KEY ?? ""),
     /** Interval between Deye polling ticks, in milliseconds (default 120s). */
     deyeFetchIntervalMs: Number(process.env.DEYE_FETCH_INTERVAL ?? 120) * 1000,
+    deyeBaseUrl: String(process.env.DEYE_BASE_URL ?? ""),
+    deyeAppId: String(process.env.DEYE_APP_ID ?? ""),
+    deyeAppSecret: String(process.env.DEYE_APP_SECRET ?? ""),
+    deyeEmail: String(process.env.DEYE_EMAIL ?? ""),
+    deyePassword: String(process.env.DEYE_PASSWORD ?? ""),
+    deyeSyncStationsOnPoll:
+      String(process.env.DEYE_SYNC_STATIONS_ON_POLL ?? "").toLowerCase() ===
+      "true",
     /** Days of station/ext/message-delivery history to keep (default 3). */
     statisticKeepDays: Number(process.env.STATISTIC_KEEP_DAYS ?? 3),
     capabilities: readCapabilityFlags(process.env),

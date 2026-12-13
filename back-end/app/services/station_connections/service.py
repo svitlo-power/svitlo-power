@@ -8,6 +8,7 @@ from injector import inject
 from app.repositories import IStationConnectionsRepository, IStationsRepository
 from app.settings import Settings
 from app.utils.crypto import SecretCipher, InvalidToken
+from shared.features import feature_flags, FeatureFlag
 from shared.models import StationConnection
 from ..deye_api import DeyeApiService, DeyeConfig
 
@@ -35,7 +36,10 @@ class StationConnectionsService:
         self._clients: dict[PydanticObjectId, DeyeApiService] = {}
 
     async def init(self):
-        await self._migrate()
+        # The seeding writes moved to the Processing (#218); behind the
+        # flag this service only loads its in-memory cache.
+        if not feature_flags.is_enabled(FeatureFlag.STATION_CONNECTIONS_VIA_PROCESSING):
+            await self._migrate()
         connections = await self._connections_repo.get_connections()
         self._connections = {c.id: c for c in connections}
 

@@ -13,6 +13,48 @@ from shared.models.station_connection import StationConnection
 
 
 class TestStationConnectionsServiceInit:
+    @pytest.mark.asyncio
+    async def test_init_skips_seeding_when_processing_owns_connections(self):
+        from shared.features import feature_flags, FeatureFlag
+
+        mock_settings = MagicMock()
+        mock_settings.SECRET_KEY = "test-secret-key-for-testing-only-32chars!"
+        mock_connections_repo = MagicMock()
+        mock_connections_repo.get_connections = AsyncMock(return_value=[])
+        mock_stations_repo = MagicMock()
+        mock_session = MagicMock()
+
+        service = StationConnectionsService(mock_settings, mock_connections_repo, mock_stations_repo, mock_session)
+        service._migrate = AsyncMock()
+
+        feature_flags.set_enabled(FeatureFlag.STATION_CONNECTIONS_VIA_PROCESSING, True)
+        try:
+            await service.init()
+        finally:
+            feature_flags.set_enabled(FeatureFlag.STATION_CONNECTIONS_VIA_PROCESSING, False)
+
+        service._migrate.assert_not_awaited()
+        mock_connections_repo.get_connections.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_init_seeds_when_flag_off(self):
+        from shared.features import feature_flags, FeatureFlag
+
+        mock_settings = MagicMock()
+        mock_settings.SECRET_KEY = "test-secret-key-for-testing-only-32chars!"
+        mock_connections_repo = MagicMock()
+        mock_connections_repo.get_connections = AsyncMock(return_value=[])
+        mock_stations_repo = MagicMock()
+        mock_session = MagicMock()
+
+        service = StationConnectionsService(mock_settings, mock_connections_repo, mock_stations_repo, mock_session)
+        service._migrate = AsyncMock()
+
+        feature_flags.set_enabled(FeatureFlag.STATION_CONNECTIONS_VIA_PROCESSING, False)
+        await service.init()
+
+        service._migrate.assert_awaited_once()
+
     def test_init_stores_dependencies(self):
         mock_settings = MagicMock()
         mock_settings.SECRET_KEY = "test-secret-key-for-testing-only-32chars!"
