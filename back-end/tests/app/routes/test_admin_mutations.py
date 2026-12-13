@@ -450,3 +450,131 @@ class TestBotMutations:
         response = TestClient(app).delete(f"/api/bots/{self.BOT_ID}")
 
         assert response.status_code == 404
+
+
+class TestUserMutations:
+    USER_ID = "507f1f77bcf86cd799439011"
+
+    def _app(self):
+        from app.routes.users import register
+
+        app = FastAPI()
+        register(app)
+        app.dependency_overrides[jwt_required] = lambda: {"sub": "admin@example.com"}
+        return app
+
+    def test_save_without_id_creates_via_processing(self):
+        feature_flags.set_enabled(FeatureFlag.USERS_VIA_PROCESSING, True)
+        app = self._app()
+        service = MagicMock()
+        service.save_user = AsyncMock()
+        _injector(app, UsersService=service, Settings=_settings())
+        stub = _client_stub(
+            post={"return_value": {"id": self.USER_ID, "resetToken": "reset-1"}}
+        )
+
+        with patch.object(admin_reads, "build_client", return_value=stub):
+            response = TestClient(app).put(
+                "/api/users/save",
+                json={"name": "alice", "isActive": True, "isReporter": False},
+            )
+
+        assert response.status_code == 200
+        assert response.json() == {
+            "success": True,
+            "id": self.USER_ID,
+            "resetToken": "reset-1",
+        }
+        path, _payload = stub.post.await_args.args
+        assert path == "/internal/v1/users"
+        service.save_user.assert_not_awaited()
+
+    def test_save_with_id_updates_via_processing(self):
+        feature_flags.set_enabled(FeatureFlag.USERS_VIA_PROCESSING, True)
+        app = self._app()
+        _injector(app, UsersService=MagicMock(), Settings=_settings())
+        stub = _client_stub(
+            put={"return_value": {"success": True, "id": self.USER_ID}}
+        )
+
+        with patch.object(admin_reads, "build_client", return_value=stub):
+            response = TestClient(app).put(
+                "/api/users/save",
+                json={
+                    "id": self.USER_ID,
+                    "name": "alice",
+                    "isActive": True,
+                    "isReporter": True,
+                    "reportMode": "event",
+                },
+            )
+
+        assert response.status_code == 200
+        assert response.json() == {
+            "success": True,
+            "id": self.USER_ID,
+            "resetToken": None,
+        }
+        path, _payload = stub.put.await_args.args
+        assert path == f"/internal/v1/users/{self.USER_ID}"
+
+    def test_delete_proxies_when_flag_on(self):
+        feature_flags.set_enabled(FeatureFlag.USERS_VIA_PROCESSING, True)
+        app = self._app()
+        _injector(app, UsersService=MagicMock(), Settings=_settings())
+        stub = _client_stub(
+            delete={"return_value": {"success": True, "id": self.USER_ID}}
+        )
+
+        with patch.object(admin_reads, "build_client", return_value=stub):
+            response = TestClient(app).delete(f"/api/users/delete/{self.USER_ID}")
+
+        assert response.status_code == 200
+        assert response.json() == {"success": True}
+
+    def test_generate_token_proxies_when_flag_on(self):
+        feature_flags.set_enabled(FeatureFlag.USERS_VIA_PROCESSING, True)
+        app = self._app()
+        _injector(app, UsersService=MagicMock(), Settings=_settings())
+        stub = _client_stub(post={"return_value": {"token": "tok-1"}})
+
+        with patch.object(admin_reads, "build_client", return_value=stub):
+            response = TestClient(app).post(
+                f"/api/users/generate-token/{self.USER_ID}"
+            )
+
+        assert response.status_code == 200
+        assert response.json() == {"success": True, "token": "tok-1"}
+        path, _payload = stub.post.await_args.args
+        assert path == f"/internal/v1/users/{self.USER_ID}/reporter-token"
+
+    def test_delete_token_proxies_when_flag_on(self):
+        feature_flags.set_enabled(FeatureFlag.USERS_VIA_PROCESSING, True)
+        app = self._app()
+        _injector(app, UsersService=MagicMock(), Settings=_settings())
+        stub = _client_stub(
+            delete={"return_value": {"success": True, "id": self.USER_ID}}
+        )
+
+        with patch.object(admin_reads, "build_client", return_value=stub):
+            response = TestClient(app).delete(
+                f"/api/users/delete-token/{self.USER_ID}"
+            )
+
+        assert response.status_code == 200
+        assert response.json() == {"success": True}
+
+    def test_save_uses_legacy_when_flag_off(self):
+        app = self._app()
+        service = MagicMock()
+        service.save_user = AsyncMock(return_value=(self.USER_ID, "reset-legacy"))
+        _injector(app, UsersService=service, Settings=_settings())
+
+        response = TestClient(app).put(
+            "/api/users/save",
+            json={"name": "alice", "isActive": True, "isReporter": False},
+        )
+
+        assert response.status_code == 200
+        assert response.json()["resetToken"] == "reset-legacy"
+        service.save_user.assert_awaited_once()
