@@ -578,3 +578,88 @@ class TestUserMutations:
         assert response.status_code == 200
         assert response.json()["resetToken"] == "reset-legacy"
         service.save_user.assert_awaited_once()
+
+
+class TestChatMutations:
+    CHAT_ID = "507f1f77bcf86cd799439011"
+
+    def _app(self):
+        from app.routes.chats import register
+
+        app = FastAPI()
+        register(app)
+        app.dependency_overrides[jwt_required] = lambda: {"sub": "admin@example.com"}
+        return app
+
+    def test_approve_proxies_state_patch(self):
+        feature_flags.set_enabled(FeatureFlag.CHATS_VIA_PROCESSING, True)
+        app = self._app()
+        service = MagicMock()
+        service.approve_chat_request = AsyncMock()
+        _injector(app, ChatsService=service, Settings=_settings())
+        stub = _client_stub(
+            patch={"return_value": {"success": True, "id": self.CHAT_ID}}
+        )
+
+        with patch.object(admin_reads, "build_client", return_value=stub), \
+             patch("app.routes.chats.after_mutation", new=AsyncMock()) as after:
+            response = TestClient(app).patch(
+                "/api/chats/approve", json={"id": self.CHAT_ID}
+            )
+
+        assert response.status_code == 200
+        assert response.json() == {"ok": True}
+        path, payload = stub.patch.await_args.args
+        assert path == f"/internal/v1/chat-requests/{self.CHAT_ID}"
+        assert payload == {"state": "approved"}
+        service.approve_chat_request.assert_not_awaited()
+        after.assert_awaited_once()
+
+    def test_reject_proxies_state_patch(self):
+        feature_flags.set_enabled(FeatureFlag.CHATS_VIA_PROCESSING, True)
+        app = self._app()
+        _injector(app, ChatsService=MagicMock(), Settings=_settings())
+        stub = _client_stub(
+            patch={"return_value": {"success": True, "id": self.CHAT_ID}}
+        )
+
+        with patch.object(admin_reads, "build_client", return_value=stub), \
+             patch("app.routes.chats.after_mutation", new=AsyncMock()):
+            response = TestClient(app).patch(
+                "/api/chats/reject", json={"id": self.CHAT_ID}
+            )
+
+        assert response.status_code == 200
+        _path, payload = stub.patch.await_args.args
+        assert payload == {"state": "rejected"}
+
+    def test_disallow_proxies_allowed_chat_delete(self):
+        feature_flags.set_enabled(FeatureFlag.CHATS_VIA_PROCESSING, True)
+        app = self._app()
+        _injector(app, ChatsService=MagicMock(), Settings=_settings())
+        stub = _client_stub(
+            delete={"return_value": {"success": True, "id": self.CHAT_ID}}
+        )
+
+        with patch.object(admin_reads, "build_client", return_value=stub), \
+             patch("app.routes.chats.after_mutation", new=AsyncMock()):
+            response = TestClient(app).patch(
+                "/api/chats/disallow", json={"id": self.CHAT_ID}
+            )
+
+        assert response.status_code == 200
+        path = stub.delete.await_args.args[0]
+        assert path == f"/internal/v1/allowed-chats/{self.CHAT_ID}"
+
+    def test_approve_uses_legacy_when_flag_off(self):
+        app = self._app()
+        service = MagicMock()
+        service.approve_chat_request = AsyncMock()
+        _injector(app, ChatsService=service, Settings=_settings())
+
+        response = TestClient(app).patch(
+            "/api/chats/approve", json={"id": self.CHAT_ID}
+        )
+
+        assert response.status_code == 200
+        service.approve_chat_request.assert_awaited_once()
