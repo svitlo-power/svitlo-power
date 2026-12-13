@@ -1034,6 +1034,117 @@ class TestPushTopicMutations:
         assert response.json() == {"success": True}
         service.delete_device.assert_awaited_once()
 
+    def test_register_device_proxies_when_flag_on(self):
+        feature_flags.set_enabled(FeatureFlag.PUSH_DEVICES_VIA_PROCESSING, True)
+        app = self._app()
+        service = MagicMock()
+        service.register_device = AsyncMock()
+        _injector(app, PushService=service, Settings=_settings())
+        device = {
+            "id": "507f1f77bcf86cd799439014",
+            "platform": "android",
+            "language": "uk",
+            "enabled": True,
+            "disabledTopics": [],
+            "buildings": [],
+            "appVersion": "1.0.0",
+            "createdAt": "2026-01-01T10:00:00",
+            "lastSeen": "2026-01-01T10:00:00",
+        }
+        stub = _client_stub(post={"return_value": device})
+
+        with patch.object(admin_reads, "build_client", return_value=stub):
+            response = TestClient(app).post(
+                "/api/push/devices",
+                json={"token": "tok-1", "platform": "android"},
+            )
+
+        assert response.status_code == 200
+        assert response.json()["id"] == device["id"]
+        path, payload = stub.post.await_args.args
+        assert path == "/internal/v1/push-devices/register"
+        assert payload["token"] == "tok-1"
+        service.register_device.assert_not_awaited()
+
+    def test_subscriptions_proxies_when_flag_on(self):
+        feature_flags.set_enabled(FeatureFlag.PUSH_DEVICES_VIA_PROCESSING, True)
+        app = self._app()
+        service = MagicMock()
+        service.update_subscriptions = AsyncMock()
+        _injector(app, PushService=service, Settings=_settings())
+        device = {
+            "id": "507f1f77bcf86cd799439014",
+            "platform": "android",
+            "language": "uk",
+            "enabled": False,
+            "disabledTopics": ["outages"],
+            "buildings": [],
+            "appVersion": None,
+            "createdAt": "2026-01-01T10:00:00",
+            "lastSeen": "2026-01-01T10:00:00",
+        }
+        stub = _client_stub(post={"return_value": device})
+
+        with patch.object(admin_reads, "build_client", return_value=stub):
+            response = TestClient(app).post(
+                "/api/push/devices/subscriptions",
+                json={"token": "tok-1", "enabled": False, "disabledTopics": ["outages"]},
+            )
+
+        assert response.status_code == 200
+        path, payload = stub.post.await_args.args
+        assert path == "/internal/v1/push-devices/subscriptions"
+        assert payload["enabled"] is False
+        service.update_subscriptions.assert_not_awaited()
+
+    def test_unregister_proxies_when_flag_on(self):
+        feature_flags.set_enabled(FeatureFlag.PUSH_DEVICES_VIA_PROCESSING, True)
+        app = self._app()
+        service = MagicMock()
+        service.unregister_device = AsyncMock()
+        _injector(app, PushService=service, Settings=_settings())
+        stub = _client_stub(post={"return_value": {"success": True}})
+
+        with patch.object(admin_reads, "build_client", return_value=stub):
+            response = TestClient(app).post(
+                "/api/push/devices/unregister", json={"token": "tok-1"}
+            )
+
+        assert response.status_code == 200
+        assert response.json() == {"success": True}
+        path, payload = stub.post.await_args.args
+        assert path == "/internal/v1/push-devices/unregister"
+        assert payload == {"token": "tok-1"}
+        service.unregister_device.assert_not_awaited()
+
+    def test_register_device_uses_legacy_when_flag_off(self):
+        from datetime import datetime
+
+        from app.models.api import PushDeviceResponse
+
+        app = self._app()
+        service = MagicMock()
+        device = PushDeviceResponse(
+            id="507f1f77bcf86cd799439014",
+            platform="android",
+            language="uk",
+            enabled=True,
+            disabledTopics=[],
+            buildings=[],
+            appVersion="1.0.0",
+            createdAt=datetime(2026, 1, 1, 10, 0, 0),
+            lastSeen=datetime(2026, 1, 1, 10, 0, 0),
+        )
+        service.register_device = AsyncMock(return_value=device)
+        _injector(app, PushService=service, Settings=_settings())
+
+        response = TestClient(app).post(
+            "/api/push/devices", json={"token": "tok-1", "platform": "android"}
+        )
+
+        assert response.status_code == 200
+        service.register_device.assert_awaited_once()
+
 
 class TestExtDevicePingMutations:
     PAYLOAD = {

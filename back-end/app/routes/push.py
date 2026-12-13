@@ -35,7 +35,17 @@ def register(app: FastAPI):
     async def register_device(
         body: PushDeviceRegisterRequest,
         push = Injected(PushService),
+        settings = Injected(Settings),
     ) -> PushDeviceResponse:
+        if via_processing(FeatureFlag.PUSH_DEVICES_VIA_PROCESSING):
+            return await call_processing(
+                settings,
+                "pushDevices.register",
+                lambda client: client.post(
+                    "/internal/v1/push-devices/register",
+                    body.model_dump(by_alias=True, mode="json"),
+                ),
+            )
         return await push.register_device(body)
 
 
@@ -43,7 +53,16 @@ def register(app: FastAPI):
     async def get_device(
         body: PushDeviceTokenRequest,
         push = Injected(PushService),
+        settings = Injected(Settings),
     ) -> PushDeviceResponse:
+        if via_processing(FeatureFlag.PUSH_DEVICES_VIA_PROCESSING):
+            return await call_processing(
+                settings,
+                "pushDevices.current",
+                lambda client: client.post(
+                    "/internal/v1/push-devices/current", {"token": body.token}
+                ),
+            )
         device = await push.get_device(body.token)
         if not device:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Device not registered")
@@ -54,7 +73,17 @@ def register(app: FastAPI):
     async def update_subscriptions(
         body: PushDeviceSubscriptionsRequest,
         push = Injected(PushService),
+        settings = Injected(Settings),
     ) -> PushDeviceResponse:
+        if via_processing(FeatureFlag.PUSH_DEVICES_VIA_PROCESSING):
+            return await call_processing(
+                settings,
+                "pushDevices.subscriptions",
+                lambda client: client.post(
+                    "/internal/v1/push-devices/subscriptions",
+                    body.model_dump(by_alias=True, mode="json"),
+                ),
+            )
         device = await push.update_subscriptions(body)
         if not device:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Device not registered")
@@ -65,7 +94,16 @@ def register(app: FastAPI):
     async def unregister_device(
         body: PushDeviceTokenRequest,
         push = Injected(PushService),
+        settings = Injected(Settings),
     ):
+        if via_processing(FeatureFlag.PUSH_DEVICES_VIA_PROCESSING):
+            return await call_processing(
+                settings,
+                "pushDevices.unregister",
+                lambda client: client.post(
+                    "/internal/v1/push-devices/unregister", {"token": body.token}
+                ),
+            )
         await push.unregister_device(body.token)
         return { 'success': True }
 
@@ -96,8 +134,7 @@ def register(app: FastAPI):
     ) -> List[PushTopicAdminResponse]:
         if via_processing(FeatureFlag.PUSH_TOPICS_VIA_PROCESSING):
             # Both topic reads (public enabled list above and this admin
-            # list) proxy to Processing behind the same flag. The device
-            # routes stay on the back-end.
+            # list) proxy to Processing behind the same flag.
             return await call_processing(
                 settings,
                 "pushTopics.list",
