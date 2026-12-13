@@ -2322,6 +2322,53 @@
         "tags": ["internal-v1"]
       }
     },
+    "/internal/v1/chats/incoming": {
+      "post": {
+        "operationId": "AdminReadController_handleIncomingChatMessage",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IncomingChatMessageRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "outcome": "requested"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or unconfigured `INTERNAL_API_TOKEN`. The Processing fails closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal-token": []
+          }
+        ],
+        "summary": "Incoming Telegram chat message: `ignored` (hook disabled), `allowed` (the back-end pongs), or `requested` (a chat request was recorded).",
+        "tags": ["internal-v1"]
+      }
+    },
     "/internal/v1/messages": {
       "get": {
         "operationId": "AdminReadController_listMessages",
@@ -5107,6 +5154,20 @@
           "botName",
           "requestDate"
         ]
+      },
+      "IncomingChatMessageRequestDto": {
+        "type": "object",
+        "properties": {
+          "chatId": {
+            "type": "string",
+            "description": "Telegram chat id."
+          },
+          "botId": {
+            "type": "string",
+            "description": "Bot Mongo id."
+          }
+        },
+        "required": ["chatId", "botId"]
       },
       "MessageListAdminResponseDto": {
         "type": "object",

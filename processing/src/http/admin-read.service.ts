@@ -794,6 +794,23 @@ export class AdminReadService {
     };
   }
 
+  /**
+   * Incoming Telegram chat message, mirroring
+   * `MessageProcessorService.handle_incoming_message` minus the pong reply
+   * (which stays in the back-end): a hook-disabled bot ignores the message,
+   * an allowed chat is answered, anything else records a chat request.
+   */
+  async handleIncomingChatMessage(request: { chatId: string; botId: string }) {
+    if (!(await this.bots.getIsHookEnabled(request.botId))) {
+      return { outcome: "ignored" as const };
+    }
+    if (await this.chats.getIsChatAllowed(request.chatId, request.botId)) {
+      return { outcome: "allowed" as const };
+    }
+    await this.chats.addChatRequest(request.chatId, request.botId);
+    return { outcome: "requested" as const };
+  }
+
   // -- Messages ------------------------------------------------------------
 
   async listMessages() {

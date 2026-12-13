@@ -1060,6 +1060,35 @@ test("processExtDevicePing upserts the device and reports state changes", async 
   assert.equal(updated.length, 2);
 });
 
+test("handleIncomingChatMessage mirrors the webhook outcome branches", async () => {
+  const requests: Array<[string, string]> = [];
+  const make = (hookEnabled: boolean, allowed: boolean) =>
+    makeService({
+      bots: { getIsHookEnabled: async () => hookEnabled },
+      chats: {
+        getIsChatAllowed: async () => allowed,
+        addChatRequest: async (chatId: string, botId: string) => {
+          requests.push([chatId, botId]);
+        },
+      },
+    });
+  const botId = id();
+
+  assert.deepEqual(
+    await make(false, true).handleIncomingChatMessage({ chatId: "1", botId }),
+    { outcome: "ignored" },
+  );
+  assert.deepEqual(
+    await make(true, true).handleIncomingChatMessage({ chatId: "1", botId }),
+    { outcome: "allowed" },
+  );
+  assert.deepEqual(
+    await make(true, false).handleIncomingChatMessage({ chatId: "2", botId }),
+    { outcome: "requested" },
+  );
+  assert.deepEqual(requests, [["2", botId]]);
+});
+
 test("addVisit increments the total or the dated daily counter", async () => {
   const calls: string[] = [];
   const service = makeService({

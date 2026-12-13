@@ -143,6 +143,19 @@ export class ExtDevicePingRequestDto {
   @ApiProperty() @IsInt() uptime!: number;
 }
 
+/**
+ * Body of `POST /internal/v1/chats/incoming`. The back-end Telegram callback
+ * forwards the sender chat and bot; Processing decides the outcome.
+ */
+export class IncomingChatMessageRequestDto {
+  @ApiProperty({ description: "Telegram chat id." })
+  @IsString()
+  chatId!: string;
+  @ApiProperty({ description: "Bot Mongo id." })
+  @Matches(OBJECT_ID_PATTERN)
+  botId!: string;
+}
+
 /** Mirrors `ExtDeviceResponse` plus the Mongo `id` the issue requires. */
 export class ExtDeviceAdminResponseDto {
   @ApiProperty() id!: string;

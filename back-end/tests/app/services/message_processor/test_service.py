@@ -579,3 +579,81 @@ class TestMessageProcessorServiceHandleIncomingMessage:
         )
 
         service._telegram.send_message.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_handle_incoming_message_via_processing_allowed_pongs(self):
+        service = _service()
+        service._telegram.send_message = AsyncMock()
+        client = MagicMock()
+        client.post = AsyncMock(return_value={"outcome": "allowed"})
+        client.close = AsyncMock()
+        feature_flags.set_enabled(FeatureFlag.CHATS_VIA_PROCESSING, True)
+        try:
+            with patch(
+                "app.services.message_processor.service.build_client",
+                return_value=client,
+            ):
+                await service.handle_incoming_message(
+                    PydanticObjectId(),
+                    {"message": {"chat": {"id": "123"}, "text": "hello"}},
+                    app=MagicMock(),
+                )
+        finally:
+            feature_flags.set_enabled(FeatureFlag.CHATS_VIA_PROCESSING, False)
+
+        path, payload = client.post.await_args.args
+        assert path == "/internal/v1/chats/incoming"
+        assert payload["chatId"] == "123"
+        service._telegram.send_message.assert_called_once()
+        service._chats.add_chat_request.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_handle_incoming_message_via_processing_requested_broadcasts(self):
+        service = _service()
+        service._telegram.send_message = AsyncMock()
+        client = MagicMock()
+        client.post = AsyncMock(return_value={"outcome": "requested"})
+        client.close = AsyncMock()
+        feature_flags.set_enabled(FeatureFlag.CHATS_VIA_PROCESSING, True)
+        try:
+            with patch(
+                "app.services.message_processor.service.build_client",
+                return_value=client,
+            ), patch(
+                "app.services.message_processor.service.after_mutation",
+                new=AsyncMock(),
+            ) as after:
+                await service.handle_incoming_message(
+                    PydanticObjectId(),
+                    {"message": {"chat": {"id": "123"}, "text": "hello"}},
+                    app=MagicMock(),
+                )
+        finally:
+            feature_flags.set_enabled(FeatureFlag.CHATS_VIA_PROCESSING, False)
+
+        after.assert_awaited_once()
+        service._telegram.send_message.assert_not_called()
+        service._chats.add_chat_request.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_handle_incoming_message_via_processing_failure_is_swallowed(self):
+        service = _service()
+        service._telegram.send_message = AsyncMock()
+        client = MagicMock()
+        client.post = AsyncMock(side_effect=Exception("processing down"))
+        client.close = AsyncMock()
+        feature_flags.set_enabled(FeatureFlag.CHATS_VIA_PROCESSING, True)
+        try:
+            with patch(
+                "app.services.message_processor.service.build_client",
+                return_value=client,
+            ):
+                await service.handle_incoming_message(
+                    PydanticObjectId(),
+                    {"message": {"chat": {"id": "123"}, "text": "hello"}},
+                    app=MagicMock(),
+                )
+        finally:
+            feature_flags.set_enabled(FeatureFlag.CHATS_VIA_PROCESSING, False)
+
+        service._telegram.send_message.assert_not_called()

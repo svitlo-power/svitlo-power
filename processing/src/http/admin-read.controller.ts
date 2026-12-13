@@ -36,6 +36,7 @@ import {
   ExtDevicePingRequestDto,
   GetChannelRequestDto,
   GetChannelResponseDto,
+  IncomingChatMessageRequestDto,
   LookupValueDto,
   MessageAdminResponseDto,
   MessageListAdminResponseDto,
@@ -605,6 +606,25 @@ export class AdminReadController {
     const allowed = await this.adminReads.getAllowedChat(id);
     if (allowed !== null) return allowed;
     return this.adminReads.getChatRequest(id);
+  }
+
+  @Post("chats/incoming")
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      "Incoming Telegram chat message: `ignored` (hook disabled), `allowed` (the back-end pongs), or `requested` (a chat request was recorded).",
+  })
+  @ApiResponse({
+    status: 200,
+    schema: { example: { outcome: "requested" } },
+  })
+  @ApiResponse({
+    status: 401,
+    type: ErrorResponseDto,
+    description: UNAUTHORIZED_DESCRIPTION,
+  })
+  async handleIncomingChatMessage(@Body() body: IncomingChatMessageRequestDto) {
+    return this.adminReads.handleIncomingChatMessage(body);
   }
 
   // -- Messages ------------------------------------------------------------
