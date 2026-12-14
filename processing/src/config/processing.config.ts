@@ -356,10 +356,9 @@ export const processingConfig = registerAs(
     deyeSyncStationsOnPoll: parseBoolEnv(
       process.env.DEYE_SYNC_STATIONS_ON_POLL,
     ),
-    stationConnectionsViaProcessing:
-      String(
-        process.env.FEATURE_STATION_CONNECTIONS_VIA_PROCESSING ?? "",
-      ).toLowerCase() === "true",
+    stationConnectionsViaProcessing: parseBoolEnv(
+      process.env.FEATURE_STATION_CONNECTIONS_VIA_PROCESSING,
+    ),
     /** Days of station/ext/message-delivery history to keep (default 3). */
     statisticKeepDays: Number(process.env.STATISTIC_KEEP_DAYS ?? 3),
     capabilities: readCapabilityFlags(process.env),
