@@ -537,9 +537,11 @@ export class AdminMutationService {
 
   async createUser(context: AuditContext, body: CreateUserRequestDto) {
     this.assertReportMode(body);
-    // Any-status duplicate check: legacy create_user refused the name when
-    // an inactive user held it too (silently returning no user); the clean
-    // error policy answers 409 instead of creating a duplicate.
+    // Any-status duplicate check. Intentional divergence from legacy:
+    // create_user only refused *active* duplicates (its get_user filters
+    // is_active) and silently allowed a second user when an inactive one
+    // held the name. The clean error policy answers 409 for any-status
+    // duplicates instead of creating a duplicate account.
     const existing = await this.users.getUserAnyStatus(body.name);
     if (existing !== null) {
       throw new ConflictException({

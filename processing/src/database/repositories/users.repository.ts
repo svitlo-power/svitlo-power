@@ -47,10 +47,12 @@ export class UsersRepository {
   }
 
   /**
-   * Any-status lookup by name, for the create-duplicate check only: legacy
-   * `create_user` refused to create when *any* user (active or inactive)
-   * held the name, so the mutation service checks this before inserting.
-   * Every other write path keeps the active-filtered lookups above.
+   * Any-status lookup by name, for the create-duplicate check only. This
+   * deliberately diverges from legacy: `create_user` checked through the
+   * active-filtered `get_user`, so it allowed a second user when only an
+   * inactive one held the name. The mutation service answers 409 for
+   * any-status duplicates instead (clean error policy); every other write
+   * path keeps the active-filtered lookups above.
    */
   async getUserAnyStatus(userName: string): Promise<UserRecord | null> {
     const document = await this.model

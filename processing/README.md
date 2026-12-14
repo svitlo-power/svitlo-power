@@ -717,7 +717,9 @@ that do not resolve to an active user are dropped (legacy stored `None`
 entries and 500'd in Beanie's encoder; an empty list stores `[]` instead of
 legacy's read-breaking `None`), and a message whose bot does not exist
 stores `bot: null` exactly like legacy (a missing station still answers
-404 instead of legacy's 500).
+404 instead of legacy's 500). One intentional divergence from legacy
+success: creating a user whose name an *inactive* user holds answers 409
+(legacy's active-only duplicate check silently created a second account).
 
 > The collection is created automatically as timeseries on the first audit
 > write (`AuditLogRepository.ensureCollection`): the connection runs with
