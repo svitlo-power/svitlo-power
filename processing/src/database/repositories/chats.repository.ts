@@ -152,9 +152,13 @@ export class ChatsRepository {
     if (request === null) return null;
 
     const botId = resolveLinkId(request.bot);
-    // Normalize on copy: a bare-ObjectId row (pre-DBRef writes) would
-    // otherwise propagate a shape Beanie cannot resolve on rollback reads.
-    const bot = botId === null ? null : toLinkRef("bots", botId);
+    // Normalize on copy when resolvable: a bare-ObjectId row (pre-DBRef
+    // writes) would otherwise propagate a shape Beanie cannot resolve on
+    // rollback reads. When unresolvable, copy the stored value verbatim
+    // (legacy behavior): writing a fresh null would produce a row the
+    // required Python `Link[Bot]` field cannot even validate on rollback
+    // reads, whereas verbatim is never worse than the source row.
+    const bot = botId === null ? request.bot : toLinkRef("bots", botId);
     const created = await this.allowedChatModel.create({
       chat_id: request.chat_id ?? null,
       bot,
@@ -187,8 +191,9 @@ export class ChatsRepository {
     if (chat === null) return null;
 
     const botId = resolveLinkId(chat.bot);
-    // Normalize on copy, as in approveChatRequest.
-    const bot = botId === null ? null : toLinkRef("bots", botId);
+    // Normalize on copy when resolvable, verbatim otherwise — see
+    // approveChatRequest.
+    const bot = botId === null ? chat.bot : toLinkRef("bots", botId);
     const created = await this.chatRequestModel.create({
       chat_id: chat.chat_id ?? null,
       bot,
