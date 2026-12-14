@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  HttpException,
   Inject,
   Injectable,
   Logger,
@@ -7,7 +8,9 @@ import {
 } from "@nestjs/common";
 import { ConfigType } from "@nestjs/config";
 import {
+  buildDashboardConfig,
   DASHBOARD_SETTING_KEYS,
+  DEFAULT_DASHBOARD_TITLE,
   SecretCipher,
 } from "@svitlo-power/shared-typescript";
 import { Types } from "mongoose";
@@ -360,23 +363,28 @@ export class AdminMutationService {
       updates[DASHBOARD_SETTING_KEYS.outagesScheduleQueue] =
         schedule.queue ?? null;
     }
+    // Pre-validate every backing key before writing any of them: a missing
+    // key must fail the request with nothing written and no audit row
+    // claiming otherwise (the legacy bulk_update wrote sequentially and
+    // raised afterwards; the audit guarantee forbids that here).
     const beforeByKey = new Map<string, Record<string, unknown>>();
+    const missing: string[] = [];
     for (const key of Object.keys(updates)) {
       const current = await this.settings.getSetting(key);
-      beforeByKey.set(
-        key,
-        current === null ? { value: null } : settingSnapshot(current),
+      if (current === null) {
+        missing.push(key);
+      } else {
+        beforeByKey.set(key, settingSnapshot(current));
+      }
+    }
+    if (missing.length > 0) {
+      throw new HttpException(
+        `Unable to save dashboard settings: ${missing.join(", ")}`,
+        500,
       );
     }
-    const results: Record<string, boolean> = {};
     for (const [key, value] of Object.entries(updates)) {
-      results[key] = (await this.settings.setValue(key, value)) !== null;
-    }
-    const failed = Object.keys(updates).filter((key) => !results[key]);
-    if (failed.length > 0) {
-      throw new Error(
-        `Unable to save dashboard settings: ${failed.join(", ")}`,
-      );
+      await this.settings.setValue(key, value);
     }
     await this.run(
       context,
@@ -392,23 +400,26 @@ export class AdminMutationService {
           })),
         ),
     );
-    return this.buildDashboardConfig(body);
-  }
-
-  private buildDashboardConfig(body: SaveDashboardConfigRequestDto) {
-    const schedule = body.outagesSchedule ?? null;
-    const enabled = Boolean(schedule?.enable);
-    return {
-      title: body.title,
-      outagesSchedule: {
-        enable: enabled,
-        regionId: schedule?.regionId ?? null,
-        dsoId: schedule?.dsoId ?? null,
-        queue: schedule?.queue ?? null,
-      },
-      enableOutagesSchedule: enabled,
-      outagesScheduleQueue: schedule?.queue ?? null,
-    };
+    // Respond from the stored state, exactly like the legacy get_config():
+    // schedule ids normalized, enable only when fully configured, and
+    // region/dso/queue read back when the schedule was left disabled.
+    const [title, enabled, region, dso, queue] = await Promise.all([
+      this.settings.getLocalizableText(
+        DASHBOARD_SETTING_KEYS.title,
+        DEFAULT_DASHBOARD_TITLE,
+      ),
+      this.settings.getBoolean(
+        DASHBOARD_SETTING_KEYS.outagesScheduleEnabled,
+        false,
+      ),
+      this.settings.getValue(
+        DASHBOARD_SETTING_KEYS.outagesScheduleRegion,
+        null,
+      ),
+      this.settings.getValue(DASHBOARD_SETTING_KEYS.outagesScheduleDso, null),
+      this.settings.getText(DASHBOARD_SETTING_KEYS.outagesScheduleQueue, ""),
+    ]);
+    return buildDashboardConfig({ title, enabled, region, dso, queue });
   }
 
   // -- Bots ---------------------------------------------------------------------
