@@ -33,8 +33,18 @@ function base64Url(input: string | Buffer): string {
 /**
  * Mints the reporter JWT: `{"sub", "type": "access", "iat", "is_reporter"}`
  * with no `exp`, exactly as `create_access_token(..., expires=None, ...)`.
+ *
+ * Fails fast on an empty secret: HMAC would happily sign with `""`, minting
+ * tokens nobody can verify (or anyone could forge). The back-end always has
+ * a key (it auto-generates one when unset), so an empty value here means
+ * the shared `.env` is misconfigured.
  */
 export function createReporterJwt(userName: string, secretKey: string): string {
+  if (!secretKey) {
+    throw new Error(
+      "JWT_SECRET_KEY is not configured; refusing to mint a reporter token",
+    );
+  }
   const header = base64Url(JSON.stringify({ alg: "HS256", typ: "JWT" }));
   const payload = base64Url(
     JSON.stringify({

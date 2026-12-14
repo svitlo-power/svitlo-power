@@ -14,7 +14,7 @@ import type { AuditLogEntry } from "../src/database/repositories/audit-log.repos
 const context = { actorSub: "admin@example.com", requestId: "req-1" };
 const JWT_SECRET = "test-jwt-secret";
 
-function makeService() {
+function makeService(jwtSecret: string = JWT_SECRET) {
   const auditRows: AuditLogEntry[] = [];
   const store = new Map<string, Record<string, unknown>>();
 
@@ -60,7 +60,7 @@ function makeService() {
   }
 
   const service = new AdminMutationService(
-    { jwtSecretKey: JWT_SECRET } as never,
+    { jwtSecretKey: jwtSecret } as never,
     {
       append: async (entry: AuditLogEntry) => {
         auditRows.push(entry);
@@ -83,6 +83,23 @@ function makeService() {
 
   return { service, auditRows, store };
 }
+
+test("createReporterToken refuses to mint with an empty JWT secret", async () => {
+  const { service, auditRows } = makeService("");
+  const created = await service.createUser(context, {
+    name: "reporter1",
+    isActive: true,
+    isReporter: true,
+    reportMode: "event",
+  } as never);
+  auditRows.length = 0;
+
+  await assert.rejects(
+    service.createReporterToken(context, created.id),
+    /JWT_SECRET_KEY is not configured/,
+  );
+  assert.equal(auditRows.length, 0);
+});
 
 test("inactive users are not found by write paths (legacy parity)", async () => {
   const { service, store } = makeService();
