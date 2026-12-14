@@ -705,9 +705,13 @@ field, second granularity): `actor_sub`, `action`, `resource`,
 that actually changed are recorded. Secret fields (tokens, passwords, API
 keys, app secrets) are recorded as `prev = next = "changed"` — values are
 never stored. Ordering is mutate → audit → ack: an audit failure fails the
-request (the write has already landed), so a missing audit row always means
-the mutation did not happen. Bulk settings write one row per updated key;
-dashboard-config writes one combined row with `<settingKey>.value` fields.
+request (the write has already landed), so for single-resource mutations a
+missing audit row always means the mutation did not happen. Bulk settings
+write then audit per key inside the loop (one row per updated key), so a
+mid-loop failure leaves earlier keys written **and** audited while the
+request still fails; dashboard-config pre-validates every key before
+writing, then writes one combined row with `<settingKey>.value` fields — a
+transport failure mid-write is the documented mutate → audit → ack window.
 
 > The collection is created automatically as timeseries on the first audit
 > write (`AuditLogRepository.ensureCollection`): the connection runs with

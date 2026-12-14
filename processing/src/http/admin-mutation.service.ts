@@ -343,30 +343,27 @@ export class AdminMutationService {
       }
     }
     const results: Record<string, boolean> = {};
-    const updatedKeys: string[] = [];
-    const beforeByKey = new Map<string, Record<string, unknown>>();
+    // Write then audit per key, inside the loop: a mid-loop failure leaves
+    // earlier keys both written and audited (never written-but-unaudited),
+    // and the request still fails. Unknown keys report false in the result
+    // map and audit nothing, exactly as they write nothing.
     for (const [key, value] of Object.entries(updates)) {
       const current = await this.settings.getSetting(key);
       const updated = await this.settings.setValue(key, value);
       results[key] = updated !== null;
       if (updated !== null) {
-        updatedKeys.push(key);
-        beforeByKey.set(
-          key,
-          current === null ? { value: null } : settingSnapshot(current),
+        const before =
+          current === null ? { value: null } : settingSnapshot(current);
+        await this.run(
+          context,
+          "update",
+          "setting",
+          async () => undefined,
+          [key],
+          () => diffChanges(before, { value }),
         );
       }
     }
-    // One audit row per actually-updated key; unknown keys report false in
-    // the result map and audit nothing, exactly as they write nothing.
-    await this.run(
-      context,
-      "update",
-      "setting",
-      async () => results,
-      updatedKeys,
-      (key) => diffChanges(beforeByKey.get(key) ?? {}, { value: updates[key] }),
-    );
     return results;
   }
 

@@ -10,7 +10,7 @@ import type { AuditLogEntry } from "../src/database/repositories/audit-log.repos
 
 const context = { actorSub: "admin@example.com", requestId: "req-1" };
 
-function makeService() {
+function makeService(failKey?: string) {
   const auditRows: AuditLogEntry[] = [];
   const store = new Map<string, Record<string, unknown>>([
     [
@@ -45,6 +45,22 @@ function makeService() {
         updated_at: new Date("2026-01-01T00:00:00.000Z"),
       },
     ],
+    [
+      "second_key",
+      {
+        key: "second_key",
+        label: { en: "Second" },
+        description: { en: "Second editable key" },
+        setting_type: "number",
+        default_value: 1,
+        value: 1,
+        validation: null,
+        editable: true,
+        category_id: "cat1",
+        created_at: new Date("2026-01-01T00:00:00.000Z"),
+        updated_at: new Date("2026-01-01T00:00:00.000Z"),
+      },
+    ],
   ]);
 
   const settings = {
@@ -55,6 +71,7 @@ function makeService() {
       return found ? { ...found } : null;
     },
     setValue: async (key: string, value: unknown) => {
+      if (key === failKey) throw new Error("simulated Mongo failure");
       const found = store.get(key);
       if (!found) return null;
       found.value = value;
@@ -141,6 +158,23 @@ test("bulkUpdateSettings audits one row per updated key only", async () => {
   assert.deepEqual(auditRows[0].changes, [
     { field: "value", prev: 25, next: 40, type: "number" },
   ]);
+});
+
+test("bulkUpdateSettings audits earlier keys before a mid-loop failure", async () => {
+  const { service, auditRows, store } = makeService("second_key");
+
+  await assert.rejects(
+    service.bulkUpdateSettings(context, {
+      estimate_discharge_period_minutes: 40,
+      second_key: 2,
+    }),
+    /simulated Mongo failure/,
+  );
+  // The first key landed written AND audited; the failing key wrote nothing.
+  assert.equal(store.get("estimate_discharge_period_minutes")?.value, 40);
+  assert.equal(store.get("second_key")?.value, 1);
+  assert.equal(auditRows.length, 1);
+  assert.equal(auditRows[0].resourceId, "estimate_discharge_period_minutes");
 });
 
 test("bulkUpdateSettings rejects the whole batch on a read-only key", async () => {
