@@ -291,6 +291,19 @@ export function validateEnvironment(
   return result;
 }
 
+/**
+ * Parses a boolean env value with the same truthy set Pydantic accepts for
+ * the back-end's bool settings (`true/1/yes/on`, case-insensitive), so a
+ * shared `.env` value means the same thing to both services.
+ */
+export function parseBoolEnv(value: string | undefined): boolean {
+  return ["true", "1", "yes", "on"].includes(
+    String(value ?? "")
+      .trim()
+      .toLowerCase(),
+  );
+}
+
 export const processingConfig = registerAs(
   "processing",
   (): ProcessingConfiguration => ({
@@ -340,9 +353,9 @@ export const processingConfig = registerAs(
     deyeAppSecret: String(process.env.DEYE_APP_SECRET ?? ""),
     deyeEmail: String(process.env.DEYE_EMAIL ?? ""),
     deyePassword: String(process.env.DEYE_PASSWORD ?? ""),
-    deyeSyncStationsOnPoll:
-      String(process.env.DEYE_SYNC_STATIONS_ON_POLL ?? "").toLowerCase() ===
-      "true",
+    deyeSyncStationsOnPoll: parseBoolEnv(
+      process.env.DEYE_SYNC_STATIONS_ON_POLL,
+    ),
     stationConnectionsViaProcessing:
       String(
         process.env.FEATURE_STATION_CONNECTIONS_VIA_PROCESSING ?? "",
