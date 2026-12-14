@@ -85,8 +85,29 @@ function valuesEqual(a: unknown, b: unknown): boolean {
   if (left instanceof Date && right instanceof Date) {
     return left.getTime() === right.getTime();
   }
-  if (typeof left === "object" && typeof right === "object") {
-    return JSON.stringify(left) === JSON.stringify(right);
+  if (Array.isArray(left) && Array.isArray(right)) {
+    return (
+      left.length === right.length &&
+      left.every((entry, index) => valuesEqual(entry, right[index]))
+    );
+  }
+  if (
+    left !== null &&
+    right !== null &&
+    typeof left === "object" &&
+    typeof right === "object"
+  ) {
+    const leftKeys = Object.keys(left);
+    const rightKeys = Object.keys(right);
+    return (
+      leftKeys.length === rightKeys.length &&
+      leftKeys.every((key) =>
+        valuesEqual(
+          (left as Record<string, unknown>)[key],
+          (right as Record<string, unknown>)[key],
+        ),
+      )
+    );
   }
   return left === right;
 }

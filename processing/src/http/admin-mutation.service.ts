@@ -666,11 +666,11 @@ export class AdminMutationService {
       "allowed_chat",
       () => this.chats.createAllowedChat(body.chatId, body.botId),
       (chat) => [chat.id],
-      () =>
+      (_resourceId, chat) =>
         createChanges({
           chat_id: body.chatId,
           bot: body.botId,
-          approve_date: new Date(),
+          approve_date: chat.approveDate,
         }),
     );
     return { success: true, id: created.id };

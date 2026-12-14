@@ -26,9 +26,9 @@ export interface AuditFieldChange {
  * Rows written during a cutover stay in the collection after a rollback.
  *
  * The collection is a MongoDB **timeseries** collection: `timestamp` is the
- * time field and `resource`/`resource_id` the meta fields, so per-resource
- * history is one indexed range scan. Only fields that actually changed are
- * recorded, in `changes`.
+ * time field and `resource` the (single) meta field, so per-resource history
+ * is one indexed range scan. Only fields that actually changed are recorded,
+ * in `changes`.
  */
 @Schema({
   collection: "audit_log",

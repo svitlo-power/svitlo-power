@@ -200,6 +200,15 @@ test("diffChanges redacts secret fields to a changed marker", () => {
   assert.ok(!JSON.stringify(changes).includes("new-token"));
 });
 
+test("diffChanges ignores object key order (no phantom diffs)", () => {
+  const changes = diffChanges(
+    { name: { en: "Home", uk: "Дім" }, tags: ["a", "b"] },
+    { name: { uk: "Дім", en: "Home" }, tags: ["a", "b"] },
+  );
+
+  assert.deepEqual(changes, []);
+});
+
 test("createChanges and deleteChanges span every field", () => {
   assert.deepEqual(createChanges({ a: 1, b: "x" }), [
     { field: "a", prev: null, next: 1, type: "number" },
