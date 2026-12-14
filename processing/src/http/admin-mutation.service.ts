@@ -1,4 +1,4 @@
-import {
+﻿import {
   ConflictException,
   HttpException,
   Inject,
@@ -67,7 +67,7 @@ import {
  * flag flip back to the legacy path keeps them identical.
  *
  * Error policy is the clean one agreed for this phase: unknown ids answer
- * 404, read-only settings 409, duplicate user names 409 — instead of the
+ * 404, read-only settings 409, duplicate user names 409 â€” instead of the
  * legacy silent successes. The back-end proxy passes status and detail
  * through unchanged.
  */
@@ -101,7 +101,7 @@ export class AdminMutationService {
    *
    * Ordering is deliberate: the mutation is applied first, then the audit
    * row is written, then the result is returned. A failed audit write
-   * therefore fails the request even though the write landed — the caller
+   * therefore fails the request even though the write landed â€” the caller
    * must never acknowledge an unaudited mutation. Retrying is safe for the
    * idempotent verbs (PUT/PATCH/DELETE); a retried POST may create a second
    * document, which is why the back-end client never retries writes.
@@ -508,7 +508,7 @@ export class AdminMutationService {
 
   async createUser(context: AuditContext, body: CreateUserRequestDto) {
     this.assertReportMode(body);
-    const existing = await this.users.getUserByNameForWrite(body.name);
+    const existing = await this.users.getUser(body.name);
     if (existing !== null) {
       throw new ConflictException({
         message: `User '${body.name}' already exists`,
@@ -545,7 +545,7 @@ export class AdminMutationService {
     body: UpdateUserRequestDto,
   ) {
     this.assertReportMode(body);
-    const existing = await this.users.getUserByIdForWrite(id);
+    const existing = await this.users.getUserById(id);
     if (existing === null) throw this.notFound("User", id);
     const data: Record<string, unknown> = {
       name: body.name,
@@ -572,7 +572,7 @@ export class AdminMutationService {
   }
 
   async deleteUser(context: AuditContext, id: string) {
-    const existing = await this.users.getUserByIdForWrite(id);
+    const existing = await this.users.getUserById(id);
     if (existing === null) throw this.notFound("User", id);
     await this.run(
       context,
@@ -586,7 +586,7 @@ export class AdminMutationService {
   }
 
   async createReporterToken(context: AuditContext, id: string) {
-    const user = await this.users.getUserByIdForWrite(id);
+    const user = await this.users.getUserById(id);
     if (user === null) throw this.notFound("User", id);
     const token = user.isReporter
       ? createReporterJwt(user.name, this.config.jwtSecretKey)
@@ -603,7 +603,7 @@ export class AdminMutationService {
   }
 
   async deleteReporterToken(context: AuditContext, id: string) {
-    const user = await this.users.getUserByIdForWrite(id);
+    const user = await this.users.getUserById(id);
     if (user === null) throw this.notFound("User", id);
     await this.run(
       context,
@@ -854,7 +854,7 @@ export class AdminMutationService {
   // -- Ext data ---------------------------------------------------------------------
 
   async createExtData(context: AuditContext, body: ExtDataCreateRequestDto) {
-    const user = await this.users.getUserByIdForWrite(body.userId);
+    const user = await this.users.getUserById(body.userId);
     if (user === null) throw this.notFound("User", body.userId);
     const receivedAt = body.receivedAt ? new Date(body.receivedAt) : new Date();
     if (Number.isNaN(receivedAt.getTime())) {

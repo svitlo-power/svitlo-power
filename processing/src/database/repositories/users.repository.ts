@@ -26,8 +26,10 @@ export interface UserRecord {
  * Reads mirror `UsersReadRepository` from `shared/python/shared/repositories/
  * implementations/users_read.py` (every lookup filters on `is_active`, the
  * list is **not paginated**); writes mirror `UsersRepository` from the
- * back-end (Phase 6.2b, #218). Write lookups deliberately do **not** filter
- * on `is_active`: the legacy write path edits inactive users too.
+ * back-end (Phase 6.2b, #218). The legacy write paths resolve users through
+ * the same active-only read repository, so inactive users are "not found"
+ * for updates, deletes and token operations too — the mutation service
+ * therefore uses these active-filtered lookups for its existence checks.
  */
 @Injectable()
 export class UsersRepository {
@@ -56,25 +58,6 @@ export class UsersRepository {
     if (!isObjectId(userId)) return null;
     const document = await this.model
       .findOne({ _id: userId, is_active: true })
-      .lean<LeanDocument<UserSchemaClass> | null>()
-      .exec();
-    return document === null ? null : toUserRecord(document);
-  }
-
-  /** Any user by id, active or not (write path), or null when absent. */
-  async getUserByIdForWrite(userId: string): Promise<UserRecord | null> {
-    if (!isObjectId(userId)) return null;
-    const document = await this.model
-      .findById(userId)
-      .lean<LeanDocument<UserSchemaClass> | null>()
-      .exec();
-    return document === null ? null : toUserRecord(document);
-  }
-
-  /** Any user by name, active or not (write path), or null when absent. */
-  async getUserByNameForWrite(userName: string): Promise<UserRecord | null> {
-    const document = await this.model
-      .findOne({ name: userName })
       .lean<LeanDocument<UserSchemaClass> | null>()
       .exec();
     return document === null ? null : toUserRecord(document);

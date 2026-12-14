@@ -1,4 +1,4 @@
-import assert from "node:assert/strict";
+﻿import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { test } from "node:test";
 import { Types } from "mongoose";
@@ -19,15 +19,17 @@ function makeService() {
   const store = new Map<string, Record<string, unknown>>();
 
   const users = {
-    getUserByNameForWrite: async (name: string) => {
+    // Mirrors the real repository: lookups filter on is_active.
+    getUser: async (name: string) => {
       for (const user of store.values()) {
-        if (user.name === name) return toRecord(user);
+        if (user.name === name && user.is_active === true)
+          return toRecord(user);
       }
       return null;
     },
-    getUserByIdForWrite: async (id: string) => {
+    getUserById: async (id: string) => {
       const found = store.get(id);
-      return found ? toRecord(found) : null;
+      return found && found.is_active === true ? toRecord(found) : null;
     },
     createUser: async (data: Record<string, unknown>) => {
       const id = new Types.ObjectId().toHexString();
@@ -81,6 +83,35 @@ function makeService() {
 
   return { service, auditRows, store };
 }
+
+test("inactive users are not found by write paths (legacy parity)", async () => {
+  const { service, store } = makeService();
+  const created = await service.createUser(context, {
+    name: "alice",
+    isActive: true,
+    isReporter: false,
+    reportMode: null,
+  } as never);
+  store.get(created.id)!.is_active = false;
+
+  const body = {
+    name: "alice",
+    isActive: true,
+    isReporter: false,
+    reportMode: null,
+  } as never;
+  const notFound = (error: { status?: number }) => error.status === 404;
+  await assert.rejects(service.updateUser(context, created.id, body), notFound);
+  await assert.rejects(service.deleteUser(context, created.id), notFound);
+  await assert.rejects(
+    service.createReporterToken(context, created.id),
+    notFound,
+  );
+  await assert.rejects(
+    service.deleteReporterToken(context, created.id),
+    notFound,
+  );
+});
 
 test("createUser for a non-reporter returns a reset token and redacts it in audit", async () => {
   const { service, auditRows } = makeService();

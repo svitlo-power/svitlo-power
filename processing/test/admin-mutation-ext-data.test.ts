@@ -1,4 +1,4 @@
-import assert from "node:assert/strict";
+﻿import assert from "node:assert/strict";
 import { test } from "node:test";
 import { AdminMutationService } from "../src/http/admin-mutation.service.js";
 import type { AuditLogEntry } from "../src/database/repositories/audit-log.repository.js";
@@ -28,7 +28,7 @@ function makeService() {
   ]);
 
   const users = {
-    getUserByIdForWrite: async (id: string) =>
+    getUserById: async (id: string) =>
       id === USER_ID ? { id: USER_ID } : null,
   };
 
