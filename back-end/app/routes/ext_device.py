@@ -1,4 +1,4 @@
-﻿import logging
+import logging
 from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi_injector import Injected
 

@@ -1,4 +1,4 @@
-﻿import {
+import {
   ConflictException,
   HttpException,
   Inject,
@@ -67,7 +67,7 @@ import {
  * flag flip back to the legacy path keeps them identical.
  *
  * Error policy is the clean one agreed for this phase: unknown ids answer
- * 404, read-only settings 409, duplicate user names 409 â€” instead of the
+ * 404, read-only settings 409, duplicate user names 409 — instead of the
  * legacy silent successes. The back-end proxy passes status and detail
  * through unchanged.
  */
@@ -101,7 +101,7 @@ export class AdminMutationService {
    *
    * Ordering is deliberate: the mutation is applied first, then the audit
    * row is written, then the result is returned. A failed audit write
-   * therefore fails the request even though the write landed â€” the caller
+   * therefore fails the request even though the write landed — the caller
    * must never acknowledge an unaudited mutation. Retrying is safe for the
    * idempotent verbs (PUT/PATCH/DELETE); a retried POST may create a second
    * document, which is why the back-end client never retries writes.

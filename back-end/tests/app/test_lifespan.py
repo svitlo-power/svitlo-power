@@ -1,4 +1,4 @@
-﻿"""Tests for app/lifespan.py."""
+"""Tests for app/lifespan.py."""
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest

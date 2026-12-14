@@ -1,4 +1,4 @@
-﻿import logging
+import logging
 from beanie import PydanticObjectId
 from fastapi import Body, FastAPI, Depends, HTTPException, Path, Request, status
 from fastapi_injector import Injected
