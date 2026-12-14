@@ -208,6 +208,7 @@ async def after_mutation(
     public_event: str | None = None,
     private_event: str | None = None,
     refresh_reason: str | None = None,
+    unconditional_public: bool = False,
 ) -> None:
     """Runs the back-end side-effects of a proxied mutation (#218).
 
@@ -215,7 +216,9 @@ async def after_mutation(
     subscribers, exactly as the legacy services did:
 
     * a public/private SSE broadcast (public events only while a snapshot
-      producer is active, mirroring `DashboardService._broadcast_if_enabled`);
+      producer is active, mirroring `DashboardService._broadcast_if_enabled`,
+      unless `unconditional_public` — the ext-data paths broadcast
+      unconditionally in legacy);
     * the legacy in-process snapshot refresh while the legacy producer owns
       publishing;
     * the fire-and-forget hint to the Processing when it owns publishing.
@@ -233,7 +236,7 @@ async def after_mutation(
             return
 
         if public_event is not None:
-            producer_active = feature_flags.is_enabled(
+            producer_active = unconditional_public or feature_flags.is_enabled(
                 FeatureFlag.DASHBOARD_SNAPSHOT_PUBLISH
             ) or feature_flags.is_enabled(FeatureFlag.PROCESSING_PUBLISH_ENABLED)
             if producer_active:

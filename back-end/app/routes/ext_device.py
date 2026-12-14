@@ -1,4 +1,4 @@
-import logging
+﻿import logging
 from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi_injector import Injected
 
@@ -76,7 +76,7 @@ def register(app: FastAPI):
                 if result.get("stateChanged"):
                     await after_mutation(
                         request.app,
-                        public_event="ext_data_updated",
+                        public_event="ext_data_updated", unconditional_public=True,
                         refresh_reason="station-change",
                     )
             return {"status": "ok"}

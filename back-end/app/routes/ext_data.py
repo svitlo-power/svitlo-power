@@ -1,4 +1,4 @@
-import logging
+﻿import logging
 from beanie import PydanticObjectId
 from fastapi import Body, FastAPI, Depends, HTTPException, Path, Request, status
 from fastapi_injector import Injected
@@ -68,7 +68,7 @@ def register(app: FastAPI):
                 )
             await after_mutation(
                 request.app,
-                public_event="ext_data_updated",
+                public_event="ext_data_updated", unconditional_public=True,
                 refresh_reason="station-change",
             )
             return {"status": "ok"}
@@ -124,7 +124,7 @@ def register(app: FastAPI):
             )
             await after_mutation(
                 request.app,
-                public_event="ext_data_updated",
+                public_event="ext_data_updated", unconditional_public=True,
                 refresh_reason="station-change",
             )
             return { "status": "ok", "id": result["id"] }
@@ -170,7 +170,7 @@ def register(app: FastAPI):
             )
             await after_mutation(
                 request.app,
-                public_event="ext_data_updated",
+                public_event="ext_data_updated", unconditional_public=True,
                 refresh_reason="station-change",
             )
             return {"status": "ok"}

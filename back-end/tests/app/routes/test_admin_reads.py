@@ -572,6 +572,44 @@ class TestPublicTopicsProxy:
         push.get_enabled_topics.assert_awaited_once()
 
 
+class TestAfterMutationBroadcastGating:
+    def _fake_injector(self):
+        events = MagicMock()
+        events.broadcast_public = AsyncMock()
+        events.broadcast_private = AsyncMock()
+        injector = MagicMock()
+        injector.get = MagicMock(return_value=events)
+        return injector, events
+
+    @pytest.mark.asyncio
+    async def test_public_event_gated_without_producer(self):
+        from app.routes.admin_reads import after_mutation
+
+        injector, events = self._fake_injector()
+        feature_flags.set_enabled(FeatureFlag.DASHBOARD_SNAPSHOT_PUBLISH, False)
+        feature_flags.set_enabled(FeatureFlag.PROCESSING_PUBLISH_ENABLED, False)
+        with patch("app.state.get_injector", return_value=injector):
+            await after_mutation(MagicMock(), public_event="buildings_updated")
+
+        events.broadcast_public.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_unconditional_public_broadcasts_without_producer(self):
+        from app.routes.admin_reads import after_mutation
+
+        injector, events = self._fake_injector()
+        feature_flags.set_enabled(FeatureFlag.DASHBOARD_SNAPSHOT_PUBLISH, False)
+        feature_flags.set_enabled(FeatureFlag.PROCESSING_PUBLISH_ENABLED, False)
+        with patch("app.state.get_injector", return_value=injector):
+            await after_mutation(
+                MagicMock(),
+                public_event="ext_data_updated",
+                unconditional_public=True,
+            )
+
+        events.broadcast_public.assert_awaited_once_with("ext_data_updated")
+
+
 class TestGetChannelProxy:
     def _app(self, telegram):
         from app.routes.messages import register
