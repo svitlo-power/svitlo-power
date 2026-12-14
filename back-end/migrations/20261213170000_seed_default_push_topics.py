@@ -1,4 +1,5 @@
 from beanie import free_fall_migration
+from pymongo.errors import DuplicateKeyError
 
 from shared.models.localizable_value import LocalizableValue
 from shared.models.push_topic import PushTopic
@@ -79,7 +80,12 @@ class Forward:
                 session=session,
             )
             if existing is None:
-                await topic.insert(session=session)
+                try:
+                    await topic.insert(session=session)
+                except DuplicateKeyError:
+                    # Concurrent startup inserted the same key first; the
+                    # unique index on `key` kept exactly one row.
+                    continue
 
 
 class Backward:

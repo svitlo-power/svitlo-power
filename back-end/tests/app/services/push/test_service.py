@@ -229,6 +229,28 @@ class TestPushServiceTopics:
         assert existing.enabled is False
 
     @pytest.mark.asyncio
+    async def test_ensure_default_topics_tolerates_concurrent_insert(self):
+        from app.services.push.topics import DEFAULT_TOPICS
+
+        topics = _topics([])
+        raced_key = DEFAULT_TOPICS[1].key
+
+        async def add_topic(topic):
+            if topic.key == raced_key:
+                raise DuplicateKeyError("E11000 duplicate key error")
+            return topic
+
+        topics.add_topic = AsyncMock(side_effect=add_topic)
+        service = PushService(_repo(), topics, MagicMock())
+
+        # The raced key is skipped (a concurrent startup inserted it);
+        # seeding continues with the remaining topics.
+        await service.ensure_default_topics()
+
+        attempted = [c.args[0].key for c in topics.add_topic.call_args_list]
+        assert attempted == [t.key for t in DEFAULT_TOPICS]
+
+    @pytest.mark.asyncio
     async def test_send_to_topic_uses_subscribers(self):
         repo = _repo(devices=[_device("a")])
         sender = MagicMock()

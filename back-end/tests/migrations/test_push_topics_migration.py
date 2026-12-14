@@ -3,6 +3,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from pymongo.errors import DuplicateKeyError
 
 from shared.models.push_topic import PushTopic
 from app.services.push.topics import DEFAULT_TOPICS
@@ -57,6 +58,34 @@ async def test_seed_inserts_only_missing_topics():
         )
 
     assert insert.await_count == len(DEFAULT_TOPICS) - len(existing_keys)
+
+
+@pytest.mark.asyncio
+async def test_seed_tolerates_concurrent_insert():
+    migration = load_migration(
+        "20261213170000_seed_default_push_topics.py",
+        "seed_default_push_topics_race",
+    )
+    raced_key = DEFAULT_TOPICS[1].key
+    attempted = []
+
+    async def find_one(query, session=None):
+        return None
+
+    async def insert(self, session=None):
+        attempted.append(self.key)
+        if self.key == raced_key:
+            raise DuplicateKeyError("E11000 duplicate key error")
+
+    with patch.object(PushTopic, "find_one", new=AsyncMock(side_effect=find_one)), \
+         patch.object(PushTopic, "insert", new=insert):
+        await migration.Forward.seed_default_push_topics.function(
+            migration.Forward(),
+            "session",
+        )
+
+    # Every topic was attempted; the raced one was skipped, not fatal.
+    assert attempted == [d.key for d in DEFAULT_TOPICS]
 
 
 @pytest.mark.asyncio

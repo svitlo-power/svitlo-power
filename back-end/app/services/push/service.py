@@ -1,6 +1,7 @@
 import logging
 from beanie import PydanticObjectId
 from injector import inject
+from pymongo.errors import DuplicateKeyError
 
 from shared.features import feature_flags, FeatureFlag
 from shared.models.localizable_value import LocalizableValue
@@ -128,12 +129,18 @@ class PushService(PushDevicesService):
         for order, definition in enumerate(DEFAULT_TOPICS):
             if definition.key in existing:
                 continue
-            await self._topics.add_topic(PushTopic(
-                key         = definition.key,
-                name        = LocalizableValue(definition.name),
-                description = LocalizableValue(definition.description),
-                order       = order,
-            ))
+            try:
+                await self._topics.add_topic(PushTopic(
+                    key         = definition.key,
+                    name        = LocalizableValue(definition.name),
+                    description = LocalizableValue(definition.description),
+                    order       = order,
+                ))
+            except DuplicateKeyError:
+                # A concurrent startup (another replica, or the migrate
+                # service) inserted the same key first; the unique index
+                # on `key` kept exactly one row, which is all we need.
+                continue
             logger.info(f"Created push topic {definition.key}")
 
 
