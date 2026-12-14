@@ -233,28 +233,39 @@ export class AdminMutationService {
     id: string,
     body: SaveStationRequestDto,
   ) {
-    const station = await this.stations.getStation(id);
-    if (station === null) throw this.notFound("Station", id);
-    const admin = await this.stations.getAdminStation(id, new Map());
-    const before = admin === null ? {} : stationSnapshot(admin);
+    const before = await this.stations.getStationForWrite(id);
+    if (before === null) throw this.notFound("Station", id);
+    // Normalize here, before both the write and the audit diff, so the
+    // recorded `next` values are the ones actually stored.
+    const [dischargeTargetSoc, chargeTargetSoc] = await Promise.all([
+      this.normalizeSocOverride(
+        "discharge_target_soc",
+        body.dischargeTargetSoc ?? null,
+      ),
+      this.normalizeSocOverride(
+        "charge_target_soc",
+        body.chargeTargetSoc ?? null,
+      ),
+    ]);
     const data = {
       enabled: body.enabled,
       order: body.order,
       batteryCapacity: body.batteryCapacity ?? null,
       stationAlias: body.alias ?? null,
-      dischargeTargetSoc: body.dischargeTargetSoc ?? null,
-      chargeTargetSoc: body.chargeTargetSoc ?? null,
+      dischargeTargetSoc,
+      chargeTargetSoc,
     };
     await this.run(
       context,
       "update",
       "station",
-      () =>
-        this.stations.editStation(id, data, (field, value) =>
-          this.normalizeSocOverride(field, value),
-        ),
+      () => this.stations.editStation(id, data),
       [id],
-      () => diffChanges(before, data as unknown as Record<string, unknown>),
+      () =>
+        diffChanges(
+          stationSnapshot(before),
+          data as unknown as Record<string, unknown>,
+        ),
     );
     return { success: true, id };
   }
@@ -1057,7 +1068,7 @@ function buildingSnapshot(building: {
 function stationSnapshot(station: {
   enabled: boolean;
   order: number;
-  batteryCapacity: number;
+  batteryCapacity: number | null;
   stationAlias: Record<string, string> | null;
   dischargeTargetSoc: number | null;
   chargeTargetSoc: number | null;

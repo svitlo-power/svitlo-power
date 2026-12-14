@@ -24,48 +24,24 @@ function makeService() {
   };
 
   const stations = {
-    getStation: async (id: string) =>
-      id === stationId ? { id, stationId: 42, connectionId: null } : null,
-    getAdminStation: async (id: string) =>
+    getStationForWrite: async (id: string) =>
       id === stationId
         ? {
-            id,
-            stationId: 42,
-            stationName: "Home",
-            stationAlias: stored.stationAlias,
-            connectionStatus: "ONLINE",
-            gridInterconnectionType: null,
-            lastUpdateTime: null,
-            installedCapacity: null,
-            batteryCapacity: stored.batteryCapacity,
-            dischargeTargetSoc: stored.dischargeTargetSoc,
-            chargeTargetSoc: stored.chargeTargetSoc,
             enabled: stored.enabled,
             order: stored.order,
-            connectionId: null,
-            connectionName: null,
+            batteryCapacity: stored.batteryCapacity,
+            stationAlias: stored.stationAlias,
+            dischargeTargetSoc: stored.dischargeTargetSoc,
+            chargeTargetSoc: stored.chargeTargetSoc,
           }
         : null,
-    editStation: async (
-      _id: string,
-      data: Record<string, unknown>,
-      normalize: (
-        field: "discharge_target_soc" | "charge_target_soc",
-        value: number | null,
-      ) => Promise<number | null>,
-    ) => {
+    editStation: async (_id: string, data: Record<string, unknown>) => {
       stored.enabled = data.enabled;
       stored.order = data.order;
       stored.batteryCapacity = data.batteryCapacity;
       stored.stationAlias = data.stationAlias;
-      stored.dischargeTargetSoc = await normalize(
-        "discharge_target_soc",
-        data.dischargeTargetSoc as number | null,
-      );
-      stored.chargeTargetSoc = await normalize(
-        "charge_target_soc",
-        data.chargeTargetSoc as number | null,
-      );
+      stored.dischargeTargetSoc = data.dischargeTargetSoc;
+      stored.chargeTargetSoc = data.chargeTargetSoc;
       return true;
     },
   };
@@ -120,7 +96,8 @@ test("updateStation applies the edit and audits only changed fields", async () =
 });
 
 test("updateStation normalises an SOC override equal to the setting to null", async () => {
-  const { service, stationId, stored } = makeService();
+  const { service, auditRows, stationId, stored } = makeService();
+  stored.dischargeTargetSoc = 20;
 
   await service.updateStation(context, stationId, {
     enabled: true,
@@ -131,8 +108,28 @@ test("updateStation normalises an SOC override equal to the setting to null", as
     chargeTargetSoc: 80,
   } as never);
 
-  // 10 equals the global discharge_target_soc setting, so it stores null.
+  // 10 equals the global discharge_target_soc setting, so it stores null —
+  // and the audit row records the stored value, not the requested one.
   assert.equal(stored.dischargeTargetSoc, null);
+  assert.deepEqual(auditRows[0].changes, [
+    { field: "dischargeTargetSoc", prev: 20, next: null, type: "null" },
+  ]);
+});
+
+test("updateStation does not invent a batteryCapacity change from null", async () => {
+  const { service, auditRows, stationId, stored } = makeService();
+  stored.batteryCapacity = null;
+
+  await service.updateStation(context, stationId, {
+    enabled: true,
+    order: 1,
+    batteryCapacity: null,
+    alias: { en: "Home" },
+    dischargeTargetSoc: null,
+    chargeTargetSoc: 80,
+  } as never);
+
+  assert.deepEqual(auditRows[0].changes, []);
 });
 
 test("updateStation answers 404 for an unknown station", async () => {

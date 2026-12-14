@@ -116,6 +116,35 @@ export class StationsRepository {
   }
 
   /**
+   * The admin-editable fields of one station, raw (no response defaulting:
+   * `batteryCapacity` stays null when unset, unlike the admin view's
+   * null→0). Used for the mutation existence check and audit snapshot.
+   */
+  async getStationForWrite(stationId: string): Promise<{
+    enabled: boolean;
+    order: number;
+    batteryCapacity: number | null;
+    stationAlias: Record<string, string> | null;
+    dischargeTargetSoc: number | null;
+    chargeTargetSoc: number | null;
+  } | null> {
+    if (!isObjectId(stationId)) return null;
+    const document = await this.model
+      .findById(stationId)
+      .lean<LeanDocument<StationSchemaClass> | null>()
+      .exec();
+    if (document === null) return null;
+    return {
+      enabled: document.enabled,
+      order: document.order,
+      batteryCapacity: document.battery_capacity ?? null,
+      stationAlias: document.station_alias ?? null,
+      dischargeTargetSoc: document.discharge_target_soc ?? null,
+      chargeTargetSoc: document.charge_target_soc ?? null,
+    };
+  }
+
+  /**
    * Applies the admin-editable fields to a station.
    *
    * Mirrors `StationsRepository.edit_station`: the SOC overrides are
@@ -133,16 +162,8 @@ export class StationsRepository {
       dischargeTargetSoc: number | null;
       chargeTargetSoc: number | null;
     },
-    normalizeSoc: (
-      field: "discharge_target_soc" | "charge_target_soc",
-      value: number | null,
-    ) => Promise<number | null>,
   ): Promise<boolean> {
     if (!isObjectId(stationId)) return false;
-    const [discharge, charge] = await Promise.all([
-      normalizeSoc("discharge_target_soc", data.dischargeTargetSoc),
-      normalizeSoc("charge_target_soc", data.chargeTargetSoc),
-    ]);
     const result = await this.model.updateOne(
       { _id: stationId },
       {
@@ -151,8 +172,8 @@ export class StationsRepository {
           order: data.order,
           battery_capacity: data.batteryCapacity,
           station_alias: data.stationAlias,
-          discharge_target_soc: discharge,
-          charge_target_soc: charge,
+          discharge_target_soc: data.dischargeTargetSoc,
+          charge_target_soc: data.chargeTargetSoc,
         },
       },
     );
