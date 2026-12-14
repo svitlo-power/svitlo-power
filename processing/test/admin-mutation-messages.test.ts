@@ -11,6 +11,7 @@ import type { AuditLogEntry } from "../src/database/repositories/audit-log.repos
  */
 
 const context = { actorSub: "admin@example.com", requestId: "req-1" };
+const KNOWN_BOT_ID = new Types.ObjectId().toHexString();
 
 function makeService(previewFails = false) {
   const auditRows: AuditLogEntry[] = [];
@@ -70,12 +71,10 @@ function makeService(previewFails = false) {
 
   const knownStationId = new Types.ObjectId().toHexString();
   const bots = {
-    getBot: async (id: string) => ({
-      id,
-      token: "t",
-      enabled: true,
-      hookEnabled: false,
-    }),
+    getBot: async (id: string) =>
+      id === KNOWN_BOT_ID
+        ? { id, token: "t", enabled: true, hookEnabled: false }
+        : null,
   };
   const stations = {
     getStation: async (id: string) =>
@@ -111,7 +110,7 @@ const body = {
   name: "Morning",
   channelId: "-100123",
   stations: [] as string[],
-  botId: new Types.ObjectId().toHexString(),
+  botId: KNOWN_BOT_ID,
   templateMacros: null,
   messageTemplate: "return 'hi';",
   shouldSendTemplate: "return true;",
@@ -150,6 +149,19 @@ test("createMessage stores bot/station links as DBRefs", async () => {
   assert.equal(stationRefs.length, 1);
   assert.equal(stationRefs[0].$ref, "stations");
   assert.equal(String(stationRefs[0].$id), knownStationId);
+});
+
+test("createMessage stores bot=null for an unknown bot (legacy parity)", async () => {
+  const { service, auditRows, store } = makeService();
+
+  const result = await service.createMessage(context, {
+    ...body,
+    botId: new Types.ObjectId().toHexString(),
+  } as never);
+
+  assert.equal(store.get(result.id)?.bot, null);
+  // Absent -> null is not a change, so the audit records no bot field.
+  assert.ok(!auditRows[0].changes.some((change) => change.field === "bot"));
 });
 
 test("createMessage answers 404 for an unknown station and audits nothing", async () => {

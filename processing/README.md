@@ -712,6 +712,12 @@ mid-loop failure leaves earlier keys written **and** audited while the
 request still fails; dashboard-config pre-validates every key before
 writing, then writes one combined row with `<settingKey>.value` fields — a
 transport failure mid-write is the documented mutate → audit → ack window.
+Two intentional divergences from legacy crashes: building report-user ids
+that do not resolve to an active user are dropped (legacy stored `None`
+entries and 500'd in Beanie's encoder; an empty list stores `[]` instead of
+legacy's read-breaking `None`), and a message whose bot does not exist
+stores `bot: null` exactly like legacy (a missing station still answers
+404 instead of legacy's 500).
 
 > The collection is created automatically as timeseries on the first audit
 > write (`AuditLogRepository.ensureCollection`): the connection runs with

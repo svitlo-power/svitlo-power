@@ -193,9 +193,13 @@ export class AdminMutationService {
   /**
    * Resolves a building payload the way the legacy service does: the
    * station link becomes null when it does not resolve, report users are
-   * the existing active users (missing/inactive dropped). Links are stored
-   * as DBRefs so Beanie rollback reads resolve them; the audit copy keeps
-   * the wire shape (hex ids).
+   * the existing active users. Intentional divergence: missing/inactive
+   * report-user ids are dropped here, where legacy stored the `None`
+   * results verbatim and crashed the insert (500 in Beanie's encoder);
+   * an empty list likewise stores `[]` instead of legacy's `None`, which
+   * then failed Pydantic validation on the next Python read. Links are
+   * stored as DBRefs so Beanie rollback reads resolve them; the audit
+   * copy keeps the wire shape (hex ids).
    */
   private async buildingData(body: SaveBuildingRequestDto) {
     const station =
@@ -779,15 +783,16 @@ export class AdminMutationService {
   }
 
   /**
-   * Resolves a message payload the way the legacy repository does: the bot
-   * and every station must exist (`Bot.get`/`Station.get` raise otherwise),
-   * answered here as 404. Links are stored as DBRefs so Beanie rollback
-   * reads resolve them; the audit copy keeps the wire shape (hex ids).
+   * Resolves a message payload the way the legacy repository does. A missing
+   * bot stores `bot: null` (legacy `Bot.get` returns None and the insert
+   * succeeds; delivery skips bot-less messages). A missing station answers
+   * 404 — legacy crashed the insert on a `[None]` link list, so this is the
+   * clean-error improvement over a 500. Links are stored as DBRefs so
+   * Beanie rollback reads resolve them; the audit copy keeps the wire shape
+   * (hex ids).
    */
   private async messageData(body: CreateMessageRequestDto) {
-    if ((await this.bots.getBot(body.botId)) === null) {
-      throw this.notFound("Bot", body.botId);
-    }
+    const botExists = (await this.bots.getBot(body.botId)) !== null;
     for (const stationId of body.stations) {
       if ((await this.stations.getStation(stationId)) === null) {
         throw this.notFound("Station", stationId);
@@ -801,7 +806,7 @@ export class AdminMutationService {
       should_send_template: body.shouldSendTemplate,
       timeout_template: body.timeoutTemplate,
       template_macros: body.templateMacros ?? null,
-      bot: toLinkRef("bots", body.botId),
+      bot: botExists ? toLinkRef("bots", body.botId) : null,
       enabled: body.enabled,
       language: body.language,
       migrated,
@@ -809,7 +814,7 @@ export class AdminMutationService {
     };
     const auditData = {
       ...data,
-      bot: body.botId,
+      bot: botExists ? body.botId : null,
       stations: [...body.stations],
     };
     return { data, auditData };
