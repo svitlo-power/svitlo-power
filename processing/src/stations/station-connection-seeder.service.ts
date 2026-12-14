@@ -37,6 +37,11 @@ export class StationConnectionSeederService implements OnModuleInit {
   }
 
   async seed(): Promise<void> {
+    // Only seed while the back-end has handed station-connection writes to
+    // the Processing; on rollback the back-end seeds alone, so the two
+    // processes cannot race to insert a "Default" row.
+    if (!this.config.stationConnectionsViaProcessing) return;
+
     if ((await this.stationConnections.count()) === 0) {
       const required = [
         this.config.deyeBaseUrl,
@@ -47,17 +52,21 @@ export class StationConnectionSeederService implements OnModuleInit {
       ];
       if (!required.every(Boolean)) return;
 
-      const cipher = new SecretCipher(this.config.secretKey);
-      await this.stationConnections.addConnection({
-        name: "Default",
-        base_url: this.config.deyeBaseUrl,
-        app_id: this.config.deyeAppId,
-        app_secret: cipher.encrypt(this.config.deyeAppSecret),
-        email: this.config.deyeEmail,
-        password: cipher.encrypt(this.config.deyePassword),
-        sync_stations_on_poll: this.config.deyeSyncStationsOnPoll,
-      } as never);
-      this.logger.log("Created 'Default' Deye connection from env config");
+      // Re-check immediately before inserting: another process may have
+      // seeded between the first count and now.
+      if ((await this.stationConnections.count()) === 0) {
+        const cipher = new SecretCipher(this.config.secretKey);
+        await this.stationConnections.addConnection({
+          name: "Default",
+          base_url: this.config.deyeBaseUrl,
+          app_id: this.config.deyeAppId,
+          app_secret: cipher.encrypt(this.config.deyeAppSecret),
+          email: this.config.deyeEmail,
+          password: cipher.encrypt(this.config.deyePassword),
+          sync_stations_on_poll: this.config.deyeSyncStationsOnPoll,
+        } as never);
+        this.logger.log("Created 'Default' Deye connection from env config");
+      }
     }
 
     const connections = await this.stationConnections.getConnections();

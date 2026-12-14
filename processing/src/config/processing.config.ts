@@ -149,6 +149,14 @@ export interface ProcessingConfiguration {
   deyePassword: string;
   deyeSyncStationsOnPoll: boolean;
   /**
+   * Whether the back-end has handed station-connection writes to the
+   * Processing (`FEATURE_STATION_CONNECTIONS_VIA_PROCESSING`, shared
+   * `.env`). The startup seeder runs only while this is on, so a rollback
+   * (flag off) leaves seeding solely to the back-end and the two processes
+   * cannot double-seed an empty collection.
+   */
+  stationConnectionsViaProcessing: boolean;
+  /**
    * Phase 6 capability ownership, with per-capability polarity. See
    * {@link readCapabilityFlags}.
    */
@@ -335,6 +343,10 @@ export const processingConfig = registerAs(
     deyeSyncStationsOnPoll:
       String(process.env.DEYE_SYNC_STATIONS_ON_POLL ?? "").toLowerCase() ===
       "true",
+    stationConnectionsViaProcessing:
+      String(
+        process.env.FEATURE_STATION_CONNECTIONS_VIA_PROCESSING ?? "",
+      ).toLowerCase() === "true",
     /** Days of station/ext/message-delivery history to keep (default 3). */
     statisticKeepDays: Number(process.env.STATISTIC_KEEP_DAYS ?? 3),
     capabilities: readCapabilityFlags(process.env),

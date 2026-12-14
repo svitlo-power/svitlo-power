@@ -44,6 +44,7 @@ function makeService(options: {
       deyeEmail: "admin@example.com",
       deyePassword: "password-1",
       deyeSyncStationsOnPoll: true,
+      stationConnectionsViaProcessing: true,
       ...options.config,
     } as never,
     stationConnections as never,
@@ -88,6 +89,19 @@ test("skips seeding when a required env value is missing", async () => {
     count: 0,
     connections: [],
     config: { deyeAppSecret: "" },
+  });
+
+  await service.seed();
+
+  assert.equal(added.length, 0);
+  assert.deepEqual(assigned, []);
+});
+
+test("does nothing while the back-end owns station connections (rollback)", async () => {
+  const { service, added, assigned } = makeService({
+    count: 0,
+    connections: [{ id: "conn-first" }],
+    config: { stationConnectionsViaProcessing: false },
   });
 
   await service.seed();
