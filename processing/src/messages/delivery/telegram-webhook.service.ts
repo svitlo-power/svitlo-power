@@ -42,15 +42,36 @@ export class TelegramWebhookService {
     hookEnabled: boolean,
   ): Promise<void> {
     if (token === null) return;
+    // Without a configured base URL there is no valid callback URL to
+    // register; skip setWebhook (deleteWebhook needs no URL) instead of
+    // sending Telegram a relative one it will reject.
+    if (hookEnabled && !this.config.tgHookBaseUrl) {
+      this.logger.warn(
+        `TG_HOOK_BASE_URL is not configured; skipping webhook registration for bot ${botId}`,
+      );
+      return;
+    }
     const method = hookEnabled ? "setWebhook" : "deleteWebhook";
     const body: Record<string, unknown> = hookEnabled
       ? { url: `${this.config.tgHookBaseUrl}api/tg/callback/${botId}` }
       : {};
     try {
-      await this.fetchJson(
+      const result = await this.fetchJson(
         `https://api.telegram.org/bot${token}/${method}`,
         body,
       );
+      // Telegram answers HTTP 200 with {ok: false, description} for e.g. a
+      // bad URL or token; surface that instead of treating it as success.
+      const payload = result as { ok?: unknown; description?: unknown } | null;
+      if (payload?.ok !== true) {
+        const description =
+          typeof payload?.description === "string"
+            ? payload.description
+            : "no description";
+        this.logger.error(
+          `Telegram ${method} failed for bot ${botId}: ${description}`,
+        );
+      }
     } catch (error) {
       this.logger.error(
         `Telegram ${method} failed for bot ${botId}: ${(error as Error).message}`,
