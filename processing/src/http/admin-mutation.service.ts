@@ -533,7 +533,10 @@ export class AdminMutationService {
 
   async createUser(context: AuditContext, body: CreateUserRequestDto) {
     this.assertReportMode(body);
-    const existing = await this.users.getUser(body.name);
+    // Any-status duplicate check: legacy create_user refused the name when
+    // an inactive user held it too (silently returning no user); the clean
+    // error policy answers 409 instead of creating a duplicate.
+    const existing = await this.users.getUserAnyStatus(body.name);
     if (existing !== null) {
       throw new ConflictException({
         message: `User '${body.name}' already exists`,

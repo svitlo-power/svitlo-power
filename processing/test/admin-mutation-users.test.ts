@@ -31,6 +31,13 @@ function makeService(jwtSecret: string = JWT_SECRET) {
       const found = store.get(id);
       return found && found.is_active === true ? toRecord(found) : null;
     },
+    // Any-status lookup for the create-duplicate check.
+    getUserAnyStatus: async (name: string) => {
+      for (const user of store.values()) {
+        if (user.name === name) return toRecord(user);
+      }
+      return null;
+    },
     createUser: async (data: Record<string, unknown>) => {
       const id = new Types.ObjectId().toHexString();
       const record = { id, ...data };
@@ -189,6 +196,30 @@ test("createUser answers 409 for a duplicate name", async () => {
     } as never),
     (error: { status?: number }) => error.status === 409,
   );
+});
+
+test("createUser answers 409 when an inactive user holds the name", async () => {
+  const { service, auditRows, store } = makeService();
+  await service.createUser(context, {
+    name: "alice",
+    isActive: false,
+    isReporter: false,
+    reportMode: null,
+  } as never);
+  auditRows.length = 0;
+
+  await assert.rejects(
+    service.createUser(context, {
+      name: "alice",
+      isActive: true,
+      isReporter: false,
+      reportMode: null,
+    } as never),
+    (error: { status?: number }) => error.status === 409,
+  );
+  // No duplicate created, nothing audited for the rejected attempt.
+  assert.equal(store.size, 1);
+  assert.equal(auditRows.length, 0);
 });
 
 test("createReporterToken mints a verifiable HS256 JWT for reporters", async () => {

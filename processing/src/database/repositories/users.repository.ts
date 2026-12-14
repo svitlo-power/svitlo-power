@@ -46,6 +46,20 @@ export class UsersRepository {
     return document === null ? null : toUserRecord(document);
   }
 
+  /**
+   * Any-status lookup by name, for the create-duplicate check only: legacy
+   * `create_user` refused to create when *any* user (active or inactive)
+   * held the name, so the mutation service checks this before inserting.
+   * Every other write path keeps the active-filtered lookups above.
+   */
+  async getUserAnyStatus(userName: string): Promise<UserRecord | null> {
+    const document = await this.model
+      .findOne({ name: userName })
+      .lean<LeanDocument<UserSchemaClass> | null>()
+      .exec();
+    return document === null ? null : toUserRecord(document);
+  }
+
   async getUsers(all: boolean): Promise<UserRecord[]> {
     const documents = await this.model
       .find(all ? {} : { is_active: true })
