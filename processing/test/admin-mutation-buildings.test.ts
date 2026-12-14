@@ -61,6 +61,16 @@ function makeService() {
     },
   };
 
+  const knownStationId = new Types.ObjectId().toHexString();
+  const knownUserId = new Types.ObjectId().toHexString();
+  const stations = {
+    getStation: async (id: string) =>
+      id === knownStationId ? { id, stationId: 42, connectionId: null } : null,
+  };
+  const users = {
+    getUserById: async (id: string) => (id === knownUserId ? { id } : null),
+  };
+
   const service = new AdminMutationService(
     {} as never,
     {
@@ -69,10 +79,10 @@ function makeService() {
       },
     } as never,
     dashboard as never,
+    stations as never,
     {} as never,
     {} as never,
-    {} as never,
-    {} as never,
+    users as never,
     {} as never,
     {} as never,
     {} as never,
@@ -83,7 +93,7 @@ function makeService() {
     {} as never,
   );
 
-  return { service, auditRows, buildings };
+  return { service, auditRows, buildings, knownStationId, knownUserId };
 }
 
 const body = {
@@ -127,6 +137,38 @@ test("updateBuilding audits only the fields that changed", async () => {
   assert.deepEqual(auditRows[0].changes, [
     { field: "color", prev: "#fff", next: "#000", type: "string" },
   ]);
+});
+
+test("createBuilding resolves links like legacy and stores DBRefs", async () => {
+  const { service, buildings, knownStationId, knownUserId } = makeService();
+  const missingUserId = new Types.ObjectId().toHexString();
+
+  const result = await service.createBuilding(context, {
+    ...body,
+    stationId: knownStationId,
+    reportUserIds: [knownUserId, missingUserId],
+  } as never);
+
+  const stored = buildings.get(result.id);
+  // DBRef shape so Beanie fetch_links reads resolve the links on rollback.
+  const stationRef = stored?.station as { $ref: string; $id: unknown };
+  assert.equal(stationRef.$ref, "stations");
+  assert.equal(String(stationRef.$id), knownStationId);
+  const userRefs = stored?.report_users as Array<{
+    $ref: string;
+    $id: unknown;
+  }>;
+  assert.equal(userRefs.length, 1);
+  assert.equal(userRefs[0].$ref, "users");
+  assert.equal(String(userRefs[0].$id), knownUserId);
+
+  // An unresolvable station becomes null, as in the legacy service.
+  const second = await service.createBuilding(context, {
+    ...body,
+    order: 2,
+    stationId: new Types.ObjectId().toHexString(),
+  } as never);
+  assert.equal(buildings.get(second.id)?.station, null);
 });
 
 test("updateBuilding answers 404 for an unknown id and audits nothing", async () => {

@@ -13,7 +13,6 @@ import {
   DEFAULT_DASHBOARD_TITLE,
   SecretCipher,
 } from "@svitlo-power/shared-typescript";
-import { Types } from "mongoose";
 import { processingConfig } from "../config/processing.config.js";
 import { AuditLogRepository } from "../database/repositories/audit-log.repository.js";
 import { BotsRepository } from "../database/repositories/bots.repository.js";
@@ -27,6 +26,7 @@ import { SettingsRepository } from "../database/repositories/settings.repository
 import { StationConnectionsRepository } from "../database/repositories/station-connections.repository.js";
 import { StationsRepository } from "../database/repositories/stations.repository.js";
 import { UsersRepository } from "../database/repositories/users.repository.js";
+import { toLinkRef } from "../database/repositories/repository.utils.js";
 import { TelegramWebhookService } from "../messages/delivery/telegram-webhook.service.js";
 import type {
   CreateAllowedChatRequestDto,
@@ -157,23 +157,14 @@ export class AdminMutationService {
   // -- Buildings --------------------------------------------------------------
 
   async createBuilding(context: AuditContext, body: SaveBuildingRequestDto) {
-    const data = {
-      name: body.name ?? {},
-      color: body.color ?? "#FFFFFF",
-      enabled: body.enabled,
-      order: body.order,
-      station: body.stationId ? new Types.ObjectId(body.stationId) : null,
-      report_users: (body.reportUserIds ?? []).map(
-        (userId) => new Types.ObjectId(userId),
-      ),
-    };
+    const { data, auditData } = await this.buildingData(body);
     const created = await this.run(
       context,
       "create",
       "building",
       () => this.dashboard.createBuilding(data),
       (building) => [building.id],
-      () => createChanges(data as unknown as Record<string, unknown>),
+      () => createChanges(auditData as unknown as Record<string, unknown>),
     );
     return { success: true, id: created.id };
   }
@@ -185,16 +176,7 @@ export class AdminMutationService {
   ) {
     const existing = await this.dashboard.getBuildingById(id);
     if (existing === null) throw this.notFound("Building", id);
-    const data = {
-      name: body.name ?? {},
-      color: body.color ?? "#FFFFFF",
-      enabled: body.enabled,
-      order: body.order,
-      station: body.stationId ? new Types.ObjectId(body.stationId) : null,
-      report_users: (body.reportUserIds ?? []).map(
-        (userId) => new Types.ObjectId(userId),
-      ),
-    };
+    const { data, auditData } = await this.buildingData(body);
     const before = buildingSnapshot(existing);
     await this.run(
       context,
@@ -202,9 +184,44 @@ export class AdminMutationService {
       "building",
       () => this.dashboard.editBuilding(id, data),
       [id],
-      () => diffChanges(before, data as unknown as Record<string, unknown>),
+      () =>
+        diffChanges(before, auditData as unknown as Record<string, unknown>),
     );
     return { success: true, id };
+  }
+
+  /**
+   * Resolves a building payload the way the legacy service does: the
+   * station link becomes null when it does not resolve, report users are
+   * the existing active users (missing/inactive dropped). Links are stored
+   * as DBRefs so Beanie rollback reads resolve them; the audit copy keeps
+   * the wire shape (hex ids).
+   */
+  private async buildingData(body: SaveBuildingRequestDto) {
+    const station =
+      body.stationId !== null && body.stationId !== undefined
+        ? await this.stations.getStation(body.stationId)
+        : null;
+    const reportUserIds: string[] = [];
+    for (const userId of body.reportUserIds ?? []) {
+      if ((await this.users.getUserById(userId)) !== null) {
+        reportUserIds.push(userId);
+      }
+    }
+    const data = {
+      name: body.name ?? {},
+      color: body.color ?? "#FFFFFF",
+      enabled: body.enabled,
+      order: body.order,
+      station: station === null ? null : toLinkRef("stations", station.id),
+      report_users: reportUserIds.map((userId) => toLinkRef("users", userId)),
+    };
+    const auditData = {
+      ...data,
+      station: station === null ? null : station.id,
+      report_users: reportUserIds,
+    };
+    return { data, auditData };
   }
 
   async deleteBuilding(context: AuditContext, id: string) {
@@ -726,27 +743,14 @@ export class AdminMutationService {
   // -- Messages -------------------------------------------------------------------
 
   async createMessage(context: AuditContext, body: CreateMessageRequestDto) {
-    const migrated = await this.evaluateMigrated(body);
-    const data = {
-      channel_id: body.channelId,
-      name: body.name,
-      message_template: body.messageTemplate,
-      should_send_template: body.shouldSendTemplate,
-      timeout_template: body.timeoutTemplate,
-      template_macros: body.templateMacros ?? null,
-      bot: new Types.ObjectId(body.botId),
-      enabled: body.enabled,
-      language: body.language,
-      migrated,
-      stations: body.stations.map((id) => new Types.ObjectId(id)),
-    };
+    const { data, auditData } = await this.messageData(body);
     const created = await this.run(
       context,
       "create",
       "message",
       () => this.messages.create(data),
       (message) => [message.id],
-      () => createChanges(data as unknown as Record<string, unknown>),
+      () => createChanges(auditData as unknown as Record<string, unknown>),
     );
     return { success: true, id: created.id };
   }
@@ -758,20 +762,7 @@ export class AdminMutationService {
   ) {
     const existing = await this.messages.getMessage(id);
     if (existing === null) throw this.notFound("Message", id);
-    const migrated = await this.evaluateMigrated(body);
-    const data = {
-      channel_id: body.channelId,
-      name: body.name,
-      message_template: body.messageTemplate,
-      should_send_template: body.shouldSendTemplate,
-      timeout_template: body.timeoutTemplate,
-      template_macros: body.templateMacros ?? null,
-      bot: new Types.ObjectId(body.botId),
-      enabled: body.enabled,
-      language: body.language,
-      migrated,
-      stations: body.stations.map((stationId) => new Types.ObjectId(stationId)),
-    };
+    const { data, auditData } = await this.messageData(body);
     await this.run(
       context,
       "update",
@@ -781,10 +772,47 @@ export class AdminMutationService {
       () =>
         diffChanges(
           messageSnapshot(existing),
-          data as unknown as Record<string, unknown>,
+          auditData as unknown as Record<string, unknown>,
         ),
     );
     return { success: true, id };
+  }
+
+  /**
+   * Resolves a message payload the way the legacy repository does: the bot
+   * and every station must exist (`Bot.get`/`Station.get` raise otherwise),
+   * answered here as 404. Links are stored as DBRefs so Beanie rollback
+   * reads resolve them; the audit copy keeps the wire shape (hex ids).
+   */
+  private async messageData(body: CreateMessageRequestDto) {
+    if ((await this.bots.getBot(body.botId)) === null) {
+      throw this.notFound("Bot", body.botId);
+    }
+    for (const stationId of body.stations) {
+      if ((await this.stations.getStation(stationId)) === null) {
+        throw this.notFound("Station", stationId);
+      }
+    }
+    const migrated = await this.evaluateMigrated(body);
+    const data = {
+      channel_id: body.channelId,
+      name: body.name,
+      message_template: body.messageTemplate,
+      should_send_template: body.shouldSendTemplate,
+      timeout_template: body.timeoutTemplate,
+      template_macros: body.templateMacros ?? null,
+      bot: toLinkRef("bots", body.botId),
+      enabled: body.enabled,
+      language: body.language,
+      migrated,
+      stations: body.stations.map((id) => toLinkRef("stations", id)),
+    };
+    const auditData = {
+      ...data,
+      bot: body.botId,
+      stations: [...body.stations],
+    };
+    return { data, auditData };
   }
 
   async deleteMessage(context: AuditContext, id: string) {

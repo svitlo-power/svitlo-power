@@ -34,12 +34,16 @@ function makeService(previewFails = false) {
         shouldSendTemplate: found.should_send_template,
         timeoutTemplate: found.timeout_template,
         templateMacros: found.template_macros,
-        botId: found.bot ? String(found.bot) : null,
+        botId: found.bot
+          ? String((found.bot as { $id?: unknown }).$id ?? found.bot)
+          : null,
         lastSentTime: null,
         enabled: found.enabled,
         language: found.language,
         migrated: found.migrated === true,
-        stationIds: (found.stations as unknown[]).map(String),
+        stationIds: (found.stations as unknown[]).map((s) =>
+          String((s as { $id?: unknown }).$id ?? s),
+        ),
       };
     },
     update: async (id: string, data: Record<string, unknown>) => {
@@ -64,6 +68,20 @@ function makeService(previewFails = false) {
     },
   };
 
+  const knownStationId = new Types.ObjectId().toHexString();
+  const bots = {
+    getBot: async (id: string) => ({
+      id,
+      token: "t",
+      enabled: true,
+      hookEnabled: false,
+    }),
+  };
+  const stations = {
+    getStation: async (id: string) =>
+      id === knownStationId ? { id, stationId: 42, connectionId: null } : null,
+  };
+
   const service = new AdminMutationService(
     {} as never,
     {
@@ -72,9 +90,9 @@ function makeService(previewFails = false) {
       },
     } as never,
     {} as never,
+    stations as never,
     {} as never,
-    {} as never,
-    {} as never,
+    bots as never,
     {} as never,
     {} as never,
     messages as never,
@@ -86,7 +104,7 @@ function makeService(previewFails = false) {
     preview as never,
   );
 
-  return { service, auditRows, store };
+  return { service, auditRows, store, knownStationId };
 }
 
 const body = {
@@ -114,6 +132,37 @@ test("createMessage marks migrated=true after an error-free preview", async () =
       (change) => change.field === "migrated" && change.next === true,
     ),
   );
+});
+
+test("createMessage stores bot/station links as DBRefs", async () => {
+  const { service, store, knownStationId } = makeService();
+
+  const result = await service.createMessage(context, {
+    ...body,
+    stations: [knownStationId],
+  } as never);
+
+  const stored = store.get(result.id);
+  const botRef = stored?.bot as { $ref: string; $id: unknown };
+  assert.equal(botRef.$ref, "bots");
+  assert.equal(String(botRef.$id), body.botId);
+  const stationRefs = stored?.stations as Array<{ $ref: string; $id: unknown }>;
+  assert.equal(stationRefs.length, 1);
+  assert.equal(stationRefs[0].$ref, "stations");
+  assert.equal(String(stationRefs[0].$id), knownStationId);
+});
+
+test("createMessage answers 404 for an unknown station and audits nothing", async () => {
+  const { service, auditRows } = makeService();
+
+  await assert.rejects(
+    service.createMessage(context, {
+      ...body,
+      stations: [new Types.ObjectId().toHexString()],
+    } as never),
+    (error: { status?: number }) => error.status === 404,
+  );
+  assert.equal(auditRows.length, 0);
 });
 
 test("createMessage stays migrated=false when the preview fails", async () => {

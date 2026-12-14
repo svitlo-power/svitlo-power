@@ -33,7 +33,7 @@ import { StationsDataRepository } from "../database/repositories/stations-data.r
 import { StationsRepository } from "../database/repositories/stations.repository.js";
 import { UsersRepository } from "../database/repositories/users.repository.js";
 import { VisitsCounterRepository } from "../database/repositories/visits-counter.repository.js";
-import { toObjectId } from "../database/repositories/repository.utils.js";
+import { toLinkRef } from "../database/repositories/repository.utils.js";
 import { TelegramInfoService } from "../messages/delivery/telegram-info.service.js";
 import type {
   ExtDataQueryDto,
@@ -991,8 +991,9 @@ export class AdminReadService {
         fs_version: request.fsVersion,
         uptime: request.uptime,
         updated_at: now,
-        // Bare ObjectId, as Beanie stores a freshly assigned Link.
-        user: toObjectId(user.id),
+        // DBRef shape, as Beanie stores a Link (bare ObjectIds do not
+        // resolve on fetch_links reads).
+        user: toLinkRef("users", user.id),
       } as never);
     } else {
       await this.extDevices.updateDevice({

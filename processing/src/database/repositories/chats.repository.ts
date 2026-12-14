@@ -11,8 +11,9 @@ import { Model } from "mongoose";
 import {
   documentId,
   LeanDocument,
+  linkMatch,
   resolveLinkId,
-  toObjectId,
+  toLinkRef,
 } from "./repository.utils.js";
 
 /** `AllowedChat` view; `botId` is the resolved Beanie `Link`. */
@@ -88,7 +89,7 @@ export class ChatsRepository {
   /** Whether this chat is already allowed for the given bot. */
   async getIsChatAllowed(chatId: string, botId: string): Promise<boolean> {
     const document = await this.allowedChatModel
-      .findOne({ chat_id: chatId, bot: botId })
+      .findOne({ chat_id: chatId, ...linkMatch("bot", botId) })
       .lean<LeanDocument<AllowedChatSchemaClass> | null>()
       .exec();
     return document !== null;
@@ -103,14 +104,14 @@ export class ChatsRepository {
    */
   async addChatRequest(chatId: string, botId: string): Promise<void> {
     const existing = await this.chatRequestModel
-      .findOne({ chat_id: chatId, bot: botId })
+      .findOne({ chat_id: chatId, ...linkMatch("bot", botId) })
       .lean<LeanDocument<ChatRequestSchemaClass> | null>()
       .exec();
     if (existing !== null) return;
 
     await this.chatRequestModel.create({
       chat_id: chatId,
-      bot: botId,
+      bot: toLinkRef("bots", botId),
       request_date: new Date(),
     });
   }
@@ -122,7 +123,7 @@ export class ChatsRepository {
   ): Promise<AllowedChatRecord> {
     const created = await this.allowedChatModel.create({
       chat_id: chatId,
-      bot: toObjectId(botId),
+      bot: toLinkRef("bots", botId),
       approve_date: new Date(),
     });
     return toAllowedChatRecord(
