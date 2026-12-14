@@ -46,7 +46,6 @@ export class SaveBuildingRequestDto {
   @ApiPropertyOptional({ description: "Hex colour, defaults to `#FFFFFF`." })
   @IsOptional()
   @IsString()
-  @MaxLength(32)
   color?: string;
 
   @ApiPropertyOptional({
@@ -197,7 +196,6 @@ export class CreateBotRequestDto {
   @ApiProperty({ description: "Telegram bot token." })
   @IsString()
   @MinLength(1)
-  @MaxLength(256)
   token!: string;
 
   @ApiProperty({ description: "Whether the bot is enabled." })
@@ -225,7 +223,6 @@ export class CreateUserRequestDto {
   @ApiProperty({ description: "Login name." })
   @IsString()
   @MinLength(1)
-  @MaxLength(128)
   name!: string;
 
   @ApiProperty({ description: "Whether the user is active." })
@@ -271,7 +268,6 @@ export class CreateAllowedChatRequestDto {
   @ApiProperty({ description: "Telegram chat id." })
   @IsString()
   @MinLength(1)
-  @MaxLength(64)
   chatId!: string;
 
   @ApiProperty({ description: "Bot the chat is allowed on." })
@@ -294,12 +290,10 @@ export class PatchChatRequestDto {
 export class CreateMessageRequestDto {
   @ApiProperty({ description: "Message name." })
   @IsString()
-  @MaxLength(256)
   name!: string;
 
   @ApiProperty({ description: "Telegram channel id." })
   @IsString()
-  @MaxLength(64)
   channelId!: string;
 
   @ApiProperty({ type: [String], description: "Bound station ids." })
@@ -340,7 +334,6 @@ export class CreateMessageRequestDto {
 
   @ApiProperty({ description: "Culture code, e.g. `en` or `uk`." })
   @IsString()
-  @MaxLength(8)
   language!: string;
 }
 

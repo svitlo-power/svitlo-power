@@ -162,6 +162,42 @@ test("push-device register/subscriptions payloads pass", async () => {
   await passes(PushDeviceInvalidTokensRequestDto, { tokens: ["a", "b"] });
 });
 
+test("legacy-valid over-length values pass (no invented caps)", async () => {
+  // The legacy Pydantic models carry no max_length on these fields; the
+  // DTOs must not invent caps that 400 previously-valid payloads.
+  await passes(SaveBuildingRequestDto, {
+    name: { en: "Home" },
+    color: "#".padEnd(100, "f"),
+    enabled: true,
+    order: 1,
+    stationId: null,
+    reportUserIds: [],
+  });
+  await passes(CreateBotRequestDto, {
+    token: "t".repeat(300),
+    enabled: true,
+    hookEnabled: true,
+  });
+  await passes(CreateUserRequestDto, {
+    name: "u".repeat(200),
+    isActive: true,
+    isReporter: false,
+    reportMode: null,
+  });
+  await passes(CreateMessageRequestDto, {
+    name: "n".repeat(300),
+    channelId: "-100".padEnd(100, "1"),
+    botId: OBJECT_ID,
+    messageTemplate: "hi",
+    shouldSendTemplate: "0 8 * * *",
+    timeoutTemplate: "",
+    templateMacros: null,
+    enabled: true,
+    language: "uk-UA-x-long",
+    stations: [],
+  });
+});
+
 test("operational write payloads pass", async () => {
   await passes(VisitAddRequestDto, { type: "daily", date: "2026-01-02" });
   await passes(GridPowerReportRequestDto, {
