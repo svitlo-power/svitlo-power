@@ -106,6 +106,11 @@ class TestBuildingMutations:
         assert response.status_code == 200
         assert response.json() == {"success": True, "id": self.BUILDING_ID}
         stub.post.assert_awaited_once()
+        # The read-only response fields must be stripped before forwarding:
+        # the Processing DTO rejects unknown keys (forbidNonWhitelisted).
+        forwarded = stub.post.await_args.args[1]
+        assert "id" not in forwarded
+        assert "hasBoundStation" not in forwarded
         dashboard.create_building.assert_not_awaited()
         after.assert_awaited_once()
 
@@ -133,8 +138,10 @@ class TestBuildingMutations:
             )
 
         assert response.status_code == 200
-        path = stub.patch.await_args.args[0]
+        path, forwarded = stub.patch.await_args.args
         assert path == f"/internal/v1/buildings/{self.BUILDING_ID}"
+        assert "id" not in forwarded
+        assert "hasBoundStation" not in forwarded
 
     def test_delete_proxies_and_returns_envelope(self):
         feature_flags.set_enabled(FeatureFlag.BUILDINGS_VIA_PROCESSING, True)

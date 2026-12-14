@@ -193,6 +193,12 @@ def register(app: FastAPI):
         settings = Injected(Settings),
     ):
         if via_processing(FeatureFlag.BUILDINGS_VIA_PROCESSING):
+            # SaveBuildingRequest inherits BuildingResponse, so the dump
+            # carries read-only `id`/`hasBoundStation` the Processing DTO
+            # rejects (forbidNonWhitelisted) — strip them before forwarding.
+            payload = body.model_dump(by_alias=True, mode="json")
+            payload.pop("id", None)
+            payload.pop("hasBoundStation", None)
             result = await call_mutation(
                 settings,
                 "buildings.update",
@@ -200,7 +206,7 @@ def register(app: FastAPI):
                 request,
                 lambda client: client.patch(
                     f"/internal/v1/buildings/{building_id}",
-                    body.model_dump(by_alias=True, mode="json"),
+                    payload,
                 ),
             )
             await after_mutation(
@@ -222,6 +228,9 @@ def register(app: FastAPI):
         settings = Injected(Settings),
     ):
         if via_processing(FeatureFlag.BUILDINGS_VIA_PROCESSING):
+            payload = body.model_dump(by_alias=True, mode="json")
+            payload.pop("id", None)
+            payload.pop("hasBoundStation", None)
             result = await call_mutation(
                 settings,
                 "buildings.create",
@@ -229,7 +238,7 @@ def register(app: FastAPI):
                 request,
                 lambda client: client.post(
                     "/internal/v1/buildings",
-                    body.model_dump(by_alias=True, mode="json"),
+                    payload,
                 ),
             )
             await after_mutation(
