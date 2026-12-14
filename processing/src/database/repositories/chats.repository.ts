@@ -151,9 +151,13 @@ export class ChatsRepository {
       .exec();
     if (request === null) return null;
 
+    const botId = resolveLinkId(request.bot);
+    // Normalize on copy: a bare-ObjectId row (pre-DBRef writes) would
+    // otherwise propagate a shape Beanie cannot resolve on rollback reads.
+    const bot = botId === null ? null : toLinkRef("bots", botId);
     const created = await this.allowedChatModel.create({
       chat_id: request.chat_id ?? null,
-      bot: request.bot,
+      bot,
       approve_date: new Date(),
     });
     await this.chatRequestModel.deleteOne({ _id: request._id });
@@ -182,9 +186,12 @@ export class ChatsRepository {
       .exec();
     if (chat === null) return null;
 
+    const botId = resolveLinkId(chat.bot);
+    // Normalize on copy, as in approveChatRequest.
+    const bot = botId === null ? null : toLinkRef("bots", botId);
     const created = await this.chatRequestModel.create({
       chat_id: chat.chat_id ?? null,
-      bot: chat.bot,
+      bot,
       request_date: new Date(),
     });
     await this.allowedChatModel.deleteOne({ _id: chat._id });

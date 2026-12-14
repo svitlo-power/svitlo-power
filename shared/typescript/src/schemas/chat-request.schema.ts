@@ -11,7 +11,7 @@ import type { BotSchemaClass } from "./bot.schema.js";
 @Schema({ collection: "chat_requests", versionKey: false, strict: false })
 export class ChatRequestSchemaClass {
   chat_id?: string | null;
-  bot!: BeanieLink<BotSchemaClass, "bots">;
+  bot!: BeanieLink<BotSchemaClass, "bots"> | null;
   request_date!: Date;
 }
 
