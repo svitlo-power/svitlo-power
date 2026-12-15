@@ -145,12 +145,13 @@ export class StationsRepository {
   }
 
   /**
-   * Applies the admin-editable fields to a station.
+   * Applies the admin-editable fields to a station, verbatim.
    *
-   * Mirrors `StationsRepository.edit_station`: the SOC overrides are
-   * normalised against the global settings (a value equal to the setting is
-   * stored as null, meaning "use the setting"). Returns false when the
-   * station is absent or malformed.
+   * SOC-override normalization (a value equal to the global setting is
+   * stored as null, meaning "use the setting") happens in the caller —
+   * `AdminMutationService.updateStation` — before this write, so the
+   * audit diff records the normalized values. Callers must normalize
+   * first. Returns false when the station is absent or malformed.
    */
   async editStation(
     stationId: string,

@@ -161,7 +161,11 @@ export class DashboardRepository {
    * silently resolves to `false`. The `$or` also covers buildings written
    * with a bare ObjectId, which `resolveLinkId` accepts on read.
    */
-  /** Creates a building; `station`/`report_users` are stored as bare ObjectIds. */
+  /**
+   * Creates a building. `station`/`report_users` arrive as DBRefs
+   * (`toLinkRef` in the service) so Beanie rollback reads resolve them;
+   * see `repository.utils.ts`.
+   */
   async createBuilding(
     data: Omit<BuildingSchemaClass, "_id">,
   ): Promise<BuildingRecord> {
