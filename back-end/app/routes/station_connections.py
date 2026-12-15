@@ -60,7 +60,15 @@ def register(app: FastAPI):
                 request,
                 lambda client: client.post(
                     "/internal/v1/station-connections",
-                    body.model_dump(by_alias=True, mode="json"),
+                    {
+                        "name": body.name,
+                        "baseUrl": body.base_url,
+                        "appId": body.app_id,
+                        "appSecret": body.app_secret,
+                        "email": body.email,
+                        "password": body.password,
+                        "syncStationsOnPoll": body.sync_stations_on_poll,
+                    },
                 ),
             )
 
@@ -93,7 +101,15 @@ def register(app: FastAPI):
                 request,
                 lambda client: client.put(
                     f"/internal/v1/station-connections/{connection_id}",
-                    body.model_dump(by_alias=True, mode="json"),
+                    {
+                        "name": body.name,
+                        "baseUrl": body.base_url,
+                        "appId": body.app_id,
+                        "appSecret": body.app_secret,
+                        "email": body.email,
+                        "password": body.password,
+                        "syncStationsOnPoll": body.sync_stations_on_poll,
+                    },
                 ),
             )
 

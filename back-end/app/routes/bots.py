@@ -46,7 +46,11 @@ def register(app: FastAPI):
                 request,
                 lambda client: client.post(
                     "/internal/v1/bots",
-                    body.model_dump(by_alias=True, mode="json"),
+                    {
+                        "token": body.token,
+                        "enabled": body.enabled,
+                        "hookEnabled": body.hook_enabled,
+                    },
                 ),
             )
         bot = await bots_service.create_bot(body)
@@ -70,7 +74,10 @@ def register(app: FastAPI):
                 request,
                 lambda client: client.put(
                     f"/internal/v1/bots/{bot_id}",
-                    body.model_dump(by_alias=True, mode="json"),
+                    {
+                        "enabled": body.enabled,
+                        "hookEnabled": body.hook_enabled,
+                    },
                 ),
             )
         await bots_service.update_bot(bot_id, body)

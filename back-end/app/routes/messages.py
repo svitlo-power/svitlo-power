@@ -134,15 +134,23 @@ def register(app: FastAPI):
         if via_processing(FeatureFlag.MESSAGES_VIA_PROCESSING):
             # The Processing recomputes `migrated` from an error-free
             # preview and audits the create; the broadcast stays here.
+            # Explicit keys: a future legacy field must not leak into the
+            # internal contract (the DTO forbids non-whitelisted keys).
+            dump = body.model_dump(by_alias=True, mode="json")
+            payload = {
+                key: dump[key]
+                for key in (
+                    "name", "channelId", "stations", "botId", "templateMacros",
+                    "messageTemplate", "shouldSendTemplate", "timeoutTemplate",
+                    "enabled", "language",
+                )
+            }
             result = await call_mutation(
                 settings,
                 "messages.create",
                 claims,
                 request,
-                lambda client: client.post(
-                    "/internal/v1/messages",
-                    body.model_dump(by_alias=True, mode="json"),
-                ),
+                lambda client: client.post("/internal/v1/messages", payload),
             )
             await after_mutation(request.app, private_event="messages_updated")
             return result
@@ -159,14 +167,22 @@ def register(app: FastAPI):
         settings = Injected(Settings),
     ):
         if via_processing(FeatureFlag.MESSAGES_VIA_PROCESSING):
+            dump = body.model_dump(by_alias=True, mode="json")
+            payload = {
+                key: dump[key]
+                for key in (
+                    "name", "channelId", "stations", "botId", "templateMacros",
+                    "messageTemplate", "shouldSendTemplate", "timeoutTemplate",
+                    "enabled", "language",
+                )
+            }
             result = await call_mutation(
                 settings,
                 "messages.update",
                 claims,
                 request,
                 lambda client: client.put(
-                    f"/internal/v1/messages/{message_id}",
-                    body.model_dump(by_alias=True, mode="json"),
+                    f"/internal/v1/messages/{message_id}", payload
                 ),
             )
             await after_mutation(request.app, private_event="messages_updated")

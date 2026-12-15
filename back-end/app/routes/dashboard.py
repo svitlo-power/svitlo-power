@@ -29,6 +29,21 @@ from shared.models.api.dashboard import (
 from shared.models.localizable_value import LocalizableValue
 
 
+def _building_payload(body: SaveBuildingRequest) -> dict:
+    """The exact keys the Processing building DTO accepts.
+
+    SaveBuildingRequest inherits BuildingResponse, so a wholesale dump
+    carries read-only `id`/`hasBoundStation` the DTO rejects
+    (forbidNonWhitelisted). Picking keys explicitly also keeps future
+    legacy fields from leaking into the internal contract by accident.
+    """
+    dump = body.model_dump(by_alias=True, mode="json")
+    return {
+        key: dump[key]
+        for key in ("name", "color", "order", "stationId", "reportUserIds", "enabled")
+    }
+
+
 class LegacyDashboardConfigResponse(BaseModel):
     title: LocalizableValue
     enable_outages_schedule: bool = Field(alias="enableOutagesSchedule")
@@ -144,14 +159,15 @@ def register(app: FastAPI):
             # The Processing writes the backing settings and audits the
             # diff; the broadcast, legacy refresh and config-change hint
             # stay here, exactly as DashboardService.save_config ran them.
+            dump = body.model_dump(by_alias=True, mode="json")
+            payload = {key: dump[key] for key in ("title", "outagesSchedule")}
             result = await call_mutation(
                 settings,
                 "dashboardConfig.update",
                 claims,
                 request,
                 lambda client: client.put(
-                    "/internal/v1/dashboard-config",
-                    body.model_dump(by_alias=True, mode="json"),
+                    "/internal/v1/dashboard-config", payload
                 ),
             )
             await after_mutation(
@@ -193,12 +209,7 @@ def register(app: FastAPI):
         settings = Injected(Settings),
     ):
         if via_processing(FeatureFlag.BUILDINGS_VIA_PROCESSING):
-            # SaveBuildingRequest inherits BuildingResponse, so the dump
-            # carries read-only `id`/`hasBoundStation` the Processing DTO
-            # rejects (forbidNonWhitelisted) — strip them before forwarding.
-            payload = body.model_dump(by_alias=True, mode="json")
-            payload.pop("id", None)
-            payload.pop("hasBoundStation", None)
+            payload = _building_payload(body)
             result = await call_mutation(
                 settings,
                 "buildings.update",
@@ -228,9 +239,7 @@ def register(app: FastAPI):
         settings = Injected(Settings),
     ):
         if via_processing(FeatureFlag.BUILDINGS_VIA_PROCESSING):
-            payload = body.model_dump(by_alias=True, mode="json")
-            payload.pop("id", None)
-            payload.pop("hasBoundStation", None)
+            payload = _building_payload(body)
             result = await call_mutation(
                 settings,
                 "buildings.create",
