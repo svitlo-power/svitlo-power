@@ -53,7 +53,8 @@ const UNAUTHORIZED_DESCRIPTION =
  * Every route is a write owned by the Processing: it applies the mutation,
  * appends the audit row(s), and only then acknowledges. The back-end keeps
  * the admin JWT check, forwards the acting admin's `sub` in `X-Actor-Sub`,
- * and owns the snapshot-refresh / SSE side-effects after a successful call.
+ * and owns the SSE side-effects after a successful call; the snapshot
+ * rebuild is in-process here since Phase 6.2c (#225).
  *
  * Verbs mirror the issue table exactly (bots and messages use PUT, not
  * PATCH). Unknown ids answer 404 here; the back-end proxy passes the status

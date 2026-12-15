@@ -192,9 +192,9 @@ export class PingCheckJob {
   /**
    * Rebuilds the dashboard snapshot after a grid-state change.
    *
-   * Fire-and-forget by design: the legacy `notify_data_changed` swallowed its
-   * own errors so a domain write never failed because Processing was
-   * unreachable, and a failed rebuild must not fail the ping tick either. The
+   * Fire-and-forget by design: a failed rebuild must not fail the ping tick
+   * (the write already landed), and the reconciliation cron still converges
+   * the snapshot. The
    * outcome is still recorded — `no-lease` (a standby) is not an error, while
    * any other unpublished result is.
    */

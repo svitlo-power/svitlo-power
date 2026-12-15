@@ -233,33 +233,16 @@ through `RefreshCoordinator`:
 | Source                        | Mechanism                                                          |
 | ----------------------------- | ------------------------------------------------------------------ |
 | BFF cache miss / admin action | `POST /internal/v1/snapshots/refresh`                              |
-| Legacy back-end mutation      | Redis pub/sub on `processing:triggers:snapshot-refresh`            |
+| In-process mutation or job    | `RefreshCoordinator.request()` called directly                     |
 | Safety net                    | Reconciliation cron (`PROCESSING_RECONCILIATION_INTERVAL_SECONDS`) |
 
-The pub/sub path exists because the legacy back-end used to call
-`refresh_and_publish()` inline from about a dozen in-process sites; after the
-cutover those calls cannot reach Processing. The back-end publishes a hint:
-
-```json
-{ "reason": "buildings-change", "source": "back-end" }
-```
-
-The payload is a hint, never state: Processing re-reads MongoDB and rebuilds.
-Delivery is at least once, publishing is fire and forget, and bursts are
-coalesced, so a slow Processing cannot fail an admin write.
-
-### This path is transitional
-
-The pub/sub hop exists only because the mutation and the rebuild live in
-different processes during Phase 5. Phase 6.2 moves admin CRUD into Processing
-and Phase 6.3 moves the schedulers, so the mutation and the rebuild end up in
-the same process and the notification is no longer needed at all: the mutation
-path calls `RefreshCoordinator.request()` directly, exactly as the legacy
-back-end called `refresh_and_publish()` inline.
-
-The channel is therefore **deleted in Phase 6**, not migrated onto a general
-event bus. Until then it is the only mechanism that keeps snapshot age under the
-60 s exit gate while the legacy back-end still owns the writes.
+The mutation path calls `RefreshCoordinator.request()` directly, exactly as
+the legacy back-end called `refresh_and_publish()` inline. The transitional
+Redis pub/sub hop that carried these hints while the mutation and the rebuild
+lived in different processes was deleted in Phase 6.2c (#225) — it is not
+migrated onto a general event bus. Requests are fire and forget and bursts
+are coalesced, so a failed rebuild cannot fail an admin write; the
+reconciliation cron still converges the snapshot.
 
 ## Shadow isolation
 
@@ -675,7 +658,7 @@ condition.
 Every admin mutation moved behind this API one resource at a time, reusing
 the per-resource read flags from 6.2a (`FEATURE_<RESOURCE>_VIA_PROCESSING`):
 with the flag on, the back-end proxies the write to `/internal/v1` and keeps
-its SSE broadcasts and snapshot-refresh hints; with it off, the legacy
+its SSE broadcasts; with it off, the legacy
 MongoDB write path answers exactly as before. **Rollback is the same flag
 flip as for reads** — the legacy write code is deliberately retained until
 the 6.2b exit condition (deleting it is a later cleanup, not part of this
@@ -754,8 +737,10 @@ settings / duplicate user names / in-use station connections answer `409`,
 and the proxy passes status and detail through. Side-effects that belong to
 the back-end stay there: SSE broadcasts (`buildings_updated`,
 `dashboard_config_updated`, `ext_data_updated`, `chats_updated`,
-`messages_updated`) and snapshot-refresh hints (`buildings-change`,
-`station-change`, `config-change`, `settings-change`). Bot webhook
+`messages_updated`). The snapshot rebuild is in-process since 6.2c (#225):
+mutations that feed the snapshot (`buildings-change`, `station-change`,
+`config-change`, `settings-change`) request one through
+`RefreshCoordinator` after the audit row lands. Bot webhook
 (un)registration moved into Processing (`TG_HOOK_BASE_URL`); reporter JWTs
 are minted here with `JWT_SECRET_KEY`, byte-compatible with the Python
 verifier.

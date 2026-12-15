@@ -68,13 +68,13 @@ export class MetricsService {
   });
   private readonly refreshNotifications = new Counter({
     name: "processing_refresh_notifications_total",
-    help: "Snapshot refresh notifications received from the legacy back-end",
+    help: "In-process snapshot refresh requests by reason",
     labelNames: ["reason"],
     registers: [this.registry],
   });
   private readonly refreshNotificationErrors = new Counter({
     name: "processing_refresh_notification_errors_total",
-    help: "Snapshot refresh notifications whose build failed",
+    help: "In-process snapshot refresh requests whose build failed",
     labelNames: ["reason"],
     registers: [this.registry],
   });
@@ -336,7 +336,7 @@ export class MetricsService {
     this.refreshCoalesced.inc();
   }
 
-  /** Counts a received "data changed" notification by its declared reason. */
+  /** Counts an in-process refresh request by its declared reason. */
   refreshNotification(reason: string): void {
     this.refreshNotifications.labels({ reason }).inc();
   }
@@ -346,11 +346,11 @@ export class MetricsService {
   }
 
   /**
-   * Records the version that acknowledged a notification.
+   * Records the version that acknowledged a refresh request.
    *
-   * The pair of gauges is what makes a silently broken subscription visible: a
-   * subscription that receives nothing looks exactly like "no data changed"
-   * unless the acknowledged version and its timestamp are exported.
+   * The pair of gauges is what makes a silently broken refresh path visible:
+   * a path that never publishes looks exactly like "no data changed" unless
+   * the acknowledged version and its timestamp are exported.
    */
   setRefreshAcknowledgement(version: number, seconds: number): void {
     this.refreshAcknowledgedVersion ??= new Gauge({
