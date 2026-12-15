@@ -241,7 +241,10 @@ async def after_mutation(
     * the fire-and-forget hint to the Processing when it owns publishing.
 
     Best effort by design: a missing injector (a bare app in a test) or a
-    failed broadcast must not fail a write that already landed.
+    failed broadcast must not fail a write that already landed — failing
+    the request would invite a duplicate retry of a POST that succeeded.
+    Failures log at error level with the attempted side-effects named, so
+    a broken broadcast is alertable instead of silently dropping updates.
     """
     try:
         from app.state import get_injector
@@ -268,4 +271,11 @@ async def after_mutation(
                 await snapshot_service.refresh_and_publish()
             await snapshot_service.notify_data_changed(refresh_reason)
     except Exception as error:  # noqa: BLE001 - side-effects never fail the write
-        logger.warning("Post-mutation side-effects failed: %s", error)
+        logger.error(
+            "Post-mutation side-effects failed "
+            "(public_event=%s private_event=%s refresh_reason=%s): %s",
+            public_event,
+            private_event,
+            refresh_reason,
+            error,
+        )

@@ -609,6 +609,29 @@ class TestAfterMutationBroadcastGating:
 
         events.broadcast_public.assert_awaited_once_with("ext_data_updated")
 
+    @pytest.mark.asyncio
+    async def test_side_effect_failure_logs_error_with_event_names(self, caplog):
+        import logging
+
+        from app.routes.admin_reads import after_mutation
+
+        injector, events = self._fake_injector()
+        events.broadcast_private = AsyncMock(side_effect=RuntimeError("boom"))
+        feature_flags.set_enabled(FeatureFlag.DASHBOARD_SNAPSHOT_PUBLISH, False)
+        feature_flags.set_enabled(FeatureFlag.PROCESSING_PUBLISH_ENABLED, False)
+        with patch("app.state.get_injector", return_value=injector), \
+             caplog.at_level(logging.ERROR, logger="app.routes.admin_reads"):
+            # Swallowed by design: the write already landed.
+            await after_mutation(
+                MagicMock(),
+                private_event="ext_device_updated",
+                refresh_reason="station-change",
+            )
+
+        assert "ext_device_updated" in caplog.text
+        assert "station-change" in caplog.text
+        assert "boom" in caplog.text
+
 
 class TestGetChannelProxy:
     def _app(self, telegram):
