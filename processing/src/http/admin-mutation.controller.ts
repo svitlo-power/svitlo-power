@@ -63,6 +63,11 @@ const UNAUTHORIZED_DESCRIPTION =
 @ApiBearerAuth("internal-token")
 @Controller("internal/v1")
 export class AdminMutationController {
+  // `:id` params are intentionally not pipe-validated: malformed ids are
+  // answered 404 (the repositories' isObjectId guards return null/false
+  // before any Mongo hit), matching the clean-error policy that unknown
+  // and malformed ids are indistinguishable to callers. `:key` params
+  // (settings, push-topics) accept any string by design.
   constructor(private readonly mutations: AdminMutationService) {}
 
   // -- Buildings -----------------------------------------------------------
