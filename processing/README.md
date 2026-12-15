@@ -694,7 +694,7 @@ issue).
 | Push topics    | `FEATURE_PUSH_TOPICS_VIA_PROCESSING` | `PATCH /api/push/topics/{key}/state`                  |
 | Ext data       | `FEATURE_EXT_DATA_VIA_PROCESSING` | `POST /api/ext-data/create`, `DELETE /api/ext-data/delete/{id}`, reporter `POST /api/ext-data/grid-power` |
 | Station connections | `FEATURE_STATION_CONNECTIONS_VIA_PROCESSING` | `POST/PUT/DELETE /api/station-connections[/{id}]` |
-| Push devices   | `FEATURE_PUSH_DEVICES_VIA_PROCESSING` | `DELETE /api/push/devices/{id}` (admin delete only)  |
+| Push devices   | `FEATURE_PUSH_DEVICES_VIA_PROCESSING` | `DELETE /api/push/devices/{id}` (admin delete) **and** the public app routes `POST /api/push/devices[/current\|/subscriptions\|/unregister]` — one flag moves both surfaces, so a Processing register bug breaks app registration, not just admin deletes |
 
 **Audit log.** Every proxied mutation appends one row to the `audit_log`
 MongoDB **timeseries** collection (`timestamp` time field, `resource` meta
