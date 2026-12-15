@@ -3,6 +3,7 @@ import { OBJECT_ID_PATTERN } from "@svitlo-power/shared-typescript";
 import {
   IsArray,
   IsBoolean,
+  IsDateString,
   IsDefined,
   IsIn,
   IsInt,
@@ -371,7 +372,7 @@ export class ExtDataCreateRequestDto {
     description: "Observation time; defaults to now.",
   })
   @IsOptional()
-  @IsString()
+  @IsDateString()
   receivedAt?: string | null;
 }
 
