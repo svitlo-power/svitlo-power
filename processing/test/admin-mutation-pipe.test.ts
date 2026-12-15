@@ -198,6 +198,69 @@ test("legacy-valid over-length values pass (no invented caps)", async () => {
   });
 });
 
+test("wrong-typed values are rejected, not coerced or crashed on", async () => {
+  const stationBody = {
+    enabled: true,
+    order: 1,
+    batteryCapacity: null,
+    alias: null,
+    dischargeTargetSoc: null,
+    chargeTargetSoc: null,
+  };
+  // String where a number belongs (batteryCapacity had no validator).
+  await assert.rejects(
+    passes(SaveStationRequestDto, { ...stationBody, batteryCapacity: "5" }),
+  );
+  // Non-string alias values (legacy dict[str, str] rejects these).
+  await assert.rejects(
+    passes(SaveStationRequestDto, { ...stationBody, alias: { en: 5 } }),
+  );
+  // String where a boolean belongs.
+  await assert.rejects(
+    passes(SaveStationRequestDto, { ...stationBody, enabled: "true" }),
+  );
+  // Number inside an ObjectId array (@Matches alone would throw, not 400).
+  await assert.rejects(
+    passes(SaveBuildingRequestDto, {
+      name: { en: "Home" },
+      color: "#fff",
+      enabled: true,
+      order: 1,
+      stationId: OBJECT_ID,
+      reportUserIds: [123],
+    }),
+  );
+  await assert.rejects(
+    passes(CreateMessageRequestDto, {
+      name: "Morning",
+      channelId: "-100123",
+      botId: OBJECT_ID,
+      messageTemplate: "hi",
+      shouldSendTemplate: "return true;",
+      timeoutTemplate: "",
+      templateMacros: null,
+      enabled: true,
+      language: "en",
+      stations: [123],
+    }),
+  );
+  // Number where an ObjectId string belongs.
+  await assert.rejects(
+    passes(CreateMessageRequestDto, {
+      name: "Morning",
+      channelId: "-100123",
+      botId: 123,
+      messageTemplate: "hi",
+      shouldSendTemplate: "return true;",
+      timeoutTemplate: "",
+      templateMacros: null,
+      enabled: true,
+      language: "en",
+      stations: [],
+    }),
+  );
+});
+
 test("operational write payloads pass", async () => {
   await passes(VisitAddRequestDto, { type: "daily", date: "2026-01-02" });
   await passes(GridPowerReportRequestDto, {

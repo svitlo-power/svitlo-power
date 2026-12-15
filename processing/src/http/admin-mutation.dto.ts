@@ -7,13 +7,16 @@ import {
   IsDefined,
   IsIn,
   IsInt,
+  IsNumber,
   IsObject,
   IsOptional,
   IsString,
   Matches,
   MaxLength,
   MinLength,
+  registerDecorator,
   ValidateNested,
+  type ValidationOptions,
 } from "class-validator";
 import { Type } from "class-transformer";
 
@@ -63,6 +66,7 @@ export class SaveBuildingRequestDto {
   })
   @IsOptional()
   @IsArray()
+  @IsString({ each: true })
   @Matches(OBJECT_ID_PATTERN, { each: true })
   reportUserIds?: string[];
 
@@ -73,6 +77,32 @@ export class SaveBuildingRequestDto {
   @ApiProperty({ description: "Display order." })
   @IsInt()
   order!: number;
+}
+
+/**
+ * Every value of a plain object must be a string (localized-text maps).
+ * class-validator has no record-value check; legacy Pydantic
+ * `dict[str, str]` rejects non-string values with 422.
+ */
+function IsStringRecord(validationOptions?: ValidationOptions) {
+  return (object: object, propertyName: string) => {
+    registerDecorator({
+      name: "isStringRecord",
+      target: object.constructor,
+      propertyName,
+      options: validationOptions,
+      validator: {
+        validate(value: unknown) {
+          return (
+            value !== null &&
+            typeof value === "object" &&
+            !Array.isArray(value) &&
+            Object.values(value).every((entry) => typeof entry === "string")
+          );
+        },
+      },
+    });
+  };
 }
 
 /** Body of `PATCH /internal/v1/stations/{id}`. Mirrors the legacy `PUT /api/stations/save` payload. */
@@ -90,6 +120,7 @@ export class SaveStationRequestDto {
     description: "Battery capacity in kWh, or null.",
   })
   @IsOptional()
+  @IsNumber()
   batteryCapacity?: number | null;
 
   @ApiPropertyOptional({
@@ -100,6 +131,7 @@ export class SaveStationRequestDto {
   })
   @IsOptional()
   @IsObject()
+  @IsStringRecord()
   alias?: Record<string, string> | null;
 
   @ApiPropertyOptional({
@@ -272,6 +304,7 @@ export class CreateAllowedChatRequestDto {
   chatId!: string;
 
   @ApiProperty({ description: "Bot the chat is allowed on." })
+  @IsString()
   @Matches(OBJECT_ID_PATTERN)
   botId!: string;
 }
@@ -299,10 +332,12 @@ export class CreateMessageRequestDto {
 
   @ApiProperty({ type: [String], description: "Bound station ids." })
   @IsArray()
+  @IsString({ each: true })
   @Matches(OBJECT_ID_PATTERN, { each: true })
   stations!: string[];
 
   @ApiProperty({ description: "Bot that sends the message." })
+  @IsString()
   @Matches(OBJECT_ID_PATTERN)
   botId!: string;
 
