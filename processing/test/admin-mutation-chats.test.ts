@@ -29,6 +29,10 @@ function makeService() {
       return record;
     },
     getAllowedChat: async (id: string) => allowed.get(id) ?? null,
+    getIsChatAllowed: async (chatId: string, botId: string) =>
+      [...allowed.values()].some(
+        (chat) => chat.chatId === chatId && chat.botId === botId,
+      ),
     getChatRequest: async (id: string) => requests.get(id) ?? null,
     approveChatRequest: async (id: string) => {
       const request = requests.get(id);
@@ -107,6 +111,21 @@ test("createAllowedChat allows a chat directly and audits it", async () => {
   assert.equal(allowed.has(result.id), true);
   assert.equal(auditRows[0].action, "create");
   assert.equal(auditRows[0].resource, "allowed_chat");
+});
+
+test("createAllowedChat answers 409 for an already-allowed pair", async () => {
+  const { service, auditRows, allowed } = makeService();
+  const botId = new Types.ObjectId().toHexString();
+  await service.createAllowedChat(context, { chatId: "999", botId } as never);
+  auditRows.length = 0;
+
+  await assert.rejects(
+    service.createAllowedChat(context, { chatId: "999", botId } as never),
+    (error: { status?: number }) => error.status === 409,
+  );
+  // No duplicate row, nothing audited for the rejected attempt.
+  assert.equal(allowed.size, 1);
+  assert.equal(auditRows.length, 0);
 });
 
 test("patchChatRequest approved moves the request into allowed chats", async () => {

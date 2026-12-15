@@ -700,6 +700,16 @@ export class AdminMutationService {
     context: AuditContext,
     body: CreateAllowedChatRequestDto,
   ) {
+    // Direct create has no request row bounding duplicates (legacy approve
+    // consumed one): without this check, two POSTs create two rows and a
+    // later disallow deletes only one, leaving the chat still allowed.
+    if (await this.chats.getIsChatAllowed(body.chatId, body.botId)) {
+      throw new ConflictException({
+        message: `Chat '${body.chatId}' is already allowed for this bot`,
+        error: "Conflict",
+        statusCode: 409,
+      });
+    }
     const created = await this.run(
       context,
       "create",
