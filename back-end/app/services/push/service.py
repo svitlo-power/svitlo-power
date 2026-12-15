@@ -55,8 +55,13 @@ class PushService(PushDevicesService):
         if self._settings is not None and feature_flags.is_enabled(
             FeatureFlag.PUSH_DEVICES_VIA_PROCESSING
         ):
-            client = build_client(self._settings)
+            # build_client inside the try: it raises ProcessingNotConfigured
+            # when PROCESSING_API_URL is unset, and that must fall back to
+            # the local delete like any other Processing failure - cleanup
+            # must never fail the send result.
+            client = None
             try:
+                client = build_client(self._settings)
                 result = await client.post(
                     "/internal/v1/push-devices/invalid-tokens",
                     {"tokens": invalid_tokens},
@@ -68,7 +73,8 @@ class PushService(PushDevicesService):
                     "falling back to the local delete"
                 )
             finally:
-                await client.close()
+                if client is not None:
+                    await client.close()
         return await self._devices.delete_devices(invalid_tokens)
 
 

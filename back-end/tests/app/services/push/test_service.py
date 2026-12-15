@@ -212,6 +212,34 @@ class TestPushServiceSend:
         repo.delete_devices.assert_called_once_with(["b"])
         assert result.removed_count == 1
 
+    @pytest.mark.asyncio
+    async def test_send_purge_unconfigured_client_falls_back_to_local_delete(self):
+        from unittest.mock import patch
+
+        from app.clients import ProcessingNotConfiguredError
+        from shared.features import feature_flags, FeatureFlag
+
+        repo = _repo(devices=[_device("a"), _device("b")])
+        sender = MagicMock()
+        sender.send = AsyncMock(return_value=FcmSendResult(success_count=1, failure_count=1, invalid_tokens=["b"]))
+        settings = MagicMock()
+        service = PushService(repo, _topics(), sender, settings)
+
+        feature_flags.set_enabled(FeatureFlag.PUSH_DEVICES_VIA_PROCESSING, True)
+        try:
+            with patch(
+                "app.services.push.service.build_client",
+                side_effect=ProcessingNotConfiguredError("no PROCESSING_API_URL"),
+            ):
+                result = await service.send_to_all(PushMessage(title="t", body="b"))
+        finally:
+            feature_flags.set_enabled(FeatureFlag.PUSH_DEVICES_VIA_PROCESSING, False)
+
+        # Cleanup must never fail the send result, even when the client
+        # cannot be built at all.
+        repo.delete_devices.assert_called_once_with(["b"])
+        assert result.removed_count == 1
+
 
 class TestPushServiceTopics:
     @pytest.mark.asyncio
