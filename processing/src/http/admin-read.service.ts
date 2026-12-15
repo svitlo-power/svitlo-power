@@ -32,7 +32,10 @@ import { StationConnectionsRepository } from "../database/repositories/station-c
 import { StationsDataRepository } from "../database/repositories/stations-data.repository.js";
 import { StationsRepository } from "../database/repositories/stations.repository.js";
 import { UsersRepository } from "../database/repositories/users.repository.js";
-import { VisitsCounterRepository } from "../database/repositories/visits-counter.repository.js";
+import {
+  utcMidnightOfLocalDay,
+  VisitsCounterRepository,
+} from "../database/repositories/visits-counter.repository.js";
 import { toLinkRef } from "../database/repositories/repository.utils.js";
 import { TelegramInfoService } from "../messages/delivery/telegram-info.service.js";
 import type {
@@ -619,14 +622,17 @@ export class AdminReadService {
    * Increments a visit counter, mirroring `VisitsCounterService.add_visit`
    * (without the SSE broadcast, which stays in the back-end). The daily
    * date is the back-end-resolved ISO date; absent means today (local).
+   * Both pin to UTC midnight of the calendar date — legacy Beanie stores
+   * a `date` as UTC midnight, so a local-midnight parse would split one
+   * calendar day into two documents whenever the process TZ is not UTC.
    */
   async addVisit(request: { type: "total" | "daily"; date?: string }) {
     if (request.type === "total") {
       await this.visits.increaseTotalVisitsCounter();
     } else {
       const date = request.date
-        ? new Date(`${request.date}T00:00:00`)
-        : new Date();
+        ? new Date(`${request.date}T00:00:00Z`)
+        : utcMidnightOfLocalDay(new Date());
       await this.visits.increaseDailyVisitsCounter(date);
     }
     return { success: true };

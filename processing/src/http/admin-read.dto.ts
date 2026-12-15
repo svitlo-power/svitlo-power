@@ -3,7 +3,6 @@ import { OBJECT_ID_PATTERN } from "@svitlo-power/shared-typescript";
 import {
   IsArray,
   IsBoolean,
-  IsDateString,
   IsIn,
   IsInt,
   IsOptional,
@@ -641,7 +640,9 @@ export class VisitAddRequestDto {
     description: "ISO date (`YYYY-MM-DD`) for `daily`; defaults to today.",
   })
   @IsOptional()
-  @IsDateString()
+  // Strict calendar-date shape only: @IsDateString() also accepts full
+  // datetimes, which the service cannot honour (it pins UTC midnight).
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
   date?: string;
 }
 
