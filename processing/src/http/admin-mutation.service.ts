@@ -5,6 +5,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  ServiceUnavailableException,
 } from "@nestjs/common";
 import { ConfigType } from "@nestjs/config";
 import {
@@ -102,9 +103,13 @@ export class AdminMutationService {
    * Ordering is deliberate: the mutation is applied first, then the audit
    * row is written, then the result is returned. A failed audit write
    * therefore fails the request even though the write landed — the caller
-   * must never acknowledge an unaudited mutation. Retrying is safe for the
-   * idempotent verbs (PUT/PATCH/DELETE); a retried POST may create a second
-   * document, which is why the back-end client never retries writes.
+   * must never acknowledge an unaudited mutation. The failure is reported
+   * as a dedicated 503 (`audit_failed: true`) so the proxy/UI can tell
+   * "saved but not audited — do not retry blindly" apart from "nothing
+   * happened": retrying a POST create would duplicate the document.
+   * Retrying is safe for the idempotent verbs (PUT/PATCH/DELETE); a
+   * retried POST may create a second document, which is why the back-end
+   * client never retries writes.
    *
    * `changesFor` supplies the field-level diff per id (see
    * `audit-changes.ts`); it defaults to an empty diff for mutations whose
@@ -140,7 +145,14 @@ export class AdminMutationService {
           `Audit write failed for ${action} ${resource}/${resourceId} ` +
             `(actor=${context.actorSub || "-"}): ${(error as Error).message}`,
         );
-        throw error;
+        throw new ServiceUnavailableException({
+          message:
+            "Mutation saved but the audit write failed; do not retry " +
+            "blindly — verify the document and audit_log first",
+          audit_failed: true,
+          error: "Service Unavailable",
+          statusCode: 503,
+        });
       }
     }
     return result;

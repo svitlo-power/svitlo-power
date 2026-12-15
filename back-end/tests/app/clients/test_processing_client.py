@@ -148,6 +148,36 @@ async def test_503_maps_to_unavailable():
         await runner.cleanup()
 
 
+async def test_503_audit_failed_maps_to_response_error():
+    """A mutation saved but not audited answers 503 + `audit_failed`.
+
+    That must surface as a response error carrying the 503 and the upstream
+    detail, not as "Processing is unavailable" — the write landed, and the
+    caller must be told not to retry blindly.
+    """
+
+    async def handler(request):
+        return web.json_response(
+            {
+                "message": "Mutation saved but the audit write failed",
+                "audit_failed": True,
+                "error": "Service Unavailable",
+                "statusCode": 503,
+            },
+            status=503,
+        )
+
+    runner, base_url = await serve(handler)
+    try:
+        async with ProcessingClient(config(base_url)) as client:
+            with pytest.raises(ProcessingResponseError) as excinfo:
+                await client.post("/internal/v1/buildings", {})
+        assert excinfo.value.status == 503
+        assert "audit write failed" in (excinfo.value.detail or "")
+    finally:
+        await runner.cleanup()
+
+
 async def test_504_maps_to_timeout():
     async def handler(request):
         return web.json_response({}, status=504)

@@ -132,7 +132,13 @@ test("a failed audit write fails the request after the mutation", async () => {
       },
       (r) => [r.id],
     ),
-    /mongo unavailable/,
+    (error: { status?: number; response?: { audit_failed?: boolean } }) => {
+      // A dedicated 503 distinguishes "saved but not audited" from a
+      // generic failure, so the proxy/UI can warn against blind retries.
+      assert.equal(error.status, 503);
+      assert.equal(error.response?.audit_failed, true);
+      return true;
+    },
   );
   // Mutate-first ordering: the write landed, but the caller sees a failure
   // rather than an acknowledgement without an audit row.

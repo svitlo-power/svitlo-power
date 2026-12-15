@@ -252,6 +252,16 @@ class ProcessingClient:
                 "sides carry the same value."
             )
         if status == 503:
+            # A mutation whose audit write failed answers 503 with
+            # `audit_failed: true`: the write landed but is unaudited, which
+            # must not be conflated with "Processing is down". Surface it as
+            # a response error so the proxy forwards the 503 + detail.
+            body = await self._errorBody(response)
+            if isinstance(body, Mapping) and body.get("audit_failed"):
+                detail = str(body.get("message") or body)[:200]
+                raise ProcessingResponseError(
+                    f"Processing returned 503: {detail}", 503, detail
+                )
             raise ProcessingUnavailableError("Processing is unavailable (503)")
         if status == 504:
             # A dependency of the Processor timed out. Distinct from our own
@@ -275,10 +285,16 @@ class ProcessingClient:
         return await response.json()
 
     @staticmethod
-    async def _errorDetail(response: aiohttp.ClientResponse) -> str:
+    async def _errorBody(response: aiohttp.ClientResponse) -> Any:
         try:
-            body = await response.json()
+            return await response.json()
         except (aiohttp.ContentTypeError, ValueError):
+            return None
+
+    @staticmethod
+    async def _errorDetail(response: aiohttp.ClientResponse) -> str:
+        body = await ProcessingClient._errorBody(response)
+        if body is None:
             return (await response.text())[:200]
         if isinstance(body, Mapping):
             return str(body.get("message") or body)[:200]
