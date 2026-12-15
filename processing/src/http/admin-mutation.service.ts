@@ -812,7 +812,7 @@ export class AdminMutationService {
   ) {
     const existing = await this.messages.getMessage(id);
     if (existing === null) throw this.notFound("Message", id);
-    const { data, auditData } = await this.messageData(body);
+    const { data, auditData } = await this.messageData(body, id);
     await this.run(
       context,
       "update",
@@ -837,14 +837,17 @@ export class AdminMutationService {
    * Beanie rollback reads resolve them; the audit copy keeps the wire shape
    * (hex ids).
    */
-  private async messageData(body: CreateMessageRequestDto) {
+  private async messageData(
+    body: CreateMessageRequestDto,
+    existingId?: string,
+  ) {
     const botExists = (await this.bots.getBot(body.botId)) !== null;
     for (const stationId of body.stations) {
       if ((await this.stations.getStation(stationId)) === null) {
         throw this.notFound("Station", stationId);
       }
     }
-    const migrated = await this.evaluateMigrated(body);
+    const migrated = await this.evaluateMigrated(body, existingId);
     const data = {
       channel_id: body.channelId,
       name: body.name,
@@ -897,13 +900,18 @@ export class AdminMutationService {
   /**
    * Whether the candidate content renders error-free under the Processing
    * preview (#224). Any render failure leaves the flag false, exactly as the
-   * legacy `_evaluate_migrated` does; the save itself still succeeds.
+   * legacy `_evaluate_migrated` does; the save itself still succeeds. On
+   * update the existing id is passed so the preview renders with the real
+   * `last_sent_time` (legacy omitted it, so its gate could diverge from
+   * production rendering — an intentional accuracy improvement).
    */
   private async evaluateMigrated(
     body: CreateMessageRequestDto,
+    existingId?: string,
   ): Promise<boolean> {
     try {
       await this.preview.preview({
+        id: existingId,
         name: body.name,
         messageTemplate: body.messageTemplate,
         timeoutTemplate: body.timeoutTemplate,

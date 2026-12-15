@@ -62,8 +62,10 @@ function makeService(previewFails = false) {
     },
   };
 
+  const previewRequests: Array<Record<string, unknown>> = [];
   const preview = {
-    preview: async () => {
+    preview: async (request: Record<string, unknown>) => {
+      previewRequests.push(request);
       if (previewFails) throw new Error("render failed");
       return { success: true };
     },
@@ -103,7 +105,7 @@ function makeService(previewFails = false) {
     preview as never,
   );
 
-  return { service, auditRows, store, knownStationId };
+  return { service, auditRows, store, knownStationId, previewRequests };
 }
 
 const body = {
@@ -183,6 +185,16 @@ test("createMessage stays migrated=false when the preview fails", async () => {
   const result = await service.createMessage(context, body as never);
 
   assert.equal(store.get(result.id)?.migrated, false);
+});
+
+test("updateMessage previews with the existing id (real lastSentTime)", async () => {
+  const { service, previewRequests } = makeService();
+  const created = await service.createMessage(context, body as never);
+  previewRequests.length = 0;
+
+  await service.updateMessage(context, created.id, body as never);
+
+  assert.equal(previewRequests[0].id, created.id);
 });
 
 test("updateMessage audits only the changed fields", async () => {
