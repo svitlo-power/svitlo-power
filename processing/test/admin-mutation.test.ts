@@ -206,6 +206,24 @@ test("diffChanges redacts secret fields to a changed marker", () => {
   assert.ok(!JSON.stringify(changes).includes("new-token"));
 });
 
+test("diffChanges redacts secrets nested inside object values", () => {
+  const changes = diffChanges(
+    { value: { token: "old-token", label: "a" } },
+    { value: { token: "new-token", label: "b" } },
+  );
+
+  assert.deepEqual(changes, [
+    {
+      field: "value",
+      prev: { token: "changed", label: "a" },
+      next: { token: "changed", label: "b" },
+      type: "object",
+    },
+  ]);
+  assert.ok(!JSON.stringify(changes).includes("old-token"));
+  assert.ok(!JSON.stringify(changes).includes("new-token"));
+});
+
 test("diffChanges ignores object key order (no phantom diffs)", () => {
   const changes = diffChanges(
     { name: { en: "Home", uk: "Дім" }, tags: ["a", "b"] },

@@ -9,7 +9,10 @@
  *
  * Secrets never enter the trail: fields named in {@link SECRET_FIELDS} (and
  * any field whose name contains `secret`, `password`, `token` or `api_key`)
- * are recorded as a bare `changed` marker with no values.
+ * are recorded as a bare `changed` marker with no values. Redaction applies
+ * at every nesting level, so a secret inside an object-valued field (e.g. a
+ * settings `value` map) is redacted too; equality still compares the raw
+ * values, so a changed secret registers as a change.
  */
 
 /** One changed field: previous value, new value, and the value's data type. */
@@ -112,6 +115,24 @@ function valuesEqual(a: unknown, b: unknown): boolean {
   return left === right;
 }
 
+/**
+ * Replaces secret-named values with the `changed` marker at every nesting
+ * level of an already-normalised value. Applied only when recording a
+ * change, never for equality: two different secrets must still diff.
+ */
+function redactSecrets(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(redactSecrets);
+  if (value !== null && typeof value === "object" && !(value instanceof Date)) {
+    const record = value as Record<string, unknown>;
+    const out: Record<string, unknown> = {};
+    for (const [key, entry] of Object.entries(record)) {
+      out[key] = isSecretField(key) ? SECRET_CHANGED : redactSecrets(entry);
+    }
+    return out;
+  }
+  return value;
+}
+
 function change(field: string, prev: unknown, next: unknown): FieldChange {
   if (isSecretField(field)) {
     return {
@@ -123,8 +144,8 @@ function change(field: string, prev: unknown, next: unknown): FieldChange {
   }
   return {
     field,
-    prev: auditValue(prev),
-    next: auditValue(next),
+    prev: redactSecrets(auditValue(prev)),
+    next: redactSecrets(auditValue(next)),
     type: auditValueType(next),
   };
 }
