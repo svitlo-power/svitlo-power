@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Logger } from "@nestjs/common";
 import { InjectModel } from "@nestjs/mongoose";
 import {
   AuditLogDocument,
@@ -38,10 +38,12 @@ export interface AuditLogEntry {
  * first insert would implicitly create a *plain* collection, losing the
  * timeseries layout the schema declares. `ensureCollection` therefore
  * creates it explicitly as timeseries before the first insert; an existing
- * collection (timeseries or not) is left untouched.
+ * collection is left untouched but verified — a non-timeseries `audit_log`
+ * logs a warning instead of silently keeping the wrong layout forever.
  */
 @Injectable()
 export class AuditLogRepository {
+  private readonly logger = new Logger(AuditLogRepository.name);
   private collectionEnsured = false;
 
   constructor(
@@ -74,9 +76,35 @@ export class AuditLogRepository {
       });
     } catch (error) {
       // NamespaceExists: the collection is already there (created by an
-      // earlier boot or by hand) — keep it as it is.
+      // earlier boot or by hand) — keep it as it is, but verify it really
+      // is the timeseries collection the schema declares. A plain
+      // collection here (implicitly created by an insert before this
+      // guard existed, or created by hand) would silently lose timeseries
+      // layout and retention forever.
       if ((error as { code?: number }).code !== 48) throw error;
+      await this.warnIfNotTimeseries();
     }
     this.collectionEnsured = true;
+  }
+
+  private async warnIfNotTimeseries(): Promise<void> {
+    // The native driver Db (Mongoose's listCollections drops `options`).
+    const nativeDb = this.model.db.db as unknown as {
+      listCollections: (filter: { name: string }) => {
+        toArray: () => Promise<Array<{ options?: { timeseries?: unknown } }>>;
+      };
+    };
+    const collections = await nativeDb
+      .listCollections({ name: "audit_log" })
+      .toArray();
+    const options = collections[0]?.options;
+    if (!options?.timeseries) {
+      this.logger.warn(
+        "audit_log exists but is not a timeseries collection; " +
+          "audit rows will be stored in a plain collection. Drop and " +
+          "recreate it as timeseries (see AuditLogRepository) to restore " +
+          "the intended layout.",
+      );
+    }
   }
 }
