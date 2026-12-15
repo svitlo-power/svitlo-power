@@ -356,8 +356,8 @@ class TestStationsServiceSyncStationsData:
         mock_stations_data_repo.add_station_data.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_mutations_notify_processing_after_the_cutover(self):
-        """Every mutation that used to publish inline must notify Processing."""
+    async def test_mutations_refresh_the_legacy_snapshot(self):
+        """Every mutation that used to publish inline still refreshes in-process."""
         mock_events = MagicMock()
         mock_events.broadcast_public = AsyncMock()
         mock_station_connections = MagicMock()
@@ -373,6 +373,4 @@ class TestStationsServiceSyncStationsData:
         await service.sync_stations(None)
         await service.sync_stations_data()
 
-        assert mock_snapshot_service.notify_data_changed.await_count == 3
-        for call in mock_snapshot_service.notify_data_changed.await_args_list:
-            assert call.args == ("station-change",)
+        assert mock_snapshot_service.refresh_and_publish.await_count == 3

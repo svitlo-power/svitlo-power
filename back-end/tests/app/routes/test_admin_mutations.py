@@ -283,8 +283,7 @@ class TestSettingMutations:
             }
         )
 
-        with patch.object(admin_reads, "build_client", return_value=stub), \
-             patch("app.routes.settings.notify_settings_changed", new=AsyncMock()) as notify:
+        with patch.object(admin_reads, "build_client", return_value=stub):
             response = TestClient(app).put(
                 "/api/settings/some_key", json={"value": 42}
             )
@@ -295,7 +294,6 @@ class TestSettingMutations:
         assert path == "/internal/v1/settings/some_key"
         assert payload == {"value": 42}
         service.set_value.assert_not_awaited()
-        notify.assert_awaited_once()
 
     def test_bulk_proxies_post_when_flag_on(self):
         feature_flags.set_enabled(FeatureFlag.SETTINGS_VIA_PROCESSING, True)
@@ -305,8 +303,7 @@ class TestSettingMutations:
         _injector(app, SettingsService=service, Settings=_settings())
         stub = _client_stub(post={"return_value": {"a": True, "b": False}})
 
-        with patch.object(admin_reads, "build_client", return_value=stub), \
-             patch("app.routes.settings.notify_settings_changed", new=AsyncMock()):
+        with patch.object(admin_reads, "build_client", return_value=stub):
             response = TestClient(app).post(
                 "/api/settings/bulk", json={"updates": {"a": 1, "b": 2}}
             )
@@ -335,10 +332,9 @@ class TestSettingMutations:
         service.set_value = AsyncMock(return_value=setting)
         _injector(app, SettingsService=service, Settings=_settings())
 
-        with patch("app.routes.settings.notify_settings_changed", new=AsyncMock()):
-            response = TestClient(app).put(
-                "/api/settings/some_key", json={"value": 42}
-            )
+        response = TestClient(app).put(
+            "/api/settings/some_key", json={"value": 42}
+        )
 
         assert response.status_code == 200
         service.set_value.assert_awaited_once()

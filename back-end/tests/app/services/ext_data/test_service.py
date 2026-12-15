@@ -203,8 +203,8 @@ class TestExtDataServiceDeleteExtData:
 
 class TestExtDataServiceSnapshotTrigger:
     @pytest.mark.asyncio
-    async def test_mutations_notify_processing_after_the_cutover(self):
-        """Each ext-data mutation must notify Processing once."""
+    async def test_mutations_refresh_the_legacy_snapshot(self):
+        """Each ext-data mutation refreshes the legacy snapshot once."""
         mock_events = MagicMock()
         mock_events.broadcast_public = AsyncMock()
         mock_ext_data_repo = MagicMock()
@@ -220,6 +220,4 @@ class TestExtDataServiceSnapshotTrigger:
         await service.add_ext_data("testuser", True)
         await service.delete_ext_data(PydanticObjectId())
 
-        assert mock_snapshot_service.notify_data_changed.await_count == 2
-        for call in mock_snapshot_service.notify_data_changed.await_args_list:
-            assert call.args == ("station-change",)
+        assert mock_snapshot_service.refresh_and_publish.await_count == 2

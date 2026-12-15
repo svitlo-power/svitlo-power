@@ -896,10 +896,11 @@ class TestHandleRefreshRequest:
         assert result["coalesced"] is False
 
     @pytest.mark.asyncio
-    async def test_cache_miss_forwards_a_hint_when_publishing_is_off(self):
+    async def test_cache_miss_forwards_over_http_when_publishing_is_off(self, monkeypatch):
         # After the cutover the legacy producer is off and `_last_snapshot` is
-        # None (start() skips the build). The endpoint must forward a hint to
-        # Processing and return 200-shaped data, not dereference None -> 500.
+        # None (start() skips the build). The endpoint must forward the
+        # refresh to Processing over HTTP and return 200-shaped data, not
+        # dereference None -> 500 (#225).
         service = DashboardSnapshotService(
             MagicMock(),
             MagicMock(),
@@ -915,7 +916,10 @@ class TestHandleRefreshRequest:
         service._redis = MagicMock()
         service._redis.incr = AsyncMock()
         service._last_snapshot = None
-        service.notify_data_changed = AsyncMock()
+        forwarded = AsyncMock()
+        monkeypatch.setattr(
+            service, "_forward_refresh_to_processing", forwarded
+        )
         feature_flags.set_enabled(FeatureFlag.DASHBOARD_SNAPSHOT_PUBLISH, False)
         try:
             result = await service.handle_refresh_request(
@@ -924,12 +928,13 @@ class TestHandleRefreshRequest:
         finally:
             feature_flags.set_enabled(FeatureFlag.DASHBOARD_SNAPSHOT_PUBLISH, True)
 
-        service.notify_data_changed.assert_awaited_once_with("cache-miss")
+        forwarded.assert_awaited_once_with("cache-miss", "bff")
         assert result == {"accepted": True, "coalesced": False}
 
-
     @pytest.mark.asyncio
-    async def test_manual_refresh_request_maps_to_cache_miss_when_publishing_is_off(self):
+    async def test_forward_posts_to_the_processing_refresh_endpoint(self, monkeypatch):
+        # The Processing validates the reason against its own allow-list, so
+        # the back-end passes the caller's reason through unchanged.
         service = DashboardSnapshotService(
             MagicMock(),
             MagicMock(),
@@ -942,15 +947,44 @@ class TestHandleRefreshRequest:
             MagicMock(),
             _MockSettings(),
         )
-        service._redis = MagicMock()
-        service.notify_data_changed = AsyncMock()
-        feature_flags.set_enabled(FeatureFlag.DASHBOARD_SNAPSHOT_PUBLISH, False)
-        try:
-            result = await service.handle_refresh_request(
-                reason="manual", requested_by="admin"
-            )
-        finally:
-            feature_flags.set_enabled(FeatureFlag.DASHBOARD_SNAPSHOT_PUBLISH, True)
+        client = MagicMock()
+        client.post = AsyncMock()
+        client.close = AsyncMock()
+        monkeypatch.setattr(
+            "app.clients.processing.build_client", lambda settings: client
+        )
 
-        service.notify_data_changed.assert_awaited_once_with("cache-miss")
-        assert result == {"accepted": True, "coalesced": False}
+        await service._forward_refresh_to_processing("manual", "admin")
+
+        client.post.assert_awaited_once_with(
+            "/internal/v1/snapshots/refresh",
+            {"reason": "manual", "requestedBy": "admin"},
+        )
+        client.close.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_forward_swallows_processing_failures(self, monkeypatch):
+        # Best effort: a Processing outage must not fail the BFF cache-miss
+        # path; the reconciliation cron is the safety net.
+        service = DashboardSnapshotService(
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            _MockSettings(),
+        )
+        client = MagicMock()
+        client.post = AsyncMock(side_effect=ConnectionError("processing down"))
+        client.close = AsyncMock()
+        monkeypatch.setattr(
+            "app.clients.processing.build_client", lambda settings: client
+        )
+
+        await service._forward_refresh_to_processing("cache-miss", "bff")
+
+        client.close.assert_awaited_once()

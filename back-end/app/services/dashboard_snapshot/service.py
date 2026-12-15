@@ -30,11 +30,6 @@ from shared.services.events.service import EventsService
 from shared.services.dashboard import ReadOnlyDashboardService
 from shared.services.outages_schedule import OutagesScheduleService
 from shared.services.settings.service import SettingsService
-from shared.services.dashboard_snapshot.triggers import (
-    REFRESH_REASONS,
-    SNAPSHOT_REFRESH_CHANNEL,
-    build_refresh_notification,
-)
 from app.repositories import (
     IDashboardRepository,
     IStationsRepository,
@@ -150,33 +145,6 @@ class DashboardSnapshotService:
     @property
     def is_publish_enabled(self) -> bool:
         return feature_flags.is_enabled(FeatureFlag.DASHBOARD_SNAPSHOT_PUBLISH)
-
-    @property
-    def is_refresh_trigger_enabled(self) -> bool:
-        """Whether this instance should notify Processing about mutations.
-
-        The trigger is gated on the cutover flag: while the legacy producer is
-        still the publisher there is nothing to notify, and after a rollback the
-        re-enabled publisher must not be fed notifications it no longer needs.
-        """
-        return feature_flags.is_enabled(FeatureFlag.PROCESSING_CUTOVER)
-
-    async def notify_data_changed(self, reason: str) -> None:
-        """Publishes a fire-and-forget "data changed" hint to Processing.
-
-        The domain write must never fail because Processing is unreachable, so
-        every error is swallowed and logged. The payload is a hint only:
-        Processing re-reads MongoDB and rebuilds.
-        """
-        if not self.is_refresh_trigger_enabled:
-            return
-        try:
-            await self._redis.publish(
-                SNAPSHOT_REFRESH_CHANNEL,
-                json.dumps(build_refresh_notification(reason=reason)),
-            )
-        except Exception as e:
-            logger.warning("Unable to publish snapshot refresh trigger: %s", e)
 
     async def start(self) -> None:
         """Initialize epoch, acquire lease, and publish initial snapshot."""
@@ -531,21 +499,47 @@ class DashboardSnapshotService:
             changes.append("outages")
         return changes
 
+    async def _forward_refresh_to_processing(
+        self, reason: str, requested_by: str
+    ) -> None:
+        """Forwards one cache-miss refresh to Processing over HTTP.
+
+        The Processing validates the reason against its own allow-list, so
+        the value is passed through unchanged. Every failure is swallowed
+        and logged: the caller is a BFF cache-miss path, and the
+        reconciliation cron is the safety net.
+        """
+        from app.clients.processing import build_client
+
+        client = build_client(self._settings)
+        try:
+            await client.post(
+                "/internal/v1/snapshots/refresh",
+                {"reason": reason, "requestedBy": requested_by},
+            )
+        except Exception as error:  # noqa: BLE001 - forwarding is best effort
+            logger.warning(
+                "Unable to forward snapshot refresh to Processing: %s", error
+            )
+        finally:
+            await client.close()
+
     async def handle_refresh_request(
         self, reason: str, requested_by: str
     ) -> dict:
         """Handle an HTTP refresh request with server-side coalescing.
 
         After the cutover the legacy producer no longer publishes, so a cache
-        miss is forwarded to Processing as a hint instead of building a throwaway
-        snapshot (which would 500 on the ``None`` result and leave the snapshot
-        stale until the 300 s cron).
+        miss is forwarded to Processing over HTTP instead of building a
+        throwaway snapshot (which would 500 on the ``None`` result and leave
+        the snapshot stale until the 300 s cron). Best effort: a Processing
+        outage must not fail the BFF's cache-miss path, and the
+        reconciliation cron still converges the snapshot.
         """
         DASHBOARD_REFRESH_REQUESTS.labels(reason=reason).inc()
 
         if not self.is_publish_enabled:
-            forwarded_reason = reason if reason in REFRESH_REASONS else "cache-miss"
-            await self.notify_data_changed(forwarded_reason)
+            await self._forward_refresh_to_processing(reason, requested_by)
             return {"accepted": True, "coalesced": False}
 
         # Try to become the leader for this refresh cycle.

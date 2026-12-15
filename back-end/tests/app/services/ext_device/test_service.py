@@ -438,10 +438,10 @@ class TestExtDeviceServiceSnapshotTrigger:
             "testuser",
         )
 
-        mock_snapshot_service.notify_data_changed.assert_awaited_once_with("station-change")
+        mock_snapshot_service.refresh_and_publish.assert_awaited_once_with()
 
     @pytest.mark.asyncio
-    async def test_unchanged_grid_state_does_not_notify_processing(self):
+    async def test_unchanged_grid_state_does_not_refresh_the_snapshot(self):
         mock_events = MagicMock()
         mock_events.broadcast_public = AsyncMock()
         mock_ext_device_repo = MagicMock()
@@ -456,5 +456,5 @@ class TestExtDeviceServiceSnapshotTrigger:
 
         await service._update_grid_state(PydanticObjectId(), active=True, now=datetime.now(timezone.utc))
 
-        # Nothing changed, so there is nothing for Processing to rebuild.
-        mock_snapshot_service.notify_data_changed.assert_not_awaited()
+        # Nothing changed, so there is nothing to rebuild.
+        mock_snapshot_service.refresh_and_publish.assert_not_awaited()
