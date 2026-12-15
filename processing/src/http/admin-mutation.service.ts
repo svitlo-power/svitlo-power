@@ -480,7 +480,8 @@ export class AdminMutationService {
       () => createChanges(data as unknown as Record<string, unknown>),
     );
     if (created.enabled) {
-      await this.webhook.syncWebhook(
+      await this.syncBotWebhook(
+        "create",
         created.id,
         created.token,
         created.hookEnabled,
@@ -516,7 +517,8 @@ export class AdminMutationService {
         ),
     );
     if (updated !== null) {
-      await this.webhook.syncWebhook(
+      await this.syncBotWebhook(
+        "update",
         updated.id,
         updated.token,
         updated.enabled ? updated.hookEnabled : false,
@@ -541,8 +543,28 @@ export class AdminMutationService {
           hook_enabled: existing.hookEnabled,
         }),
     );
-    await this.webhook.syncWebhook(id, existing.token, false);
+    await this.syncBotWebhook("delete", id, existing.token, false);
     return { success: true, id };
+  }
+
+  /**
+   * Syncs the Telegram webhook after the bot mutation + audit row. Legacy
+   * swallows sync failures, and so does this — but a failed sync leaves
+   * Telegram's state diverged from the DB with no audit trace, so it logs
+   * a structured `WEBHOOK_SYNC_FAILED` line the parity check can grep.
+   */
+  private async syncBotWebhook(
+    action: string,
+    botId: string,
+    token: string | null,
+    hookEnabled: boolean,
+  ): Promise<void> {
+    const synced = await this.webhook.syncWebhook(botId, token, hookEnabled);
+    if (!synced) {
+      this.logger.error(
+        `WEBHOOK_SYNC_FAILED action=${action} bot=${botId} hookEnabled=${hookEnabled}`,
+      );
+    }
   }
 
   // -- Users --------------------------------------------------------------------

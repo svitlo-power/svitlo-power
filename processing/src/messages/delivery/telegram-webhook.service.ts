@@ -35,13 +35,21 @@ export class TelegramWebhookService {
     this.fetchJson = fetchJson ?? fetchTelegramJson;
   }
 
-  /** Registers or unregisters the webhook for one bot token. */
+  /**
+   * Registers or unregisters the webhook for one bot token.
+   *
+   * Returns whether Telegram's state now matches the DB: `true` when the
+   * call succeeded (or there is nothing to sync), `false` when registration
+   * was skipped or rejected. Failures are still swallowed — a Telegram
+   * outage must not fail the admin write — but the caller logs the outcome
+   * so a diverged webhook is visible to the parity check.
+   */
   async syncWebhook(
     botId: string,
     token: string | null,
     hookEnabled: boolean,
-  ): Promise<void> {
-    if (token === null) return;
+  ): Promise<boolean> {
+    if (token === null) return true;
     // Without a configured base URL there is no valid callback URL to
     // register; skip setWebhook (deleteWebhook needs no URL) instead of
     // sending Telegram a relative one it will reject.
@@ -49,7 +57,7 @@ export class TelegramWebhookService {
       this.logger.warn(
         `TG_HOOK_BASE_URL is not configured; skipping webhook registration for bot ${botId}`,
       );
-      return;
+      return false;
     }
     const method = hookEnabled ? "setWebhook" : "deleteWebhook";
     const body: Record<string, unknown> = hookEnabled
@@ -71,11 +79,14 @@ export class TelegramWebhookService {
         this.logger.error(
           `Telegram ${method} failed for bot ${botId}: ${description}`,
         );
+        return false;
       }
+      return true;
     } catch (error) {
       this.logger.error(
         `Telegram ${method} failed for bot ${botId}: ${(error as Error).message}`,
       );
+      return false;
     }
   }
 }
