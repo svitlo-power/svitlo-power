@@ -100,6 +100,13 @@ class ProcessingClient:
     The client is intentionally thin: it owns transport concerns (auth header,
     timeout, error mapping) and nothing else. Domain mapping belongs to the
     services that call it, so a contract change is visible in one place.
+
+    Session contract: one client serves sequential requests only. A client
+    built without a session owns one lazily (created on first request,
+    recreated if found closed) and `close()` releases it; concurrent
+    requests on one client could race session creation, so parallel callers
+    must each build their own client (the message-processor tick reuses one
+    client sequentially, which is the intended pattern).
     """
 
     def __init__(
