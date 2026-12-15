@@ -122,7 +122,8 @@ class MessageProcessorService(BaseService):
             except Exception as e:
                 logger.error(
                     f"Processing last-sent stamp failed for '{message.name}': {e}; "
-                    "falling back to the local write"
+                    "falling back to the local write "
+                    "(MESSAGES_VIA_PROCESSING=on, Processing unreachable)"
                 )
         await self._messages.set_last_sent(message.id)
 
