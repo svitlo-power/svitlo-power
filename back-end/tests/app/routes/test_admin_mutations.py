@@ -60,6 +60,13 @@ class TestActorForwarding:
         assert actor_sub({}) is None
         assert actor_sub(None) is None
 
+    def test_actor_sub_rejects_non_dict_claims_and_non_string_sub(self):
+        # jwt_required always returns a dict; anything else is a caller bug
+        # and must record no actor rather than a stringified object.
+        assert actor_sub("admin@example.com") is None
+        assert actor_sub({"sub": 42}) is None
+        assert actor_sub({"sub": ""}) is None
+
     def test_request_id_prefers_the_inbound_header(self):
         request = MagicMock()
         request.headers.get = MagicMock(return_value="req-9")

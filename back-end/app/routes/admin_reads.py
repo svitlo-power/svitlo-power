@@ -133,11 +133,28 @@ async def legacy_or_processing(
 
 
 def actor_sub(claims: Any) -> str | None:
-    """The acting admin's JWT `sub`, or None when the claims carry none."""
-    if isinstance(claims, dict):
-        sub = claims.get("sub")
-        return str(sub) if sub else None
-    return str(claims) if claims else None
+    """The acting admin's JWT `sub`, or None when the claims carry none.
+
+    `jwt_required` always returns a dict, so a non-dict here means a caller
+    passed the wrong thing: answer None (visibly empty in the audit trail)
+    rather than stringifying an object into a plausible-looking actor.
+    """
+    if not isinstance(claims, dict):
+        if claims:
+            logger.warning(
+                "actor_sub: expected dict claims, got %s; recording no actor",
+                type(claims).__name__,
+            )
+        return None
+    sub = claims.get("sub")
+    if isinstance(sub, str) and sub:
+        return sub
+    if sub:
+        logger.warning(
+            "actor_sub: JWT sub is not a string (%s); recording no actor",
+            type(sub).__name__,
+        )
+    return None
 
 
 def request_id(request: Request | None) -> str:
