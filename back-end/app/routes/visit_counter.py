@@ -38,6 +38,13 @@ def register(app: FastAPI):
                     "visits.add",
                     lambda client: client.post("/internal/v1/visits/add", payload),
                 )
+            # Deliberately NOT via after_mutation: legacy add_visit
+            # broadcasts unconditionally (even for unknown types, where
+            # payload is None), and visits_updated is not snapshot data -
+            # subscribers refetch /api/visit/stats directly. The
+            # producer-active gate in after_mutation exists for
+            # snapshot-mirroring events; gating this one would suppress
+            # broadcasts legacy always sent.
             await visit_counter.broadcast_public("visits_updated")
             return { "success": True }
 
