@@ -41,6 +41,13 @@ import { StationSyncController } from "./station-sync.controller.js";
     StationSyncController,
     PushDevicesController,
   ],
-  providers: [MessagePreviewService, AdminReadService, AdminMutationService],
+  providers: [
+    MessagePreviewService,
+    AdminReadService,
+    AdminMutationService,
+    // RefreshCoordinator and MetricsService are imported (not provided) so
+    // the mutation services share the singleton coordinator with the HTTP
+    // trigger and the jobs; listing them here would shadow it.
+  ],
 })
 export class InternalApiModule {}

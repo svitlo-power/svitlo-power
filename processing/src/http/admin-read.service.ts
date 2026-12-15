@@ -1,4 +1,4 @@
-import { Inject, Injectable, Optional } from "@nestjs/common";
+import { Inject, Injectable, Logger, Optional } from "@nestjs/common";
 import type { ConfigType } from "@nestjs/config";
 import {
   buildDashboardConfig,
@@ -38,6 +38,8 @@ import {
 } from "../database/repositories/visits-counter.repository.js";
 import { toLinkRef } from "../database/repositories/repository.utils.js";
 import { TelegramInfoService } from "../messages/delivery/telegram-info.service.js";
+import { MetricsService } from "../metrics/metrics.service.js";
+import { RefreshCoordinator } from "../triggers/refresh-coordinator.service.js";
 import type {
   ExtDataQueryDto,
   StationsDataQueryDto,
@@ -67,6 +69,7 @@ const CHARGE_SOURCE_RECUPERATION: ChargeSource = "Recuperation";
  */
 @Injectable()
 export class AdminReadService {
+  private readonly logger = new Logger(AdminReadService.name);
   private readonly yasno: YasnoClient;
 
   constructor(
@@ -91,6 +94,10 @@ export class AdminReadService {
     // Optional so Nest does not try to inject the client type; tests pass a
     // fake Yasno client explicitly.
     @Optional() yasno?: YasnoClient,
+    // Optional so unit tests that construct the service positionally keep
+    // working; production wiring always provides both.
+    @Optional() private readonly refresh?: RefreshCoordinator,
+    @Optional() private readonly metrics?: MetricsService,
   ) {
     this.yasno = yasno ?? new YasnoClient();
   }
@@ -934,14 +941,48 @@ export class AdminReadService {
    * Reporter grid-power report, mirroring `ExtDataService.add_ext_data`:
    * resolve the (active) user by name and insert an observation stamped
    * now. Returns null when the user is unknown — the back-end maps that to
-   * its legacy 500. The `ext_data_updated` broadcast and snapshot hint stay
-   * in the back-end.
+   * its legacy 500. The `ext_data_updated` broadcast stays in the back-end;
+   * the snapshot rebuild is in-process since Phase 6.2c (#225).
    */
   async reportGridPower(userName: string, gridState: boolean) {
     const user = await this.users.getUser(userName);
     if (user === null) return null;
     const id = await this.extData.addExtData(user.id, gridState, new Date());
+    await this.refreshDashboard("station-change");
     return { id };
+  }
+
+  /**
+   * Rebuilds the dashboard snapshot after a write that feeds it.
+   *
+   * Fire-and-forget by design, mirroring the in-process jobs: the write has
+   * already landed, so a failed rebuild must not fail the report — the
+   * reconciliation cron still converges the snapshot. The outcome is
+   * recorded like the jobs do: `no-lease` (a standby) is not an error, any
+   * other unpublished result is.
+   */
+  private async refreshDashboard(reason: string): Promise<void> {
+    if (!this.refresh) return;
+    this.metrics?.refreshNotification(reason);
+    try {
+      const result = await this.refresh.request(
+        reason,
+        "processing-reporter-report",
+      );
+      if (result.published) {
+        this.metrics?.setRefreshAcknowledgement(
+          result.version,
+          Date.now() / 1000,
+        );
+      } else if (result.reason !== "no-lease") {
+        this.metrics?.refreshNotificationError(reason);
+      }
+    } catch (error) {
+      this.metrics?.refreshNotificationError(reason);
+      this.logger.warn(
+        `Reporter report dashboard refresh (${reason}) failed: ${(error as Error).message}`,
+      );
+    }
   }
 
   // -- Ext devices ---------------------------------------------------------
@@ -1015,6 +1056,7 @@ export class AdminReadService {
     const stateChanged = last === null || last.gridState === false;
     if (stateChanged) {
       await this.extData.addExtData(user.id, true, now);
+      await this.refreshDashboard("station-change");
     }
     return { stateChanged };
   }

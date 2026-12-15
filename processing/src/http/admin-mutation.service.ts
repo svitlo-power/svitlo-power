@@ -5,6 +5,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
 } from "@nestjs/common";
 import { ConfigType } from "@nestjs/config";
@@ -51,6 +52,8 @@ import {
   type FieldChange,
 } from "./audit-changes.js";
 import type { AuditContext } from "./audit-context.js";
+import { MetricsService } from "../metrics/metrics.service.js";
+import { RefreshCoordinator } from "../triggers/refresh-coordinator.service.js";
 import { MessagePreviewService } from "./message-preview.service.js";
 import {
   createReporterJwt,
@@ -63,9 +66,11 @@ import {
  *
  * Each method applies the domain write through its Phase 6.0 repository,
  * appends the audit row(s) via {@link run}, and returns the legacy-shaped
- * result. Side-effects that stay in the back-end (snapshot refresh hints,
- * SSE broadcasts) are deliberately not done here: the proxy owns them, so a
- * flag flip back to the legacy path keeps them identical.
+ * result. SSE broadcasts stay in the back-end (the proxy owns them, so a
+ * flag flip back to the legacy path keeps them identical); the snapshot
+ * rebuild moved in-process in Phase 6.2c (#225): mutations that feed the
+ * snapshot request one through {@link RefreshCoordinator} directly, exactly
+ * as the legacy back-end called `refresh_and_publish()` inline.
  *
  * Error policy is the clean one agreed for this phase: unknown ids answer
  * 404, read-only settings 409, duplicate user names 409 — instead of the
@@ -93,6 +98,10 @@ export class AdminMutationService {
     private readonly stationConnections: StationConnectionsRepository,
     private readonly webhook: TelegramWebhookService,
     private readonly preview: MessagePreviewService,
+    // Optional so unit tests that construct the service positionally keep
+    // working; production wiring always provides both.
+    @Optional() private readonly refresh?: RefreshCoordinator,
+    @Optional() private readonly metrics?: MetricsService,
   ) {}
 
   // -- audit plumbing ---------------------------------------------------------
@@ -158,6 +167,39 @@ export class AdminMutationService {
     return result;
   }
 
+  /**
+   * Rebuilds the dashboard snapshot after a mutation that feeds it.
+   *
+   * Fire-and-forget by design, mirroring the in-process jobs: the write has
+   * already landed and been audited, so a failed rebuild must not fail the
+   * request — the reconciliation cron still converges the snapshot. The
+   * outcome is recorded like the jobs do: `no-lease` (a standby) is not an
+   * error, any other unpublished result is.
+   */
+  private async refreshDashboard(reason: string): Promise<void> {
+    if (!this.refresh) return;
+    this.metrics?.refreshNotification(reason);
+    try {
+      const result = await this.refresh.request(
+        reason,
+        "processing-admin-mutation",
+      );
+      if (result.published) {
+        this.metrics?.setRefreshAcknowledgement(
+          result.version,
+          Date.now() / 1000,
+        );
+      } else if (result.reason !== "no-lease") {
+        this.metrics?.refreshNotificationError(reason);
+      }
+    } catch (error) {
+      this.metrics?.refreshNotificationError(reason);
+      this.logger.warn(
+        `Admin mutation dashboard refresh (${reason}) failed: ${(error as Error).message}`,
+      );
+    }
+  }
+
   private notFound(resource: string, id: string): NotFoundException {
     return new NotFoundException({
       message: `${resource} ${id} not found`,
@@ -178,6 +220,7 @@ export class AdminMutationService {
       (building) => [building.id],
       () => createChanges(auditData as unknown as Record<string, unknown>),
     );
+    await this.refreshDashboard("buildings-change");
     return { success: true, id: created.id };
   }
 
@@ -199,6 +242,7 @@ export class AdminMutationService {
       () =>
         diffChanges(before, auditData as unknown as Record<string, unknown>),
     );
+    await this.refreshDashboard("buildings-change");
     return { success: true, id };
   }
 
@@ -256,6 +300,7 @@ export class AdminMutationService {
       [id],
       () => deleteChanges(before),
     );
+    await this.refreshDashboard("buildings-change");
     return { success: true, id };
   }
 
@@ -300,6 +345,7 @@ export class AdminMutationService {
           data as unknown as Record<string, unknown>,
         ),
     );
+    await this.refreshDashboard("station-change");
     return { success: true, id };
   }
 
@@ -340,6 +386,7 @@ export class AdminMutationService {
       [key],
       () => diffChanges(before, { value }),
     );
+    await this.refreshDashboard("settings-change");
     return toSettingResponse(updated);
   }
 
@@ -379,6 +426,9 @@ export class AdminMutationService {
           () => diffChanges(before, { value }),
         );
       }
+    }
+    if (Object.values(results).some(Boolean)) {
+      await this.refreshDashboard("settings-change");
     }
     return results;
   }
@@ -460,6 +510,7 @@ export class AdminMutationService {
       this.settings.getValue(DASHBOARD_SETTING_KEYS.outagesScheduleDso, null),
       this.settings.getText(DASHBOARD_SETTING_KEYS.outagesScheduleQueue, ""),
     ]);
+    await this.refreshDashboard("config-change");
     return buildDashboardConfig({ title, enabled, region, dso, queue });
   }
 
@@ -975,6 +1026,7 @@ export class AdminMutationService {
           received_at: receivedAt,
         }),
     );
+    await this.refreshDashboard("station-change");
     return { id: createdId };
   }
 
@@ -994,6 +1046,7 @@ export class AdminMutationService {
           received_at: existing.receivedAt,
         }),
     );
+    await this.refreshDashboard("station-change");
     return { success: true, id };
   }
 

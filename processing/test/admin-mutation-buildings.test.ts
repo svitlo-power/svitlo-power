@@ -13,6 +13,7 @@ const context = { actorSub: "admin@example.com", requestId: "req-1" };
 
 function makeService() {
   const auditRows: AuditLogEntry[] = [];
+  const refreshRequests: Array<{ reason: string; requestedBy?: string }> = [];
   const buildings = new Map<string, Record<string, unknown>>();
 
   const dashboard = {
@@ -91,9 +92,27 @@ function makeService() {
     {} as never,
     {} as never,
     {} as never,
+    {
+      request: async (reason: string, requestedBy?: string) => {
+        refreshRequests.push({ reason, requestedBy });
+        return { published: true, version: 7, epoch: 1, coalesced: false };
+      },
+    } as never,
+    {
+      refreshNotification: () => undefined,
+      refreshNotificationError: () => undefined,
+      setRefreshAcknowledgement: () => undefined,
+    } as never,
   );
 
-  return { service, auditRows, buildings, knownStationId, knownUserId };
+  return {
+    service,
+    auditRows,
+    buildings,
+    knownStationId,
+    knownUserId,
+    refreshRequests,
+  };
 }
 
 const body = {
@@ -119,6 +138,24 @@ test("createBuilding stores the building and audits every field", async () => {
   assert.ok(
     auditRows[0].changes.some(
       (change) => change.field === "color" && change.next === "#fff",
+    ),
+  );
+});
+
+test("building mutations request an in-process snapshot refresh (#225)", async () => {
+  const { service, refreshRequests } = makeService();
+
+  const created = await service.createBuilding(context, body as never);
+  await service.updateBuilding(context, created.id, body as never);
+  await service.deleteBuilding(context, created.id);
+
+  assert.deepEqual(
+    refreshRequests.map((request) => request.reason),
+    ["buildings-change", "buildings-change", "buildings-change"],
+  );
+  assert.ok(
+    refreshRequests.every(
+      (request) => request.requestedBy === "processing-admin-mutation",
     ),
   );
 });
