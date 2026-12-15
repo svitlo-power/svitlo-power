@@ -213,6 +213,26 @@ class TestStationMutations:
         stations.edit_station.assert_not_awaited()
         after.assert_awaited_once()
 
+    def test_save_without_id_answers_404_without_calling_processing(self):
+        feature_flags.set_enabled(FeatureFlag.STATIONS_VIA_PROCESSING, True)
+        app = self._app()
+        stations = MagicMock()
+        stations.edit_station = AsyncMock()
+        _injector(
+            app,
+            StationsService=stations,
+            StationConnectionsService=MagicMock(),
+            Settings=_settings(),
+        )
+        stub = _client_stub()
+
+        payload = {k: v for k, v in self.PAYLOAD.items() if k != "id"}
+        with patch.object(admin_reads, "build_client", return_value=stub):
+            response = TestClient(app).put("/api/stations/save", json=payload)
+
+        assert response.status_code == 404
+        stub.patch.assert_not_awaited()
+
     def test_save_uses_legacy_when_flag_off(self):
         app = self._app()
         stations = MagicMock()

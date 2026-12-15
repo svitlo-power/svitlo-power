@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Depends, Body, Request
+from fastapi import FastAPI, Depends, Body, HTTPException, Request
 from fastapi_injector import Injected
 
 from app.services import StationConnectionsService, StationsService
@@ -68,6 +68,14 @@ def register(app: FastAPI):
         charge_target_soc = payload.get("chargeTargetSoc")
 
         if via_processing(FeatureFlag.STATIONS_VIA_PROCESSING):
+            # This route takes a raw dict (no Pydantic model to validate
+            # against): a missing/non-string id would otherwise produce
+            # PATCH /internal/v1/stations/None in Processing's logs.
+            if not isinstance(station_id, str) or not station_id:
+                raise HTTPException(
+                    status_code=404,
+                    detail=f"Station {station_id} not found",
+                )
             result = await call_mutation(
                 settings,
                 "stations.update",
