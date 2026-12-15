@@ -234,6 +234,10 @@ class MessageProcessorService(BaseService):
 
                 outcome = (result or {}).get("outcome")
                 if outcome == "allowed":
+                    # Non-text messages (photos, stickers) have no 'text'
+                    # key: this raises KeyError, caught by the webhook
+                    # route's handler and dropped - exactly as the legacy
+                    # branch below behaves. Parity, not a proxy gap.
                     text = message['message']['text']
                     await self._telegram.send_message(bot_id, chat_id, f"pong '{text}'")
                 elif outcome == "requested":
