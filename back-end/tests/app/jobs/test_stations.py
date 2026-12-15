@@ -20,7 +20,7 @@ class TestRegister:
         scheduler = MagicMock()
 
         mock_connections = MagicMock()
-        mock_connections.get_connections.return_value = []
+        mock_connections.get_connections = AsyncMock(return_value=[])
 
         mock_stations = MagicMock()
         mock_stations.sync_stations = AsyncMock()
@@ -56,7 +56,7 @@ class TestRegister:
         scheduler = MagicMock()
 
         mock_connections = MagicMock()
-        mock_connections.get_connections.return_value = []
+        mock_connections.get_connections = AsyncMock(return_value=[])
 
         mock_stations = MagicMock()
         mock_stations.sync_stations = AsyncMock()
@@ -94,7 +94,7 @@ class TestRegister:
         scheduler = MagicMock()
 
         mock_connections = MagicMock()
-        mock_connections.get_connections.return_value = []
+        mock_connections.get_connections = AsyncMock(return_value=[])
 
         mock_stations = MagicMock()
         mock_stations.sync_stations = AsyncMock()
@@ -132,7 +132,7 @@ class TestRegister:
         mock_conn2.sync_stations_on_poll = False
 
         mock_connections = MagicMock()
-        mock_connections.get_connections.return_value = [mock_conn1, mock_conn2]
+        mock_connections.get_connections = AsyncMock(return_value=[mock_conn1, mock_conn2])
 
         mock_stations = MagicMock()
         mock_stations.sync_stations = AsyncMock()
@@ -175,7 +175,7 @@ class TestRegister:
         mock_conn1.sync_stations_on_poll = False
 
         mock_connections = MagicMock()
-        mock_connections.get_connections.return_value = [mock_conn1]
+        mock_connections.get_connections = AsyncMock(return_value=[mock_conn1])
 
         mock_stations = MagicMock()
         mock_stations.sync_stations = AsyncMock()
@@ -218,7 +218,7 @@ class TestRegister:
         mock_conn1.sync_stations_on_poll = False
 
         mock_connections = MagicMock()
-        mock_connections.get_connections.return_value = [mock_conn1]
+        mock_connections.get_connections = AsyncMock(return_value=[mock_conn1])
 
         mock_stations = MagicMock()
         mock_stations.sync_stations = AsyncMock()
@@ -257,7 +257,7 @@ class TestRegister:
         scheduler = MagicMock()
 
         mock_connections = MagicMock()
-        mock_connections.get_connections.return_value = []
+        mock_connections.get_connections = AsyncMock(return_value=[])
 
         mock_stations = MagicMock()
         mock_stations.sync_stations = AsyncMock()

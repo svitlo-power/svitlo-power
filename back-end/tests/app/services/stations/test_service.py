@@ -177,7 +177,7 @@ class TestStationsServiceSyncStations:
         mock_stations_repo = MagicMock()
         mock_stations_data_repo = MagicMock()
 
-        mock_station_connections.get_connections = MagicMock(return_value=[])
+        mock_station_connections.get_connections = AsyncMock(return_value=[])
 
         mock_snapshot_service = AsyncMock()
         service = StationsService(mock_events, mock_station_connections, mock_stations_repo, mock_stations_data_repo, mock_snapshot_service)
@@ -194,7 +194,7 @@ class TestStationsServiceSyncStations:
         conn = MagicMock()
         conn.id = PydanticObjectId()
         conn.sync_stations_on_poll = False
-        mock_station_connections.get_connections = MagicMock(return_value=[conn])
+        mock_station_connections.get_connections = AsyncMock(return_value=[conn])
         mock_station_connections.get_client = AsyncMock(return_value=None)
 
         mock_snapshot_service = AsyncMock()
@@ -212,7 +212,7 @@ class TestStationsServiceSyncStations:
         conn = MagicMock()
         conn.id = PydanticObjectId()
         conn.sync_stations_on_poll = False
-        mock_station_connections.get_connections = MagicMock(return_value=[conn])
+        mock_station_connections.get_connections = AsyncMock(return_value=[conn])
 
         mock_client = MagicMock()
         mock_client.get_station_list = AsyncMock(return_value=None)
@@ -271,7 +271,7 @@ class TestStationsServiceSyncStationsData:
         conn2 = MagicMock()
         conn2.id = PydanticObjectId()
         conn2.sync_stations_on_poll = False
-        mock_station_connections.get_connections = MagicMock(return_value=[conn1, conn2])
+        mock_station_connections.get_connections = AsyncMock(return_value=[conn1, conn2])
 
         mock_client = MagicMock()
         mock_client.get_station_list = AsyncMock(return_value=None)
@@ -294,7 +294,7 @@ class TestStationsServiceSyncStationsData:
         conn = MagicMock()
         conn.id = PydanticObjectId()
         conn.sync_stations_on_poll = False
-        mock_station_connections.get_connections = MagicMock(return_value=[conn])
+        mock_station_connections.get_connections = AsyncMock(return_value=[conn])
 
         mock_station_list = MagicMock()
         mock_station_list.station_list = [MagicMock(), MagicMock()]
@@ -364,7 +364,7 @@ class TestStationsServiceSyncStationsData:
         mock_stations_repo = MagicMock()
         mock_stations_data_repo = MagicMock()
         mock_stations_repo.edit_station = AsyncMock()
-        mock_station_connections.get_connections = MagicMock(return_value=[])
+        mock_station_connections.get_connections = AsyncMock(return_value=[])
         mock_stations_repo.get_stations = AsyncMock(return_value=[])
         mock_snapshot_service = AsyncMock()
 

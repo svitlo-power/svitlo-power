@@ -29,7 +29,7 @@ def register(app: FastAPI):
                 lambda client: client.get("/internal/v1/stations"),
             )
         stations = await stations.get_stations()
-        connection_names = {c.id: c.name for c in connections.get_connections()}
+        connection_names = {c.id: c.name for c in await connections.get_connections()}
 
         stations_dict = [
             {

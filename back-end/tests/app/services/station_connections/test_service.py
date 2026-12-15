@@ -78,7 +78,8 @@ class TestStationConnectionsServiceInit:
 
 
 class TestStationConnectionsServiceGetConnections:
-    def test_get_connections_returns_sorted_list(self):
+    @pytest.mark.asyncio
+    async def test_get_connections_returns_sorted_list(self):
         mock_settings = MagicMock()
         mock_settings.SECRET_KEY = "test-secret-key-for-testing-only-32chars!"
         mock_connections_repo = MagicMock()
@@ -93,10 +94,29 @@ class TestStationConnectionsServiceGetConnections:
         conn2.id = PydanticObjectId()
         service._connections = {conn1.id: conn1, conn2.id: conn2}
 
-        result = service.get_connections()
+        result = await service.get_connections()
         assert len(result) == 2
         assert result[0].name == "Alpha"
         assert result[1].name == "Zebra"
+
+    @pytest.mark.asyncio
+    async def test_get_connections_refreshes_empty_cache(self):
+        mock_settings = MagicMock()
+        mock_settings.SECRET_KEY = "test-secret-key-for-testing-only-32chars!"
+        conn = StationConnection(name="Default", base_url="url", app_id="id", app_secret="secret", email="e@test.com", password="pass")
+        conn.id = PydanticObjectId()
+        mock_connections_repo = MagicMock()
+        mock_connections_repo.get_connections = AsyncMock(return_value=[conn])
+        mock_stations_repo = MagicMock()
+        mock_session = MagicMock()
+
+        service = StationConnectionsService(mock_settings, mock_connections_repo, mock_stations_repo, mock_session)
+
+        # Cache starts empty (back-end init raced the Processing seeder):
+        # the first read reloads instead of staying empty until restart.
+        result = await service.get_connections()
+        assert [c.id for c in result] == [conn.id]
+        mock_connections_repo.get_connections.assert_awaited_once()
 
 
 class TestStationConnectionsServiceGetConnection:
@@ -239,6 +259,7 @@ class TestStationConnectionsServiceGetClient:
         mock_settings = MagicMock()
         mock_settings.SECRET_KEY = "test-secret-key-for-testing-only-32chars!"
         mock_connections_repo = MagicMock()
+        mock_connections_repo.get_connections = AsyncMock(return_value=[])
         mock_stations_repo = MagicMock()
         mock_session = MagicMock()
 
@@ -246,6 +267,8 @@ class TestStationConnectionsServiceGetClient:
 
         result = await service.get_client(PydanticObjectId())
         assert result is None
+        # A cache miss refreshes from the repository before giving up.
+        mock_connections_repo.get_connections.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_get_client_creates_new_client(self):

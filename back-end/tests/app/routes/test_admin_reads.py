@@ -415,7 +415,7 @@ class TestStationConnectionsProxy:
         from app.routes.station_connections import register
 
         connections = MagicMock()
-        connections.get_connections = MagicMock(return_value=[])
+        connections.get_connections = AsyncMock(return_value=[])
         app = _app_with(register, connections)
         payload = [
             {

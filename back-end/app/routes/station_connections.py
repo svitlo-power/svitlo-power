@@ -33,7 +33,7 @@ def register(app: FastAPI):
                 "stationConnections.list",
                 lambda client: client.get("/internal/v1/station-connections"),
             )
-        return connections.get_connections()
+        return await connections.get_connections()
 
 
     @app.get("/api/station-connections/defaults", response_model=StationConnectionDefaultsResponse)
