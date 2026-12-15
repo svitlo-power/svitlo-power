@@ -704,14 +704,28 @@ field, second granularity): `actor_sub`, `action`, `resource`,
 (`string`/`number`/`boolean`/`date`/`object`/`array`/`null`); only fields
 that actually changed are recorded. Secret fields (tokens, passwords, API
 keys, app secrets) are recorded as `prev = next = "changed"` — values are
-never stored. Ordering is mutate → audit → ack: an audit failure fails the
-request (the write has already landed), so for single-resource mutations a
-missing audit row always means the mutation did not happen. Bulk settings
-write then audit per key inside the loop (one row per updated key), so a
-mid-loop failure leaves earlier keys written **and** audited while the
-request still fails; dashboard-config pre-validates every key before
-writing, then writes one combined row with `<settingKey>.value` fields — a
-transport failure mid-write is the documented mutate → audit → ack window.
+never stored (redaction applies at every nesting level). Ordering is
+mutate → audit → ack: an audit failure fails the request with a dedicated
+`503` + `audit_failed: true` (the write has already landed — the proxy
+forwards it as "saved but not audited; do not retry blindly", since a
+retried POST would duplicate the document). So for single-resource
+mutations, a missing audit row **with a successful response** means the
+mutation did not happen; a crash inside the mutate → audit window can
+still land a write with no row, which the 503 (or a dropped connection)
+signals. Bulk settings write then audit per key inside the loop (one row
+per updated key), so a mid-loop failure leaves earlier keys written
+**and** audited while the request still fails; dashboard-config
+pre-validates every key before writing, then writes one combined row
+with `<settingKey>.value` fields — a transport failure mid-write is the
+documented mutate → audit → ack window. Chat approve/disallow are
+two-write moves (create + delete, no transaction — the deployment is not
+a replica set): a crash between them leaves the chat in both collections
+while the audit row claims a completed move; the create-first order makes
+the torn state a duplicate, never a loss. Bot webhook (un)registration
+runs after the audit row and its failures are **not** audited (legacy
+swallows them too); a failed sync logs a greppable
+`WEBHOOK_SYNC_FAILED` error line instead. Retention is manual: no TTL is
+declared, so `audit_log` grows until an operator prunes it.
 Two intentional divergences from legacy crashes: building report-user ids
 that do not resolve to an active user are dropped (legacy stored `None`
 entries and 500'd in Beanie's encoder; an empty list stores `[]` instead of
@@ -720,6 +734,8 @@ stores `bot: null` exactly like legacy (a missing station still answers
 404 instead of legacy's 500). One intentional divergence from legacy
 success: creating a user whose name an *inactive* user holds answers 409
 (legacy's active-only duplicate check silently created a second account).
+Reporter-token generate/delete for an unknown user answer a clean `404`
+where legacy raised `ValueError` → `500`.
 
 > The collection is created automatically as timeseries on the first audit
 > write (`AuditLogRepository.ensureCollection`): the connection runs with
@@ -728,7 +744,11 @@ success: creating a user whose name an *inactive* user holds answers 409
 
 The back-end forwards the acting admin as `X-Actor-Sub` (the JWT `sub`) and
 the correlation id as `X-Request-Id` (inbound header or a fresh UUID); the
-Processing guard attributes the audit row from those headers. Error policy
+Processing guard attributes the audit row from those headers. Trust model:
+the headers are taken verbatim — anyone holding the shared
+`INTERNAL_API_TOKEN` can forge any actor, so the audit log proves *which
+token* acted, with the back-end trusted to forward the real `sub` from its
+verified JWT. Per-admin attribution is only as strong as that trust. Error policy
 is clean rather than legacy-compatible: unknown ids answer `404`, read-only
 settings / duplicate user names / in-use station connections answer `409`,
 and the proxy passes status and detail through. Side-effects that belong to
