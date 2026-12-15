@@ -8,6 +8,7 @@ import {
   CreateUserRequestDto,
   ExtDataCreateRequestDto,
   SaveBuildingRequestDto,
+  SaveDashboardConfigRequestDto,
   SaveStationRequestDto,
   UpdateBotRequestDto,
   UpdateStationConnectionRequestDto,
@@ -257,6 +258,70 @@ test("wrong-typed values are rejected, not coerced or crashed on", async () => {
       enabled: true,
       language: "en",
       stations: [],
+    }),
+  );
+});
+
+test("enabled schedule without region/DSO/queue is rejected (legacy parity)", async () => {
+  const title = { en: "Home" };
+  // Disabled: nulls are fine.
+  await passes(SaveDashboardConfigRequestDto, {
+    title,
+    outagesSchedule: {
+      enable: false,
+      regionId: null,
+      dsoId: null,
+      queue: null,
+    },
+  });
+  // Enabled and fully configured: passes (ids as ints and as names).
+  await passes(SaveDashboardConfigRequestDto, {
+    title,
+    outagesSchedule: {
+      enable: true,
+      regionId: 5,
+      dsoId: "dso-name",
+      queue: "1.1",
+    },
+  });
+  // Enabled but unconfigured: legacy 422s; the pipe must reject too.
+  await assert.rejects(
+    passes(SaveDashboardConfigRequestDto, {
+      title,
+      outagesSchedule: {
+        enable: true,
+        regionId: null,
+        dsoId: null,
+        queue: null,
+      },
+    }),
+  );
+  await assert.rejects(
+    passes(SaveDashboardConfigRequestDto, {
+      title,
+      outagesSchedule: {
+        enable: true,
+        regionId: 0,
+        dsoId: "dso",
+        queue: "1.1",
+      },
+    }),
+  );
+  await assert.rejects(
+    passes(SaveDashboardConfigRequestDto, {
+      title,
+      outagesSchedule: {
+        enable: true,
+        regionId: "  ",
+        dsoId: "dso",
+        queue: "1.1",
+      },
+    }),
+  );
+  await assert.rejects(
+    passes(SaveDashboardConfigRequestDto, {
+      title,
+      outagesSchedule: { enable: true, regionId: 5, dsoId: "dso", queue: " " },
     }),
   );
 });

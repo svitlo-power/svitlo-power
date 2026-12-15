@@ -15,6 +15,7 @@ import {
   MaxLength,
   MinLength,
   registerDecorator,
+  ValidateIf,
   ValidateNested,
   type ValidationOptions,
 } from "class-validator";
@@ -174,32 +175,71 @@ export class SettingBulkUpdateRequestDto {
   updates!: Record<string, unknown>;
 }
 
+/**
+ * A configured schedule location: a positive integer id or a non-blank
+ * string. Mirrors the location half of legacy
+ * `OutagesScheduleConfig.validate_enabled_configuration`.
+ */
+function IsScheduleLocation(validationOptions?: ValidationOptions) {
+  return (object: object, propertyName: string) => {
+    registerDecorator({
+      name: "isScheduleLocation",
+      target: object.constructor,
+      propertyName,
+      options: validationOptions,
+      validator: {
+        validate(value: unknown) {
+          return (
+            (typeof value === "number" &&
+              Number.isInteger(value) &&
+              value > 0) ||
+            (typeof value === "string" && value.trim().length > 0)
+          );
+        },
+      },
+    });
+  };
+}
+
 /** Mirrors `OutagesScheduleConfig` (nested dashboard schedule). */
 export class OutagesScheduleConfigDto {
   @ApiProperty({ description: "Whether the schedule is enabled." })
   @IsBoolean()
   enable!: boolean;
 
+  // No @IsOptional here: it would skip validation for null even when
+  // enabled. @ValidateIf alone gates on `enable` (legacy
+  // validate_enabled_configuration): disabled schedules accept anything,
+  // enabled ones require region + DSO + queue.
   @ApiPropertyOptional({
     nullable: true,
     description: "Yasno region id or name.",
   })
-  @IsOptional()
+  @ValidateIf((o) => o.enable === true)
+  @IsScheduleLocation({
+    message: "Enabled outages schedule requires region, DSO, and queue",
+  })
   regionId?: number | string | null;
 
   @ApiPropertyOptional({
     nullable: true,
     description: "Yasno provider (DSO) id or name.",
   })
-  @IsOptional()
+  @ValidateIf((o) => o.enable === true)
+  @IsScheduleLocation({
+    message: "Enabled outages schedule requires region, DSO, and queue",
+  })
   dsoId?: number | string | null;
 
   @ApiPropertyOptional({
     nullable: true,
     description: "Queue name, e.g. `1.1`.",
   })
-  @IsOptional()
   @IsString()
+  @ValidateIf((o) => o.enable === true)
+  @IsScheduleLocation({
+    message: "Enabled outages schedule requires region, DSO, and queue",
+  })
   queue?: string | null;
 }
 
