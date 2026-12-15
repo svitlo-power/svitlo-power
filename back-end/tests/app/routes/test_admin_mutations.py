@@ -519,8 +519,15 @@ class TestUserMutations:
             "id": self.USER_ID,
             "resetToken": "reset-1",
         }
-        path, _payload = stub.post.await_args.args
+        path, payload = stub.post.await_args.args
         assert path == "/internal/v1/users"
+        # Full forwarded shape, including the proxy-synthesized default.
+        assert payload == {
+            "name": "alice",
+            "isActive": True,
+            "isReporter": False,
+            "reportMode": "event",
+        }
         service.save_user.assert_not_awaited()
 
     def test_save_with_id_updates_via_processing(self):
@@ -549,8 +556,14 @@ class TestUserMutations:
             "id": self.USER_ID,
             "resetToken": None,
         }
-        path, _payload = stub.put.await_args.args
+        path, payload = stub.put.await_args.args
         assert path == f"/internal/v1/users/{self.USER_ID}"
+        assert payload == {
+            "name": "alice",
+            "isActive": True,
+            "isReporter": True,
+            "reportMode": "event",
+        }
 
     def test_delete_proxies_when_flag_on(self):
         feature_flags.set_enabled(FeatureFlag.USERS_VIA_PROCESSING, True)
@@ -1097,7 +1110,13 @@ class TestPushTopicMutations:
         assert response.json()["id"] == device["id"]
         path, payload = stub.post.await_args.args
         assert path == "/internal/v1/push-devices/register"
-        assert payload["token"] == "tok-1"
+        # Full forwarded shape, including Pydantic-synthesized defaults.
+        assert payload == {
+            "token": "tok-1",
+            "platform": "android",
+            "language": "uk",
+            "appVersion": None,
+        }
         service.register_device.assert_not_awaited()
 
     def test_subscriptions_proxies_when_flag_on(self):
