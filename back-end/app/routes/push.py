@@ -1,7 +1,7 @@
 import logging
 from typing import List
 from beanie import PydanticObjectId
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi_injector import Injected
 
 from app.models.api import (
@@ -17,7 +17,7 @@ from app.models.api import (
 )
 from app.services import PushService, PushMessage
 from app.settings import Settings
-from app.routes.admin_reads import call_processing, via_processing
+from app.routes.admin_reads import call_mutation, call_processing, via_processing
 from app.utils.jwt_dependencies import jwt_required
 from shared.features import FeatureFlag
 
@@ -35,7 +35,17 @@ def register(app: FastAPI):
     async def register_device(
         body: PushDeviceRegisterRequest,
         push = Injected(PushService),
+        settings = Injected(Settings),
     ) -> PushDeviceResponse:
+        if via_processing(FeatureFlag.PUSH_DEVICES_VIA_PROCESSING):
+            return await call_processing(
+                settings,
+                "pushDevices.register",
+                lambda client: client.post(
+                    "/internal/v1/push-devices/register",
+                    body.model_dump(by_alias=True, mode="json"),
+                ),
+            )
         return await push.register_device(body)
 
 
@@ -43,7 +53,16 @@ def register(app: FastAPI):
     async def get_device(
         body: PushDeviceTokenRequest,
         push = Injected(PushService),
+        settings = Injected(Settings),
     ) -> PushDeviceResponse:
+        if via_processing(FeatureFlag.PUSH_DEVICES_VIA_PROCESSING):
+            return await call_processing(
+                settings,
+                "pushDevices.current",
+                lambda client: client.post(
+                    "/internal/v1/push-devices/current", {"token": body.token}
+                ),
+            )
         device = await push.get_device(body.token)
         if not device:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Device not registered")
@@ -54,7 +73,17 @@ def register(app: FastAPI):
     async def update_subscriptions(
         body: PushDeviceSubscriptionsRequest,
         push = Injected(PushService),
+        settings = Injected(Settings),
     ) -> PushDeviceResponse:
+        if via_processing(FeatureFlag.PUSH_DEVICES_VIA_PROCESSING):
+            return await call_processing(
+                settings,
+                "pushDevices.subscriptions",
+                lambda client: client.post(
+                    "/internal/v1/push-devices/subscriptions",
+                    body.model_dump(by_alias=True, mode="json"),
+                ),
+            )
         device = await push.update_subscriptions(body)
         if not device:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Device not registered")
@@ -65,7 +94,16 @@ def register(app: FastAPI):
     async def unregister_device(
         body: PushDeviceTokenRequest,
         push = Injected(PushService),
+        settings = Injected(Settings),
     ):
+        if via_processing(FeatureFlag.PUSH_DEVICES_VIA_PROCESSING):
+            return await call_processing(
+                settings,
+                "pushDevices.unregister",
+                lambda client: client.post(
+                    "/internal/v1/push-devices/unregister", {"token": body.token}
+                ),
+            )
         await push.unregister_device(body.token)
         return { 'success': True }
 
@@ -96,8 +134,7 @@ def register(app: FastAPI):
     ) -> List[PushTopicAdminResponse]:
         if via_processing(FeatureFlag.PUSH_TOPICS_VIA_PROCESSING):
             # Both topic reads (public enabled list above and this admin
-            # list) proxy to Processing behind the same flag. The device
-            # routes stay on the back-end.
+            # list) proxy to Processing behind the same flag.
             return await call_processing(
                 settings,
                 "pushTopics.list",
@@ -110,9 +147,25 @@ def register(app: FastAPI):
     async def set_topic_state(
         key: str,
         body: PushTopicStateRequest,
-        _ = Depends(jwt_required),
+        request: Request,
+        claims = Depends(jwt_required),
         push = Injected(PushService),
+        settings = Injected(Settings),
     ):
+        if via_processing(FeatureFlag.PUSH_TOPICS_VIA_PROCESSING):
+            result = await call_mutation(
+                settings,
+                "pushTopics.setState",
+                claims,
+                request,
+                lambda client: client.patch(
+                    f"/internal/v1/push-topics/{key}",
+                    {"enabled": body.enabled},
+                ),
+            )
+            # The Processing answers {success, id}; the legacy envelope
+            # carries the topic key instead.
+            return { 'success': result["success"], 'key': key }
         if not await push.set_topic_state(key, body.enabled):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Topic not found")
         return { 'success': True, 'key': key }
@@ -136,9 +189,23 @@ def register(app: FastAPI):
     @app.delete("/api/push/devices/{device_id}")
     async def delete_device(
         device_id: PydanticObjectId,
-        _ = Depends(jwt_required),
+        request: Request = None,
+        claims = Depends(jwt_required),
         push = Injected(PushService),
+        settings = Injected(Settings),
     ):
+        if via_processing(FeatureFlag.PUSH_DEVICES_VIA_PROCESSING):
+            await call_mutation(
+                settings,
+                "pushDevices.delete",
+                claims,
+                request,
+                lambda client: client.delete(
+                    f"/internal/v1/push-devices/{device_id}"
+                ),
+            )
+            return { 'success': True }
+
         if not await push.delete_device(device_id):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Device not found")
         return { 'success': True }

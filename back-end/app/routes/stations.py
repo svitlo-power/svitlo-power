@@ -1,9 +1,14 @@
-from fastapi import FastAPI, Depends, Body
+from fastapi import FastAPI, Depends, Body, HTTPException, Request
 from fastapi_injector import Injected
 
 from app.services import StationConnectionsService, StationsService
 from app.settings import Settings
-from app.routes.admin_reads import call_processing, via_processing
+from app.routes.admin_reads import (
+    after_mutation,
+    call_mutation,
+    call_processing,
+    via_processing,
+)
 from app.utils.jwt_dependencies import jwt_required
 from shared.features import FeatureFlag
 
@@ -24,7 +29,7 @@ def register(app: FastAPI):
                 lambda client: client.get("/internal/v1/stations"),
             )
         stations = await stations.get_stations()
-        connection_names = {c.id: c.name for c in connections.get_connections()}
+        connection_names = {c.id: c.name for c in await connections.get_connections()}
 
         stations_dict = [
             {
@@ -49,8 +54,10 @@ def register(app: FastAPI):
     @app.put("/api/stations/save")
     async def save_station(
         payload: dict = Body(...),
-        _=Depends(jwt_required),
+        request: Request = None,
+        claims=Depends(jwt_required),
         stations=Injected(StationsService),
+        settings=Injected(Settings),
     ):
         station_id = payload.get("id")
         enabled = payload.get("enabled", False)
@@ -59,6 +66,35 @@ def register(app: FastAPI):
         alias = payload.get("alias")
         discharge_target_soc = payload.get("dischargeTargetSoc")
         charge_target_soc = payload.get("chargeTargetSoc")
+
+        if via_processing(FeatureFlag.STATIONS_VIA_PROCESSING):
+            # This route takes a raw dict (no Pydantic model to validate
+            # against): a missing/non-string id would otherwise produce
+            # PATCH /internal/v1/stations/None in Processing's logs.
+            if not isinstance(station_id, str) or not station_id:
+                raise HTTPException(
+                    status_code=404,
+                    detail=f"Station {station_id} not found",
+                )
+            result = await call_mutation(
+                settings,
+                "stations.update",
+                claims,
+                request,
+                lambda client: client.patch(
+                    f"/internal/v1/stations/{station_id}",
+                    {
+                        "enabled": enabled,
+                        "order": order,
+                        "batteryCapacity": battery_capacity,
+                        "alias": alias,
+                        "dischargeTargetSoc": discharge_target_soc,
+                        "chargeTargetSoc": charge_target_soc,
+                    },
+                ),
+            )
+            await after_mutation(request.app, refresh_reason="station-change")
+            return result
 
         await stations.edit_station(
             station_id,

@@ -14,6 +14,7 @@ import {
 import { AdminReadService } from "./admin-read.service.js";
 import {
   PushDeviceAdminResponseDto,
+  PushDeviceInvalidTokensRequestDto,
   PushDeviceRegisterRequestDto,
   PushDeviceSubscriptionsRequestDto,
   PushDeviceTokenRequestDto,
@@ -121,5 +122,23 @@ export class PushDevicesController {
   async unregisterDevice(@Body() body: PushDeviceTokenRequestDto) {
     await this.adminReads.unregisterPushDevice(body.token);
     return { success: true };
+  }
+
+  @Post("invalid-tokens")
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      "Purge devices whose FCM tokens were rejected; returns how many were removed.",
+  })
+  @ApiResponse({ status: 200, schema: { example: { removed: 2 } } })
+  @ApiResponse({
+    status: 401,
+    type: ErrorResponseDto,
+    description: UNAUTHORIZED_DESCRIPTION,
+  })
+  async deleteInvalidTokenDevices(
+    @Body() body: PushDeviceInvalidTokensRequestDto,
+  ) {
+    return this.adminReads.deleteInvalidTokenDevices(body.tokens);
   }
 }

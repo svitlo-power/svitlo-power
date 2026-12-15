@@ -12,7 +12,7 @@ import type { BotSchemaClass } from "./bot.schema.js";
 @Schema({ collection: "allowed_chats", versionKey: false, strict: false })
 export class AllowedChatSchemaClass {
   chat_id?: string | null;
-  bot!: BeanieLink<BotSchemaClass, "bots">;
+  bot!: BeanieLink<BotSchemaClass, "bots"> | null;
   approve_date!: Date;
 }
 

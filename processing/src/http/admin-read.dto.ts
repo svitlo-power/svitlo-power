@@ -78,6 +78,21 @@ export class ExtDataResponseDto {
 }
 
 /**
+ * Body of `POST /internal/v1/ext-data/grid-power`. The back-end keeps the
+ * reporter JWT check and forwards the token subject as `userName`.
+ */
+export class GridPowerReportRequestDto {
+  @ApiProperty({ description: "Reporting user name (reporter JWT `sub`)." })
+  @IsString()
+  @MinLength(1)
+  userName!: string;
+
+  @ApiProperty({ description: "Reported grid state." })
+  @IsBoolean()
+  gridState!: boolean;
+}
+
+/**
  * Body of `POST /internal/v1/ext-data/query`.
  *
  * Mirrors `ExtDataListRequest` (`PageableRequest & SortableRequest &
@@ -109,6 +124,35 @@ export class ExtDataPageResponseDto {
   @ApiProperty({ type: [ExtDataResponseDto] }) data!: ExtDataResponseDto[];
   @ApiProperty({ type: PagingConfigDto })
   paging!: PagingConfigDto & { total: number };
+}
+
+/**
+ * Body of `POST /internal/v1/ext-devices/ping`. Mirrors `DevicePingRequest`
+ * plus the reporter JWT subject the back-end forwards as `userName`.
+ */
+export class ExtDevicePingRequestDto {
+  @ApiProperty({ description: "Reporting user name (reporter JWT `sub`)." })
+  @IsString()
+  @MinLength(1)
+  userName!: string;
+
+  @ApiProperty() @IsString() macAddress!: string;
+  @ApiProperty() @IsString() fwVersion!: string;
+  @ApiProperty() @IsString() fsVersion!: string;
+  @ApiProperty() @IsInt() uptime!: number;
+}
+
+/**
+ * Body of `POST /internal/v1/chats/incoming`. The back-end Telegram callback
+ * forwards the sender chat and bot; Processing decides the outcome.
+ */
+export class IncomingChatMessageRequestDto {
+  @ApiProperty({ description: "Telegram chat id." })
+  @IsString()
+  chatId!: string;
+  @ApiProperty({ description: "Bot Mongo id." })
+  @Matches(OBJECT_ID_PATTERN)
+  botId!: string;
 }
 
 /** Mirrors `ExtDeviceResponse` plus the Mongo `id` the issue requires. */
@@ -581,6 +625,27 @@ export class VisitStatsResponseDto {
   @ApiProperty() dailyVisitors!: number;
 }
 
+/**
+ * Body of `POST /internal/v1/visits/add`. Mirrors the legacy
+ * `POST /api/visit/add?type=…&date=…` query: `total` increments the
+ * all-time counter, `daily` the counter for `date` (the back-end resolves
+ * the legacy parse-with-fallback-to-today rule before calling).
+ */
+export class VisitAddRequestDto {
+  @ApiProperty({ enum: ["total", "daily"] })
+  @IsIn(["total", "daily"])
+  type!: "total" | "daily";
+
+  @ApiPropertyOptional({
+    description: "ISO date (`YYYY-MM-DD`) for `daily`; defaults to today.",
+  })
+  @IsOptional()
+  // Strict calendar-date shape only: @IsDateString() also accepts full
+  // datetimes, which the service cannot honour (it pins UTC midnight).
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  date?: string;
+}
+
 /** Body of `POST /internal/v1/messages/get-channel`. Mirrors the legacy `getChannel` payload. */
 export class GetChannelRequestDto {
   @ApiProperty({ description: "Telegram channel id (e.g. `-100…`)." })
@@ -631,6 +696,14 @@ export class PushDeviceRegisterRequestDto {
   @IsOptional()
   @IsString()
   appVersion?: string | null;
+}
+
+/** Body of `POST /internal/v1/push-devices/invalid-tokens`: FCM-rejected tokens to purge. */
+export class PushDeviceInvalidTokensRequestDto {
+  @ApiProperty({ type: [String] })
+  @IsArray()
+  @IsString({ each: true })
+  tokens!: string[];
 }
 
 /** Body of `POST /internal/v1/push-devices/current` and `/unregister`. Mirrors `PushDeviceTokenRequest`. */

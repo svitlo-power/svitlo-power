@@ -1,9 +1,29 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  parseBoolEnv,
   resolveLogLevel,
   validateEnvironment,
 } from "../src/config/processing.config.js";
+
+test("parseBoolEnv accepts the Pydantic truthy set", () => {
+  for (const value of [
+    "true",
+    "True",
+    "TRUE",
+    "1",
+    "yes",
+    "Yes",
+    "on",
+    " on ",
+  ]) {
+    assert.equal(parseBoolEnv(value), true, value);
+  }
+  for (const value of ["false", "0", "no", "off", "", "banana"]) {
+    assert.equal(parseBoolEnv(value), false, value);
+  }
+  assert.equal(parseBoolEnv(undefined), false);
+});
 
 test("the environment validation applies the documented defaults", () => {
   const validated = validateEnvironment({});

@@ -1,6 +1,7 @@
-"""Shared helpers for the Phase 6.2a admin-read proxies (#217).
+"""Shared helpers for the Phase 6.2a admin-read proxies (#217) and the
+Phase 6.2b admin-mutation proxies (#218).
 
-Each admin read route checks its per-resource flag
+Each admin route checks its per-resource flag
 (`FEATURE_<RESOURCE>_VIA_PROCESSING`). When the flag is on, the request is
 forwarded to the Processing's `/internal/v1` surface and the payload is
 returned unchanged, so the admin UI cannot observe the cutover. When it is
@@ -13,12 +14,18 @@ would hide a broken Processing behind stale-looking data and make the
 cutover unverifiable. The one exception is a `null` body on a single-item
 read, which the proxy translates to the legacy `404` where the legacy route
 had one.
+
+Mutations additionally forward the acting admin's JWT `sub` and the request
+correlation id (`call_mutation`) so the Processing can write its audit row,
+and keep the snapshot-refresh / SSE side-effects in the back-end: the
+Processing owns the document write, the back-end owns telling subscribers.
 """
 
 import logging
+import uuid
 from typing import Any, Awaitable, Callable, TypeVar
 
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 
 from app.clients import (
     ProcessingClientError,
@@ -123,3 +130,152 @@ async def legacy_or_processing(
     if not via_processing(flag):
         return await legacy()
     return await call_processing(settings, operation, processing)
+
+
+def actor_sub(claims: Any) -> str | None:
+    """The acting admin's JWT `sub`, or None when the claims carry none.
+
+    `jwt_required` always returns a dict, so a non-dict here means a caller
+    passed the wrong thing: answer None (visibly empty in the audit trail)
+    rather than stringifying an object into a plausible-looking actor.
+    """
+    if not isinstance(claims, dict):
+        if claims:
+            logger.warning(
+                "actor_sub: expected dict claims, got %s; recording no actor",
+                type(claims).__name__,
+            )
+        return None
+    sub = claims.get("sub")
+    if isinstance(sub, str) and sub:
+        return sub
+    if sub:
+        logger.warning(
+            "actor_sub: JWT sub is not a string (%s); recording no actor",
+            type(sub).__name__,
+        )
+    return None
+
+
+def request_id(request: Request | None) -> str:
+    """Correlation id for the audit row: the inbound header, else a fresh uuid."""
+    if request is not None:
+        supplied = request.headers.get("x-request-id")
+        if supplied:
+            return supplied
+    return str(uuid.uuid4())
+
+
+async def call_mutation(
+    settings: Settings,
+    operation: str,
+    claims: Any,
+    request: Request | None,
+    make_call: Callable[[Any], Awaitable[Any]],
+) -> Any:
+    """Runs one Processing mutation, forwarding actor + request id for audit.
+
+    Same error mapping as {@link call_processing}; the only difference is the
+    forwarded headers, which the Processing needs to attribute its audit row.
+    """
+    sub = actor_sub(claims)
+    rid = request_id(request)
+    return await call_processing(
+        settings,
+        operation,
+        lambda client: make_call(_ActorClient(client, sub, rid)),
+    )
+
+
+class _ActorClient:
+    """Wraps a ProcessingClient, injecting actor/request-id into writes."""
+
+    def __init__(self, client: Any, sub: str | None, rid: str) -> None:
+        self._client = client
+        self._sub = sub
+        self._rid = rid
+
+    async def get(self, path: str, params: Any = None) -> Any:
+        return await self._client.get(path, params=params)
+
+    async def post(self, path: str, payload: Any) -> Any:
+        return await self._client.post(
+            path, payload, actor_sub=self._sub, request_id=self._rid
+        )
+
+    async def patch(self, path: str, payload: Any) -> Any:
+        return await self._client.patch(
+            path, payload, actor_sub=self._sub, request_id=self._rid
+        )
+
+    async def put(self, path: str, payload: Any) -> Any:
+        return await self._client.put(
+            path, payload, actor_sub=self._sub, request_id=self._rid
+        )
+
+    async def delete(self, path: str) -> Any:
+        return await self._client.delete(
+            path, actor_sub=self._sub, request_id=self._rid
+        )
+
+
+async def after_mutation(
+    app: Any,
+    *,
+    public_event: str | None = None,
+    private_event: str | None = None,
+    refresh_reason: str | None = None,
+    unconditional_public: bool = False,
+) -> None:
+    """Runs the back-end side-effects of a proxied mutation (#218).
+
+    The Processing owns the document write; the back-end owns telling
+    subscribers, exactly as the legacy services did:
+
+    * a public/private SSE broadcast (public events only while a snapshot
+      producer is active, mirroring `DashboardService._broadcast_if_enabled`,
+      unless `unconditional_public` — the ext-data paths broadcast
+      unconditionally in legacy);
+    * the legacy in-process snapshot refresh while the legacy producer owns
+      publishing;
+    * the fire-and-forget hint to the Processing when it owns publishing.
+
+    Best effort by design: a missing injector (a bare app in a test) or a
+    failed broadcast must not fail a write that already landed — failing
+    the request would invite a duplicate retry of a POST that succeeded.
+    Failures log at error level with the attempted side-effects named, so
+    a broken broadcast is alertable instead of silently dropping updates.
+    """
+    try:
+        from app.state import get_injector
+        from app.services.dashboard_snapshot.service import DashboardSnapshotService
+        from shared.services.events.service import EventsService
+
+        injector = get_injector(app)
+        if injector is None:
+            return
+
+        if public_event is not None:
+            producer_active = unconditional_public or feature_flags.is_enabled(
+                FeatureFlag.DASHBOARD_SNAPSHOT_PUBLISH
+            ) or feature_flags.is_enabled(FeatureFlag.PROCESSING_PUBLISH_ENABLED)
+            if producer_active:
+                await injector.get(EventsService).broadcast_public(public_event)
+
+        if private_event is not None:
+            await injector.get(EventsService).broadcast_private(private_event)
+
+        if refresh_reason is not None:
+            snapshot_service = injector.get(DashboardSnapshotService)
+            if feature_flags.is_enabled(FeatureFlag.DASHBOARD_SNAPSHOT_PUBLISH):
+                await snapshot_service.refresh_and_publish()
+            await snapshot_service.notify_data_changed(refresh_reason)
+    except Exception as error:  # noqa: BLE001 - side-effects never fail the write
+        logger.error(
+            "Post-mutation side-effects failed "
+            "(public_event=%s private_event=%s refresh_reason=%s): %s",
+            public_event,
+            private_event,
+            refresh_reason,
+            error,
+        )

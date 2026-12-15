@@ -3,10 +3,12 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   HttpException,
   NotFoundException,
   Param,
   ParseIntPipe,
+  Patch,
   Post,
   Query,
 } from "@nestjs/common";
@@ -30,9 +32,12 @@ import {
   ExtDataPageResponseDto,
   ExtDataQueryDto,
   ExtDataResponseDto,
+  GridPowerReportRequestDto,
   ExtDeviceAdminResponseDto,
+  ExtDevicePingRequestDto,
   GetChannelRequestDto,
   GetChannelResponseDto,
+  IncomingChatMessageRequestDto,
   LookupValueDto,
   MessageAdminResponseDto,
   MessageListAdminResponseDto,
@@ -49,6 +54,7 @@ import {
   StationsDataSeriesDto,
   UnitScheduleDto,
   UserAdminResponseDto,
+  VisitAddRequestDto,
   VisitStatsResponseDto,
   YasnoProviderDto,
   YasnoRegionDto,
@@ -329,6 +335,22 @@ export class AdminReadController {
     return this.adminReads.getVisitStats();
   }
 
+  @Post("visits/add")
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      "Increment the total or daily visit counter (public write; the back-end keeps the `visits_updated` broadcast).",
+  })
+  @ApiResponse({ status: 200, schema: { example: { success: true } } })
+  @ApiResponse({
+    status: 401,
+    type: ErrorResponseDto,
+    description: UNAUTHORIZED_DESCRIPTION,
+  })
+  async addVisit(@Body() body: VisitAddRequestDto) {
+    return this.adminReads.addVisit(body);
+  }
+
   // -- Users by name -------------------------------------------------------
 
   @Get("users/by-name/:name")
@@ -587,6 +609,25 @@ export class AdminReadController {
     return this.adminReads.getChatRequest(id);
   }
 
+  @Post("chats/incoming")
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      "Incoming Telegram chat message: `ignored` (hook disabled), `allowed` (the back-end pongs), or `requested` (a chat request was recorded).",
+  })
+  @ApiResponse({
+    status: 200,
+    schema: { example: { outcome: "requested" } },
+  })
+  @ApiResponse({
+    status: 401,
+    type: ErrorResponseDto,
+    description: UNAUTHORIZED_DESCRIPTION,
+  })
+  async handleIncomingChatMessage(@Body() body: IncomingChatMessageRequestDto) {
+    return this.adminReads.handleIncomingChatMessage(body);
+  }
+
   // -- Messages ------------------------------------------------------------
 
   @Get("messages")
@@ -644,6 +685,21 @@ export class AdminReadController {
     return { channelName };
   }
 
+  @Patch("messages/:id/last-sent")
+  @ApiOperation({
+    summary:
+      "Stamp `last_sent_time` after a successful delivery (system write, no audit row).",
+  })
+  @ApiResponse({ status: 200, schema: { example: { success: true } } })
+  @ApiResponse({
+    status: 401,
+    type: ErrorResponseDto,
+    description: UNAUTHORIZED_DESCRIPTION,
+  })
+  async stampMessageLastSent(@Param("id") id: string) {
+    return this.adminReads.stampMessageLastSent(id);
+  }
+
   // -- Ext data ------------------------------------------------------------
 
   @Post("ext-data/query")
@@ -673,6 +729,25 @@ export class AdminReadController {
     return this.adminReads.getExtData(id);
   }
 
+  @Post("ext-data/grid-power")
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      "Reporter grid-power report: insert an observation for the named user, or `null` when unknown. The back-end keeps the reporter JWT check and the broadcast/hint side-effects.",
+  })
+  @ApiResponse({
+    status: 200,
+    schema: { example: { id: "507f1f77bcf86cd799439011" } },
+  })
+  @ApiResponse({
+    status: 401,
+    type: ErrorResponseDto,
+    description: UNAUTHORIZED_DESCRIPTION,
+  })
+  async reportGridPower(@Body() body: GridPowerReportRequestDto) {
+    return this.adminReads.reportGridPower(body.userName, body.gridState);
+  }
+
   // -- Ext devices ---------------------------------------------------------
 
   @Get("ext-devices")
@@ -699,6 +774,22 @@ export class AdminReadController {
   })
   async getExtDevice(@Param("id") id: string) {
     return this.adminReads.getExtDevice(id);
+  }
+
+  @Post("ext-devices/ping")
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      "ESP32 device ping: upsert the device and apply the active grid-state transition. Returns `{stateChanged}` or `null` for an unknown user. The back-end keeps the reporter JWT check and the broadcasts.",
+  })
+  @ApiResponse({ status: 200, schema: { example: { stateChanged: true } } })
+  @ApiResponse({
+    status: 401,
+    type: ErrorResponseDto,
+    description: UNAUTHORIZED_DESCRIPTION,
+  })
+  async processExtDevicePing(@Body() body: ExtDevicePingRequestDto) {
+    return this.adminReads.processExtDevicePing(body);
   }
 
   // -- Push topics ---------------------------------------------------------

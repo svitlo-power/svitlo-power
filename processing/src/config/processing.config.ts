@@ -122,8 +122,40 @@ export interface ProcessingConfiguration {
   telegramTimeoutMs: number;
   /** Key used to decrypt Deye connection credentials at rest. */
   secretKey: string;
+  /**
+   * Public base URL of the back-end, used to build Telegram webhook URLs
+   * (`{base}api/tg/callback/{botId}`) on bot mutations (#218). Mirrors
+   * `TG_HOOK_BASE_URL` in the Python back-end; empty when unset, in which
+   * case webhook registration is skipped rather than aimed at a wrong host.
+   */
+  tgHookBaseUrl: string;
+  /**
+   * HS256 signing key for reporter JWTs minted by the user mutations (#218).
+   * Mirrors `JWT_SECRET_KEY` in the Python back-end (same shared `.env`).
+   */
+  jwtSecretKey: string;
   /** Interval between Deye polling ticks, in milliseconds (default 120s). */
   deyeFetchIntervalMs: number;
+  /**
+   * Legacy env-configured Deye connection, used only to seed the default
+   * `station_connections` row when the collection is empty (#218). Mirrors
+   * the `DEYE_*` settings of the Python back-end (same shared `.env`); empty
+   * when unset, in which case seeding is skipped.
+   */
+  deyeBaseUrl: string;
+  deyeAppId: string;
+  deyeAppSecret: string;
+  deyeEmail: string;
+  deyePassword: string;
+  deyeSyncStationsOnPoll: boolean;
+  /**
+   * Whether the back-end has handed station-connection writes to the
+   * Processing (`FEATURE_STATION_CONNECTIONS_VIA_PROCESSING`, shared
+   * `.env`). The startup seeder runs only while this is on, so a rollback
+   * (flag off) leaves seeding solely to the back-end and the two processes
+   * cannot double-seed an empty collection.
+   */
+  stationConnectionsViaProcessing: boolean;
   /**
    * Phase 6 capability ownership, with per-capability polarity. See
    * {@link readCapabilityFlags}.
@@ -259,6 +291,19 @@ export function validateEnvironment(
   return result;
 }
 
+/**
+ * Parses a boolean env value with the same truthy set Pydantic accepts for
+ * the back-end's bool settings (`true/1/yes/on`, case-insensitive), so a
+ * shared `.env` value means the same thing to both services.
+ */
+export function parseBoolEnv(value: string | undefined): boolean {
+  return ["true", "1", "yes", "on"].includes(
+    String(value ?? "")
+      .trim()
+      .toLowerCase(),
+  );
+}
+
 export const processingConfig = registerAs(
   "processing",
   (): ProcessingConfiguration => ({
@@ -299,8 +344,21 @@ export const processingConfig = registerAs(
     telegramTimeoutMs: Number(process.env.TELEGRAM_TIMEOUT_MS ?? 10_000),
     /** Key used to decrypt Deye connection credentials at rest. */
     secretKey: String(process.env.SECRET_KEY ?? ""),
+    tgHookBaseUrl: String(process.env.TG_HOOK_BASE_URL ?? ""),
+    jwtSecretKey: String(process.env.JWT_SECRET_KEY ?? ""),
     /** Interval between Deye polling ticks, in milliseconds (default 120s). */
     deyeFetchIntervalMs: Number(process.env.DEYE_FETCH_INTERVAL ?? 120) * 1000,
+    deyeBaseUrl: String(process.env.DEYE_BASE_URL ?? ""),
+    deyeAppId: String(process.env.DEYE_APP_ID ?? ""),
+    deyeAppSecret: String(process.env.DEYE_APP_SECRET ?? ""),
+    deyeEmail: String(process.env.DEYE_EMAIL ?? ""),
+    deyePassword: String(process.env.DEYE_PASSWORD ?? ""),
+    deyeSyncStationsOnPoll: parseBoolEnv(
+      process.env.DEYE_SYNC_STATIONS_ON_POLL,
+    ),
+    stationConnectionsViaProcessing: parseBoolEnv(
+      process.env.FEATURE_STATION_CONNECTIONS_VIA_PROCESSING,
+    ),
     /** Days of station/ext/message-delivery history to keep (default 3). */
     statisticKeepDays: Number(process.env.STATISTIC_KEEP_DAYS ?? 3),
     capabilities: readCapabilityFlags(process.env),

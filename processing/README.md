@@ -39,6 +39,9 @@ Python producer, which stays authoritative.
 | `DEYE_ASSUMED_OFFLINE_REPORTS`               | `2`                               | Missed reports before a station counts as offline                                                                                                                                                                        |
 | `PROCESSING_LOG_LEVEL`                       | `info`                            | Pino log level                                                                                                                                                                                                           |
 | `BOT_TIMEZONE`                               | `utc`                             | Timezone the message templates render in, mirroring the back-end's `BOT_TIMEZONE`. An unknown value falls back to UTC.                                                                                                   |
+| `TG_HOOK_BASE_URL`                           | _(unset)_                         | Public base URL of the back-end used to (un)register Telegram bot webhooks on bot mutations (Phase 6.2b). Unset disables webhook sync.                                                                                 |
+| `JWT_SECRET_KEY`                             | _(unset)_                         | HS256 signing key for reporter tokens minted on user mutations (Phase 6.2b). Must match the back-end's `JWT_SECRET_KEY` so the Python verifier accepts them.                                                              |
+| `DEYE_BASE_URL`, `DEYE_APP_ID`, `DEYE_APP_SECRET`, `DEYE_EMAIL`, `DEYE_PASSWORD`, `DEYE_SYNC_STATIONS_ON_POLL` | _(unset)_ | Legacy env-configured Deye connection, used only to seed the default `station_connections` row when the collection is empty (Phase 6.2b follow-up). Same shared `.env` as the back-end. |
 
 ## Message templates (Phase 6.1)
 
@@ -200,6 +203,24 @@ handling and the Deye `station_id` vs. `StationData.station_id` asymmetry in
 | `GET /internal/v1/push-devices`                              | Registered push devices for the admin UI (6.2a follow-up)                           |
 | `GET /internal/v1/visits/stats`                              | Today's visit counters (6.2a follow-up)                                             |
 | `GET /internal/v1/users/by-name/{name}`                      | Active user by name for the auth profile read (6.2a follow-up)                      |
+| `POST\|PUT\|DELETE /internal/v1/buildings[/{id}]`            | Building mutations with audit diffs (Phase 6.2b)                                    |
+| `PATCH /internal/v1/stations/{id}`                           | Station save with SOC-override normalization (Phase 6.2b)                           |
+| `PUT /internal/v1/settings/{key}`, `POST /internal/v1/settings/bulk` | Setting writes; read-only keys answer 409 (Phase 6.2b)                    |
+| `PUT /internal/v1/dashboard-config`                          | Dashboard config save over its backing settings (Phase 6.2b)                        |
+| `POST\|PUT\|DELETE /internal/v1/bots[/{id}]`                  | Bot mutations incl. Telegram webhook sync (Phase 6.2b)                              |
+| `POST\|PUT\|DELETE /internal/v1/users[/{id}]`, `POST\|DELETE /internal/v1/users/{id}/reporter-token` | User mutations; reporter JWTs minted here (Phase 6.2b) |
+| `POST\|DELETE /internal/v1/allowed-chats[/{id}]`, `PATCH\|DELETE /internal/v1/chat-requests/{id}` | Chat approve/reject/disallow surface (Phase 6.2b) |
+| `POST\|PUT\|DELETE /internal/v1/messages[/{id}]`, `PATCH /internal/v1/messages/{id}/state` | Message mutations; `migrated` recomputed via preview (Phase 6.2b) |
+| `PATCH /internal/v1/push-topics/{key}`                       | Push-topic state toggle (Phase 6.2b)                                                |
+| `POST\|DELETE /internal/v1/ext-data[/{id}]`                  | Admin ext-data create/delete (Phase 6.2b)                                           |
+| `POST /internal/v1/ext-data/grid-power`                      | Reporter grid-power insert (Phase 6.2b follow-up; back-end keeps the JWT check)     |
+| `POST /internal/v1/ext-devices/ping`                         | ESP32 ping: device upsert + grid-state transition (Phase 6.2b follow-up)            |
+| `POST /internal/v1/chats/incoming`                           | Telegram callback outcome + chat-request insert (Phase 6.2b follow-up)              |
+| `PATCH /internal/v1/messages/{id}/last-sent`                 | Delivery `last_sent_time` stamp (Phase 6.2b follow-up)                              |
+| `POST /internal/v1/visits/add`                               | Visit counter increment (Phase 6.2b follow-up)                                      |
+| `POST /internal/v1/push-devices/invalid-tokens`              | Purge FCM-rejected devices (Phase 6.2b follow-up)                                   |
+| `POST\|PUT\|DELETE /internal/v1/station-connections[/{id}]`  | Deye connection CRUD; secrets Fernet-encrypted (Phase 6.2b)                         |
+| `DELETE /internal/v1/push-devices/{id}`                      | Admin push-device delete (Phase 6.2b)                                               |
 
 The full surface is published in
 [`contracts/processing-api.v1.openapi.json`](./contracts/processing-api.v1.openapi.json).
@@ -629,11 +650,11 @@ before 6.2a. **Rollback is a flag flip** (`FEATURE_<RESOURCE>_VIA_PROCESSING=fal
 failure surfaces as `502`/`503` from the proxy; it never silently falls back
 to MongoDB, so a broken cutover stays visible.
 
-Writes are untouched by 6.2a (they move in 6.2b), and the grid-reporter
-contract survives unchanged: `POST /api/ext-data/grid-power` and
-`POST /api/ext-device/ping` stay on the back-end, as do the public push
-device/topic routes. The legacy MongoDB read code stays in place as the
-rollback path until each resource's cutover is verified in production;
+Writes moved in 6.2b (see the next section), including the reporter
+contracts (`POST /api/ext-data/grid-power`, `POST /api/ext-device/ping` —
+the back-end keeps the reporter JWT check and proxies the insert) and the
+public push device routes. The legacy MongoDB read code stays in place as
+the rollback path until each resource's cutover is verified in production;
 removing it is the 6.2b exit condition, not part of this issue.
 
 With the follow-up above, every DB-backed **read** route has a Processing
@@ -645,9 +666,118 @@ title is a documented deviation) and the public `GET /api/push/topics`. The
 app-back-end no longer calls the back-end at all: its internal client targets
 Processing directly (reads, push-device mutations, snapshot refresh), and the
 back-end's `/internal/v1/app` surface is deleted. What still hits MongoDB
-directly in the back-end is writes (6.2b), the identity flows
-(login/refresh/password — Phase 7) and the visit counter write. Removing the
-legacy read code entirely is the 6.2b exit condition.
+directly in the back-end is the identity flows (login/refresh/password —
+Phase 7). Removing the legacy read/write code entirely is the 6.2b exit
+condition.
+
+### Admin mutations (6.2b, #218)
+
+Every admin mutation moved behind this API one resource at a time, reusing
+the per-resource read flags from 6.2a (`FEATURE_<RESOURCE>_VIA_PROCESSING`):
+with the flag on, the back-end proxies the write to `/internal/v1` and keeps
+its SSE broadcasts and snapshot-refresh hints; with it off, the legacy
+MongoDB write path answers exactly as before. **Rollback is the same flag
+flip as for reads** — the legacy write code is deliberately retained until
+the 6.2b exit condition (deleting it is a later cleanup, not part of this
+issue).
+
+| Resource       | Flag                              | Legacy route(s) served through Processing when on        |
+| -------------- | --------------------------------- | -------------------------------------------------------- |
+| Buildings      | `FEATURE_BUILDINGS_VIA_PROCESSING` | `POST/PUT/DELETE /api/dashboard/buildings[/{id}]`       |
+| Stations       | `FEATURE_STATIONS_VIA_PROCESSING` | `PUT /api/stations/save`                                 |
+| Settings       | `FEATURE_SETTINGS_VIA_PROCESSING` | `PUT /api/settings/{key}`, `POST /api/settings/bulk`     |
+| Dashboard config | `FEATURE_DASHBOARD_CONFIG_VIA_PROCESSING` | `PUT /api/dashboard/config`                 |
+| Bots           | `FEATURE_BOTS_VIA_PROCESSING`     | `POST/PUT /api/bots[/save]`, `DELETE /api/bots/{id}` (new) |
+| Users          | `FEATURE_USERS_VIA_PROCESSING`    | `PUT /api/users/save` (upsert split into POST/PUT), `DELETE /api/users/{id}`, token generate/delete |
+| Chats          | `FEATURE_CHATS_VIA_PROCESSING`    | approve/reject/disallow under `/api/chats`               |
+| Messages       | `FEATURE_MESSAGES_VIA_PROCESSING` | `POST/PUT /api/messages`, state patch, `DELETE /api/messages/{id}` (new) |
+| Push topics    | `FEATURE_PUSH_TOPICS_VIA_PROCESSING` | `PATCH /api/push/topics/{key}/state`                  |
+| Ext data       | `FEATURE_EXT_DATA_VIA_PROCESSING` | `POST /api/ext-data/create`, `DELETE /api/ext-data/delete/{id}`, reporter `POST /api/ext-data/grid-power` |
+| Station connections | `FEATURE_STATION_CONNECTIONS_VIA_PROCESSING` | `POST/PUT/DELETE /api/station-connections[/{id}]` |
+| Push devices   | `FEATURE_PUSH_DEVICES_VIA_PROCESSING` | `DELETE /api/push/devices/{id}` (admin delete) **and** the public app routes `POST /api/push/devices[/current\|/subscriptions\|/unregister]` — one flag moves both surfaces, so a Processing register bug breaks app registration, not just admin deletes |
+
+**Audit log.** Every proxied mutation appends one row to the `audit_log`
+MongoDB **timeseries** collection (`timestamp` time field, `resource` meta
+field, second granularity): `actor_sub`, `action`, `resource`,
+`resource_id`, `timestamp`, `request_id` and `changes[]`. Each change is
+`{field, prev, next, type}` with the type of the new value
+(`string`/`number`/`boolean`/`date`/`object`/`array`/`null`); only fields
+that actually changed are recorded. Secret fields (tokens, passwords, API
+keys, app secrets) are recorded as `prev = next = "changed"` — values are
+never stored (redaction applies at every nesting level). Ordering is
+mutate → audit → ack: an audit failure fails the request with a dedicated
+`503` + `audit_failed: true` (the write has already landed — the proxy
+forwards it as "saved but not audited; do not retry blindly", since a
+retried POST would duplicate the document). So for single-resource
+mutations, a missing audit row **with a successful response** means the
+mutation did not happen; a crash inside the mutate → audit window can
+still land a write with no row, which the 503 (or a dropped connection)
+signals. Bulk settings write then audit per key inside the loop (one row
+per updated key), so a mid-loop failure leaves earlier keys written
+**and** audited while the request still fails; dashboard-config
+pre-validates every key before writing, then writes one combined row
+with `<settingKey>.value` fields — a transport failure mid-write is the
+documented mutate → audit → ack window. Chat approve/disallow are
+two-write moves (create + delete, no transaction — the deployment is not
+a replica set): a crash between them leaves the chat in both collections
+while the audit row claims a completed move; the create-first order makes
+the torn state a duplicate, never a loss. Bot webhook (un)registration
+runs after the audit row and its failures are **not** audited (legacy
+swallows them too); a failed sync logs a greppable
+`WEBHOOK_SYNC_FAILED` error line instead. Retention is manual: no TTL is
+declared, so `audit_log` grows until an operator prunes it.
+Two intentional divergences from legacy crashes: building report-user ids
+that do not resolve to an active user are dropped (legacy stored `None`
+entries and 500'd in Beanie's encoder; an empty list stores `[]` instead of
+legacy's read-breaking `None`), and a message whose bot does not exist
+stores `bot: null` exactly like legacy (a missing station still answers
+404 instead of legacy's 500). One intentional divergence from legacy
+success: creating a user whose name an *inactive* user holds answers 409
+(legacy's active-only duplicate check silently created a second account).
+Reporter-token generate/delete for an unknown user answer a clean `404`
+where legacy raised `ValueError` → `500`.
+
+> The collection is created automatically as timeseries on the first audit
+> write (`AuditLogRepository.ensureCollection`): the connection runs with
+> `autoCreate: false`, so without the explicit `createCollection` the first
+> insert would implicitly create a plain collection.
+
+The back-end forwards the acting admin as `X-Actor-Sub` (the JWT `sub`) and
+the correlation id as `X-Request-Id` (inbound header or a fresh UUID); the
+Processing guard attributes the audit row from those headers. Trust model:
+the headers are taken verbatim — anyone holding the shared
+`INTERNAL_API_TOKEN` can forge any actor, so the audit log proves *which
+token* acted, with the back-end trusted to forward the real `sub` from its
+verified JWT. Per-admin attribution is only as strong as that trust. Error policy
+is clean rather than legacy-compatible: unknown ids answer `404`, read-only
+settings / duplicate user names / in-use station connections answer `409`,
+and the proxy passes status and detail through. Side-effects that belong to
+the back-end stay there: SSE broadcasts (`buildings_updated`,
+`dashboard_config_updated`, `ext_data_updated`, `chats_updated`,
+`messages_updated`) and snapshot-refresh hints (`buildings-change`,
+`station-change`, `config-change`, `settings-change`). Bot webhook
+(un)registration moved into Processing (`TG_HOOK_BASE_URL`); reporter JWTs
+are minted here with `JWT_SECRET_KEY`, byte-compatible with the Python
+verifier.
+
+**Non-admin writes.** The remaining unconditional back-end writes also moved
+behind the same per-resource flags, without audit rows (they have no admin
+actor): visit increments (`POST /api/visit/add` → `POST /internal/v1/visits/add`),
+the reporter contracts (`grid-power`, ext-device `ping` — device upsert and
+grid-state transition in Processing, broadcasts stay in the back-end), the
+Telegram callback's chat-request insert (`POST /internal/v1/chats/incoming`;
+the pong reply stays in the back-end), the message `last_sent_time` stamp
+(`PATCH /internal/v1/messages/{id}/last-sent`, with a local-write fallback on
+failure), the public push-device routes (register/current/subscriptions/
+unregister — the endpoints app-back-end already used), and the FCM
+invalid-token purge (`POST /internal/v1/push-devices/invalid-tokens`, local
+fallback on failure). Push-topic seeding became the Beanie migration
+`20261213170000_seed_default_push_topics` (insert-missing-by-key, so
+production is untouched), and the default Deye connection seeding moved to
+`StationConnectionSeederService` on module init (the back-end `_migrate`
+writes stay for rollback, skipped while the flag is on). What still writes
+MongoDB directly in the back-end after 6.2b: only the identity flows
+(login/refresh/password — Phase 7) and the flag-off rollback paths.
 
 ## Development
 

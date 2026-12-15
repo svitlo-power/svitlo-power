@@ -54,7 +54,7 @@ class TestStationsRoute:
         mock_stations_service.get_stations = AsyncMock(return_value=[mock_station])
 
         mock_connections_service = MagicMock()
-        mock_connections_service.get_connections = MagicMock(return_value=[])
+        mock_connections_service.get_connections = AsyncMock(return_value=[])
 
         mock_injector = MagicMock()
         mock_injector.get = MagicMock(side_effect=lambda cls: mock_stations_service if cls.__name__ == "StationsService" else mock_connections_service)
@@ -97,7 +97,7 @@ class TestStationsRoute:
         mock_stations_service.get_stations = AsyncMock(return_value=[mock_station])
 
         mock_connections_service = MagicMock()
-        mock_connections_service.get_connections = MagicMock(return_value=[mock_connection])
+        mock_connections_service.get_connections = AsyncMock(return_value=[mock_connection])
 
         mock_injector = MagicMock()
         mock_injector.get = MagicMock(side_effect=lambda cls: mock_stations_service if cls.__name__ == "StationsService" else mock_connections_service)
@@ -122,7 +122,7 @@ class TestStationsRoute:
         mock_stations_service.get_stations = AsyncMock(return_value=[])
 
         mock_connections_service = MagicMock()
-        mock_connections_service.get_connections = MagicMock(return_value=[])
+        mock_connections_service.get_connections = AsyncMock(return_value=[])
 
         mock_injector = MagicMock()
         mock_injector.get = MagicMock(side_effect=lambda cls: mock_stations_service if cls.__name__ == "StationsService" else mock_connections_service)

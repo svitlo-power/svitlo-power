@@ -16,6 +16,10 @@ Design constraints, all of them deliberate:
   closed. The back-end's own ``require_internal_token`` answers **503** when
   *it* has no token configured. Conflating them turns a misconfiguration into
   an authentication bug, so each raises its own error type.
+* **Actor forwarding (Phase 6.2b, #218).** Mutation calls carry the acting
+  admin's JWT ``sub`` in ``X-Actor-Sub`` and the request correlation id in
+  ``X-Request-Id`` so the Processing can write its audit row. Reads do not
+  need them and do not send them.
 """
 
 from __future__ import annotations
@@ -96,6 +100,13 @@ class ProcessingClient:
     The client is intentionally thin: it owns transport concerns (auth header,
     timeout, error mapping) and nothing else. Domain mapping belongs to the
     services that call it, so a contract change is visible in one place.
+
+    Session contract: one client serves sequential requests only. A client
+    built without a session owns one lazily (created on first request,
+    recreated if found closed) and `close()` releases it; concurrent
+    requests on one client could race session creation, so parallel callers
+    must each build their own client (the message-processor tick reuses one
+    client sequentially, which is the intended pattern).
     """
 
     def __init__(
@@ -130,25 +141,56 @@ class ProcessingClient:
         """``GET`` an internal route and return the decoded JSON body."""
         return await self._request("GET", path, params=params)
 
-    async def post(self, path: str, payload: Mapping[str, Any]) -> Any:
+    async def post(
+        self,
+        path: str,
+        payload: Mapping[str, Any],
+        actor_sub: str | None = None,
+        request_id: str | None = None,
+    ) -> Any:
         """``POST`` a payload.
 
         Never retried: a write that succeeded but whose response was lost would
         be applied twice.
         """
-        return await self._request("POST", path, json=payload)
+        return await self._request(
+            "POST", path, json=payload, actor_sub=actor_sub, request_id=request_id
+        )
 
-    async def patch(self, path: str, payload: Mapping[str, Any]) -> Any:
+    async def patch(
+        self,
+        path: str,
+        payload: Mapping[str, Any],
+        actor_sub: str | None = None,
+        request_id: str | None = None,
+    ) -> Any:
         """``PATCH`` a payload. Never retried."""
-        return await self._request("PATCH", path, json=payload)
+        return await self._request(
+            "PATCH", path, json=payload, actor_sub=actor_sub, request_id=request_id
+        )
 
-    async def put(self, path: str, payload: Mapping[str, Any]) -> Any:
+    async def put(
+        self,
+        path: str,
+        payload: Mapping[str, Any],
+        actor_sub: str | None = None,
+        request_id: str | None = None,
+    ) -> Any:
         """``PUT`` a payload. Never retried."""
-        return await self._request("PUT", path, json=payload)
+        return await self._request(
+            "PUT", path, json=payload, actor_sub=actor_sub, request_id=request_id
+        )
 
-    async def delete(self, path: str) -> Any:
+    async def delete(
+        self,
+        path: str,
+        actor_sub: str | None = None,
+        request_id: str | None = None,
+    ) -> Any:
         """``DELETE`` a route. Never retried."""
-        return await self._request("DELETE", path)
+        return await self._request(
+            "DELETE", path, actor_sub=actor_sub, request_id=request_id
+        )
 
     # -- internals ---------------------------------------------------------
 
@@ -158,6 +200,8 @@ class ProcessingClient:
         path: str,
         params: Mapping[str, Any] | None = None,
         json: Mapping[str, Any] | None = None,
+        actor_sub: str | None = None,
+        request_id: str | None = None,
     ) -> Any:
         if not self._config.is_configured:
             # Fail before opening a connection: the Processor would answer 401
@@ -177,6 +221,10 @@ class ProcessingClient:
 
         url = f"{self._config.base_url.rstrip('/')}/{path.lstrip('/')}"
         headers = {"Authorization": f"Bearer {self._config.token}"}
+        if actor_sub:
+            headers["X-Actor-Sub"] = actor_sub
+        if request_id:
+            headers["X-Request-Id"] = request_id
 
         try:
             async with asyncio.timeout(self._config.timeout_seconds):
@@ -211,6 +259,16 @@ class ProcessingClient:
                 "sides carry the same value."
             )
         if status == 503:
+            # A mutation whose audit write failed answers 503 with
+            # `audit_failed: true`: the write landed but is unaudited, which
+            # must not be conflated with "Processing is down". Surface it as
+            # a response error so the proxy forwards the 503 + detail.
+            body = await self._errorBody(response)
+            if isinstance(body, Mapping) and body.get("audit_failed"):
+                detail = str(body.get("message") or body)[:200]
+                raise ProcessingResponseError(
+                    f"Processing returned 503: {detail}", 503, detail
+                )
             raise ProcessingUnavailableError("Processing is unavailable (503)")
         if status == 504:
             # A dependency of the Processor timed out. Distinct from our own
@@ -234,10 +292,16 @@ class ProcessingClient:
         return await response.json()
 
     @staticmethod
-    async def _errorDetail(response: aiohttp.ClientResponse) -> str:
+    async def _errorBody(response: aiohttp.ClientResponse) -> Any:
         try:
-            body = await response.json()
+            return await response.json()
         except (aiohttp.ContentTypeError, ValueError):
+            return None
+
+    @staticmethod
+    async def _errorDetail(response: aiohttp.ClientResponse) -> str:
+        body = await ProcessingClient._errorBody(response)
+        if body is None:
             return (await response.text())[:200]
         if isinstance(body, Mapping):
             return str(body.get("message") or body)[:200]

@@ -115,6 +115,89 @@ export class StationsRepository {
     return document === null ? null : toStationRecord(document);
   }
 
+  /**
+   * The admin-editable fields of one station, raw (no response defaulting:
+   * `batteryCapacity` stays null when unset, unlike the admin view's
+   * null→0). Used for the mutation existence check and audit snapshot.
+   */
+  async getStationForWrite(stationId: string): Promise<{
+    enabled: boolean;
+    order: number;
+    batteryCapacity: number | null;
+    stationAlias: Record<string, string> | null;
+    dischargeTargetSoc: number | null;
+    chargeTargetSoc: number | null;
+  } | null> {
+    if (!isObjectId(stationId)) return null;
+    const document = await this.model
+      .findById(stationId)
+      .lean<LeanDocument<StationSchemaClass> | null>()
+      .exec();
+    if (document === null) return null;
+    return {
+      enabled: document.enabled,
+      order: document.order,
+      batteryCapacity: document.battery_capacity ?? null,
+      stationAlias: document.station_alias ?? null,
+      dischargeTargetSoc: document.discharge_target_soc ?? null,
+      chargeTargetSoc: document.charge_target_soc ?? null,
+    };
+  }
+
+  /**
+   * Applies the admin-editable fields to a station, verbatim.
+   *
+   * SOC-override normalization (a value equal to the global setting is
+   * stored as null, meaning "use the setting") happens in the caller —
+   * `AdminMutationService.updateStation` — before this write, so the
+   * audit diff records the normalized values. Callers must normalize
+   * first. Returns false when the station is absent or malformed.
+   */
+  async editStation(
+    stationId: string,
+    data: {
+      enabled: boolean;
+      order: number;
+      batteryCapacity: number | null;
+      stationAlias: Record<string, string> | null;
+      dischargeTargetSoc: number | null;
+      chargeTargetSoc: number | null;
+    },
+  ): Promise<boolean> {
+    if (!isObjectId(stationId)) return false;
+    const result = await this.model.updateOne(
+      { _id: stationId },
+      {
+        $set: {
+          enabled: data.enabled,
+          order: data.order,
+          battery_capacity: data.batteryCapacity,
+          station_alias: data.stationAlias,
+          discharge_target_soc: data.dischargeTargetSoc,
+          charge_target_soc: data.chargeTargetSoc,
+        },
+      },
+    );
+    return result.matchedCount > 0;
+  }
+
+  /** Stations bound to a connection (the delete guard), or 0 when malformed. */
+  async countByConnection(connectionId: string): Promise<number> {
+    if (!isObjectId(connectionId)) return 0;
+    return this.model.countDocuments({ connection_id: connectionId });
+  }
+
+  /**
+   * Attaches every station without a connection to `connectionId`. Mirrors
+   * `StationsRepository.assign_connection_to_unassigned` (startup seeding).
+   */
+  async assignConnectionToUnassigned(connectionId: string): Promise<void> {
+    await this.model.updateMany(
+      { connection_id: null },
+      { $set: { connection_id: toObjectId(connectionId) } },
+    );
+  }
+
   /** One station by its Deye `station_id`, or null when absent. */
   async getStationByDeyeId(
     deyeStationId: number,

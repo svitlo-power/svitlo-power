@@ -78,6 +78,31 @@ async def test_get_sends_the_bearer_token():
     assert seen["auth"] == "Bearer token"
 
 
+async def test_a_mutation_forwards_actor_and_request_id():
+    """Phase 6.2b (#218): writes carry the acting admin for the audit row."""
+    seen = {}
+
+    async def handler(request):
+        seen["actor"] = request.headers.get("X-Actor-Sub")
+        seen["request_id"] = request.headers.get("X-Request-Id")
+        return web.json_response({"ok": True})
+
+    runner, base_url = await serve(handler)
+    try:
+        async with ProcessingClient(config(base_url)) as client:
+            await client.post(
+                "/internal/v1/buildings",
+                {"name": {"en": "Home"}},
+                actor_sub="admin@example.com",
+                request_id="req-42",
+            )
+    finally:
+        await runner.cleanup()
+
+    assert seen["actor"] == "admin@example.com"
+    assert seen["request_id"] == "req-42"
+
+
 async def test_a_missing_token_fails_before_any_request():
     async def handler(request):  # pragma: no cover - must not be reached
         raise AssertionError("no request should be made")
@@ -119,6 +144,36 @@ async def test_503_maps_to_unavailable():
         async with ProcessingClient(config(base_url)) as client:
             with pytest.raises(ProcessingUnavailableError):
                 await client.get("/internal/v1/bots")
+    finally:
+        await runner.cleanup()
+
+
+async def test_503_audit_failed_maps_to_response_error():
+    """A mutation saved but not audited answers 503 + `audit_failed`.
+
+    That must surface as a response error carrying the 503 and the upstream
+    detail, not as "Processing is unavailable" — the write landed, and the
+    caller must be told not to retry blindly.
+    """
+
+    async def handler(request):
+        return web.json_response(
+            {
+                "message": "Mutation saved but the audit write failed",
+                "audit_failed": True,
+                "error": "Service Unavailable",
+                "statusCode": 503,
+            },
+            status=503,
+        )
+
+    runner, base_url = await serve(handler)
+    try:
+        async with ProcessingClient(config(base_url)) as client:
+            with pytest.raises(ProcessingResponseError) as excinfo:
+                await client.post("/internal/v1/buildings", {})
+        assert excinfo.value.status == 503
+        assert "audit write failed" in (excinfo.value.detail or "")
     finally:
         await runner.cleanup()
 

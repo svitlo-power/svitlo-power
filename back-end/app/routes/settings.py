@@ -4,7 +4,12 @@ from fastapi_injector import Injected
 
 from shared.services.settings.service import SettingsService
 from app.settings import Settings
-from app.routes.admin_reads import call_processing, get_or_404, via_processing
+from app.routes.admin_reads import (
+    call_mutation,
+    call_processing,
+    get_or_404,
+    via_processing,
+)
 from app.utils.jwt_dependencies import jwt_required
 from app.models.api import (
     SettingsGroupedResponse,
@@ -143,6 +148,7 @@ def register(app: FastAPI):
         http_request: Request,
         current_user=Depends(jwt_required),
         settings_service: SettingsService = Injected(SettingsService),
+        settings = Injected(Settings),
     ):
         """Update a setting value."""
         # if not current_user.is_admin:
@@ -150,7 +156,23 @@ def register(app: FastAPI):
         #         status_code=status.HTTP_403_FORBIDDEN,
         #         detail="Admin access required"
         #     )
-        
+
+        if via_processing(FeatureFlag.SETTINGS_VIA_PROCESSING):
+            # The Processing enforces the read-only 409 and the 404; the
+            # snapshot hint stays here, as the legacy route emits it.
+            result = await call_mutation(
+                settings,
+                "settings.update",
+                current_user,
+                http_request,
+                lambda client: client.put(
+                    f"/internal/v1/settings/{key}",
+                    {"value": request.value},
+                ),
+            )
+            await notify_settings_changed(http_request.app)
+            return result
+
         await reject_read_only_setting_update(settings_service, key)
         setting = await settings_service.set_value(key, request.value)
         if not setting:
@@ -169,6 +191,7 @@ def register(app: FastAPI):
         http_request: Request,
         current_user=Depends(jwt_required),
         settings_service: SettingsService = Injected(SettingsService),
+        settings = Injected(Settings),
     ):
         """Bulk update multiple settings."""
         # if not current_user.is_admin:
@@ -176,7 +199,22 @@ def register(app: FastAPI):
         #         status_code=status.HTTP_403_FORBIDDEN,
         #         detail="Admin access required"
         #     )
-        
+
+        if via_processing(FeatureFlag.SETTINGS_VIA_PROCESSING):
+            results = await call_mutation(
+                settings,
+                "settings.bulk",
+                current_user,
+                http_request,
+                lambda client: client.post(
+                    "/internal/v1/settings/bulk",
+                    {"updates": request.updates},
+                ),
+            )
+            if any(results.values()):
+                await notify_settings_changed(http_request.app)
+            return results
+
         for key in request.updates:
             await reject_read_only_setting_update(settings_service, key)
         results = await settings_service.bulk_update(request.updates)

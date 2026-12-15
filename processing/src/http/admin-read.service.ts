@@ -32,7 +32,11 @@ import { StationConnectionsRepository } from "../database/repositories/station-c
 import { StationsDataRepository } from "../database/repositories/stations-data.repository.js";
 import { StationsRepository } from "../database/repositories/stations.repository.js";
 import { UsersRepository } from "../database/repositories/users.repository.js";
-import { VisitsCounterRepository } from "../database/repositories/visits-counter.repository.js";
+import {
+  utcMidnightOfLocalDay,
+  VisitsCounterRepository,
+} from "../database/repositories/visits-counter.repository.js";
+import { toLinkRef } from "../database/repositories/repository.utils.js";
 import { TelegramInfoService } from "../messages/delivery/telegram-info.service.js";
 import type {
   ExtDataQueryDto,
@@ -594,6 +598,15 @@ export class AdminReadService {
     return this.pushDevices.deleteDevice(token);
   }
 
+  /**
+   * Purges devices whose FCM tokens were rejected, mirroring the cleanup in
+   * `PushService.send_to_tokens`. Returns how many rows were removed.
+   */
+  async deleteInvalidTokenDevices(tokens: string[]) {
+    const removed = await this.pushDevices.deleteDevices(tokens);
+    return { removed };
+  }
+
   // -- Visits --------------------------------------------------------------
 
   /** Today's visit counters, mirroring `VisitsCounterService.get_today_stats`. */
@@ -603,6 +616,26 @@ export class AdminReadService {
       totalVisitors: stats.total,
       dailyVisitors: stats.today,
     };
+  }
+
+  /**
+   * Increments a visit counter, mirroring `VisitsCounterService.add_visit`
+   * (without the SSE broadcast, which stays in the back-end). The daily
+   * date is the back-end-resolved ISO date; absent means today (local).
+   * Both pin to UTC midnight of the calendar date — legacy Beanie stores
+   * a `date` as UTC midnight, so a local-midnight parse would split one
+   * calendar day into two documents whenever the process TZ is not UTC.
+   */
+  async addVisit(request: { type: "total" | "daily"; date?: string }) {
+    if (request.type === "total") {
+      await this.visits.increaseTotalVisitsCounter();
+    } else {
+      const date = request.date
+        ? new Date(`${request.date}T00:00:00Z`)
+        : utcMidnightOfLocalDay(new Date());
+      await this.visits.increaseDailyVisitsCounter(date);
+    }
+    return { success: true };
   }
 
   // -- Users by name -------------------------------------------------------
@@ -776,7 +809,34 @@ export class AdminReadService {
     };
   }
 
+  /**
+   * Incoming Telegram chat message, mirroring
+   * `MessageProcessorService.handle_incoming_message` minus the pong reply
+   * (which stays in the back-end): a hook-disabled bot ignores the message,
+   * an allowed chat is answered, anything else records a chat request.
+   */
+  async handleIncomingChatMessage(request: { chatId: string; botId: string }) {
+    if (!(await this.bots.getIsHookEnabled(request.botId))) {
+      return { outcome: "ignored" as const };
+    }
+    if (await this.chats.getIsChatAllowed(request.chatId, request.botId)) {
+      return { outcome: "allowed" as const };
+    }
+    await this.chats.addChatRequest(request.chatId, request.botId);
+    return { outcome: "requested" as const };
+  }
+
   // -- Messages ------------------------------------------------------------
+
+  /**
+   * Stamps `last_sent_time` after a successful delivery, mirroring
+   * `MessagesRepository.set_last_sent` (a missing message is a no-op).
+   * System write: no audit row.
+   */
+  async stampMessageLastSent(id: string) {
+    await this.messages.setLastSent(id);
+    return { success: true };
+  }
 
   async listMessages() {
     const messages = await this.messages.getMessages(true);
@@ -870,6 +930,20 @@ export class AdminReadService {
     };
   }
 
+  /**
+   * Reporter grid-power report, mirroring `ExtDataService.add_ext_data`:
+   * resolve the (active) user by name and insert an observation stamped
+   * now. Returns null when the user is unknown — the back-end maps that to
+   * its legacy 500. The `ext_data_updated` broadcast and snapshot hint stay
+   * in the back-end.
+   */
+  async reportGridPower(userName: string, gridState: boolean) {
+    const user = await this.users.getUser(userName);
+    if (user === null) return null;
+    const id = await this.extData.addExtData(user.id, gridState, new Date());
+    return { id };
+  }
+
   // -- Ext devices ---------------------------------------------------------
 
   async listExtDevices() {
@@ -895,6 +969,54 @@ export class AdminReadService {
         : null,
       gridState: await this.latestGridState(device.userId),
     };
+  }
+
+  /**
+   * ESP32 device ping, mirroring `ExtDeviceService.process_ping_request`
+   * (minus the broadcasts, which stay in the back-end): resolve the user,
+   * upsert the device by MAC, then apply the active grid-state transition —
+   * an observation is inserted only when the state actually changes.
+   * Returns null for an unknown user; otherwise whether the state changed.
+   */
+  async processExtDevicePing(request: {
+    userName: string;
+    macAddress: string;
+    fwVersion: string;
+    fsVersion: string;
+    uptime: number;
+  }) {
+    const user = await this.users.getUser(request.userName);
+    if (user === null) return null;
+
+    const now = new Date();
+    const existing = await this.extDevices.getExtDevice(request.macAddress);
+    if (existing === null) {
+      await this.extDevices.addDevice({
+        mac_address: request.macAddress,
+        fw_version: request.fwVersion,
+        fs_version: request.fsVersion,
+        uptime: request.uptime,
+        updated_at: now,
+        // DBRef shape, as Beanie stores a Link (bare ObjectIds do not
+        // resolve on fetch_links reads).
+        user: toLinkRef("users", user.id),
+      } as never);
+    } else {
+      await this.extDevices.updateDevice({
+        _id: existing.id,
+        fw_version: request.fwVersion,
+        fs_version: request.fsVersion,
+        uptime: request.uptime,
+        updated_at: now,
+      });
+    }
+
+    const last = await this.extData.getLastExtDataByUserId(user.id);
+    const stateChanged = last === null || last.gridState === false;
+    if (stateChanged) {
+      await this.extData.addExtData(user.id, true, now);
+    }
+    return { stateChanged };
   }
 
   // -- Push topics ---------------------------------------------------------

@@ -50,7 +50,7 @@ class TestStationConnectionsRoute:
         )
 
         mock_service = MagicMock()
-        mock_service.get_connections = MagicMock(return_value=[mock_connection])
+        mock_service.get_connections = AsyncMock(return_value=[mock_connection])
 
         mock_injector = MagicMock()
         mock_injector.get = MagicMock(return_value=mock_service)

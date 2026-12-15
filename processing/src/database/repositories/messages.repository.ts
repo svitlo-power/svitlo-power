@@ -73,12 +73,21 @@ export class MessagesRepository {
     return document === null ? null : toMessageRecord(document);
   }
 
-  /** Sets `enabled`; a missing message is a no-op, as in the legacy code. */
-  async saveState(messageId: string, state: boolean): Promise<void> {
-    await this.model.updateOne(
+  /** Sets `enabled`; false when the message is absent or malformed. */
+  async saveState(messageId: string, state: boolean): Promise<boolean> {
+    if (!isObjectId(messageId)) return false;
+    const result = await this.model.updateOne(
       { _id: messageId },
       { $set: { enabled: state } },
     );
+    return result.matchedCount > 0;
+  }
+
+  /** Deletes a message; false when absent or malformed. */
+  async delete(messageId: string): Promise<boolean> {
+    if (!isObjectId(messageId)) return false;
+    const result = await this.model.deleteOne({ _id: messageId });
+    return result.deletedCount > 0;
   }
 
   /**

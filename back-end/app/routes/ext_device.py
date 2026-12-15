@@ -1,10 +1,10 @@
 import logging
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi_injector import Injected
 
 from app.models.api import DevicePingRequest
 from app.settings import Settings
-from app.routes.admin_reads import call_processing, via_processing
+from app.routes.admin_reads import after_mutation, call_processing, via_processing
 from app.utils.jwt_dependencies import jwt_reporter_only
 from app.services import IExtDeviceService
 from app.models.api import ExtDeviceResponse
@@ -44,10 +44,42 @@ def register(app: FastAPI):
     @app.post("/api/ext-device/ping")
     async def device_ping(
         body: DevicePingRequest,
+        request: Request = None,
         claims = Depends(jwt_reporter_only),
         ext_device_service = Injected(IExtDeviceService),
+        settings = Injected(Settings),
     ):
         user_name = claims["sub"]
+
+        if via_processing(FeatureFlag.EXT_DEVICES_VIA_PROCESSING):
+            # The reporter JWT check stays here; Processing upserts the
+            # device and applies the grid-state transition. An unknown user
+            # answers null and the legacy route still answers ok.
+            result = await call_processing(
+                settings,
+                "extDevices.ping",
+                lambda client: client.post(
+                    "/internal/v1/ext-devices/ping",
+                    {
+                        "userName": user_name,
+                        "macAddress": body.mac_address,
+                        "fwVersion": body.fw_version,
+                        "fsVersion": body.fs_version,
+                        "uptime": body.uptime,
+                    },
+                ),
+            )
+            if result is not None:
+                await after_mutation(
+                    request.app, private_event="ext_device_updated"
+                )
+                if result.get("stateChanged"):
+                    await after_mutation(
+                        request.app,
+                        public_event="ext_data_updated", unconditional_public=True,
+                        refresh_reason="station-change",
+                    )
+            return {"status": "ok"}
 
         try:
             await ext_device_service.process_ping_request(body, user_name)

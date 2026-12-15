@@ -74,15 +74,17 @@ export class VisitsCounterRepository {
   /**
    * Today's counters.
    *
-   * `date.today()` in the legacy code is the server's **local** date, so the
-   * daily lookup uses local midnight rather than UTC midnight.
+   * Legacy `date.today()` is the server's **local** calendar date, and
+   * Beanie stores a `date` as midnight **UTC** of that date — so the daily
+   * lookup is UTC midnight of the local today, matching legacy storage
+   * exactly regardless of the process timezone.
    */
   async getTodayStats(): Promise<VisitStats> {
     const total = await this.totalModel
       .findOne()
       .lean<LeanDocument<VisitCounterSchemaClass> | null>()
       .exec();
-    const today = startOfLocalDay(new Date());
+    const today = utcMidnightOfLocalDay(new Date());
     const daily = await this.dailyModel
       .findOne({ date: today })
       .lean<LeanDailyCounter | null>()
@@ -97,8 +99,10 @@ export class VisitsCounterRepository {
 
 type LeanDailyCounter = LeanDocument<DailyVisitCounterSchemaClass>;
 
-function startOfLocalDay(value: Date): Date {
-  const midnight = new Date(value);
-  midnight.setHours(0, 0, 0, 0);
-  return midnight;
+/** UTC midnight of the value's local calendar date (legacy `date` storage). */
+export function utcMidnightOfLocalDay(value: Date): Date {
+  const year = value.getFullYear();
+  const month = String(value.getMonth() + 1).padStart(2, "0");
+  const day = String(value.getDate()).padStart(2, "0");
+  return new Date(`${year}-${month}-${day}T00:00:00Z`);
 }

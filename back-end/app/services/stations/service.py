@@ -87,7 +87,7 @@ class StationsService(BaseService):
         await self._snapshot_service.notify_data_changed("station-change")
 
     async def sync_stations(self, connection_ids: List[PydanticObjectId] | None = None):
-        for connection in self._station_connections.get_connections():
+        for connection in await self._station_connections.get_connections():
             if connection_ids is not None and connection.id not in connection_ids:
                 continue
 

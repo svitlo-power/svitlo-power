@@ -23,7 +23,7 @@ def register(settings: Settings, injector: Injector):
         if not feature_flags.is_enabled(FeatureFlag.DEYE_POLLING_PROCESSING):
             connections: StationConnectionsService = injector.get(StationConnectionsService)
             sync_on_poll_ids = [
-                c.id for c in connections.get_connections() if c.sync_stations_on_poll
+                c.id for c in await connections.get_connections() if c.sync_stations_on_poll
             ]
             if sync_on_poll_ids:
                 await sync_stations(sync_on_poll_ids)
@@ -44,7 +44,7 @@ def register(settings: Settings, injector: Injector):
         if not feature_flags.is_enabled(FeatureFlag.DEYE_POLLING_PROCESSING):
             connections: StationConnectionsService = injector.get(StationConnectionsService)
             connection_ids = [
-                c.id for c in connections.get_connections() if not c.sync_stations_on_poll
+                c.id for c in await connections.get_connections() if not c.sync_stations_on_poll
             ]
             if connection_ids:
                 await sync_stations(connection_ids)

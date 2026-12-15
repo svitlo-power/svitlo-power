@@ -1,7 +1,7 @@
 import logging
 from typing import List
 from beanie import PydanticObjectId
-from fastapi import FastAPI, Depends, HTTPException, Body
+from fastapi import FastAPI, Depends, HTTPException, Body, Request
 from fastapi_injector import Injected
 
 from app.models.api import (
@@ -16,7 +16,13 @@ from app.services import (
     TelegramService,
 )
 from app.settings import Settings
-from app.routes.admin_reads import call_processing, get_or_404, via_processing
+from app.routes.admin_reads import (
+    after_mutation,
+    call_mutation,
+    call_processing,
+    get_or_404,
+    via_processing,
+)
 from app.utils.jwt_dependencies import jwt_required
 from shared.features import FeatureFlag
 
@@ -95,9 +101,24 @@ def register(app: FastAPI):
     async def save_message_state(
         message_id: PydanticObjectId,
         body: SaveMessageStateRequest,
-        _ = Depends(jwt_required),
+        request: Request,
+        claims = Depends(jwt_required),
         messages = Injected(MessagesService),
+        settings = Injected(Settings),
     ):
+        if via_processing(FeatureFlag.MESSAGES_VIA_PROCESSING):
+            result = await call_mutation(
+                settings,
+                "messages.saveState",
+                claims,
+                request,
+                lambda client: client.patch(
+                    f"/internal/v1/messages/{message_id}/state",
+                    {"enabled": body.enabled},
+                ),
+            )
+            await after_mutation(request.app, private_event="messages_updated")
+            return result
         await messages.save_state(message_id, body.enabled)
         return { 'success': True, 'id': str(message_id) }
 
@@ -105,9 +126,34 @@ def register(app: FastAPI):
     @app.post("/api/messages")
     async def create_message(
         body: MessageCreateRequest,
-        _ = Depends(jwt_required),
+        request: Request,
+        claims = Depends(jwt_required),
         messages = Injected(MessagesService),
+        settings = Injected(Settings),
     ):
+        if via_processing(FeatureFlag.MESSAGES_VIA_PROCESSING):
+            # The Processing recomputes `migrated` from an error-free
+            # preview and audits the create; the broadcast stays here.
+            # Explicit keys: a future legacy field must not leak into the
+            # internal contract (the DTO forbids non-whitelisted keys).
+            dump = body.model_dump(by_alias=True, mode="json")
+            payload = {
+                key: dump[key]
+                for key in (
+                    "name", "channelId", "stations", "botId", "templateMacros",
+                    "messageTemplate", "shouldSendTemplate", "timeoutTemplate",
+                    "enabled", "language",
+                )
+            }
+            result = await call_mutation(
+                settings,
+                "messages.create",
+                claims,
+                request,
+                lambda client: client.post("/internal/v1/messages", payload),
+            )
+            await after_mutation(request.app, private_event="messages_updated")
+            return result
         return await messages.create_message(body)
 
 
@@ -115,7 +161,56 @@ def register(app: FastAPI):
     async def update_message(
         message_id: PydanticObjectId,
         body: MessageUpdateRequest,
-        _ = Depends(jwt_required),
+        request: Request,
+        claims = Depends(jwt_required),
         messages = Injected(MessagesService),
+        settings = Injected(Settings),
     ):
+        if via_processing(FeatureFlag.MESSAGES_VIA_PROCESSING):
+            dump = body.model_dump(by_alias=True, mode="json")
+            payload = {
+                key: dump[key]
+                for key in (
+                    "name", "channelId", "stations", "botId", "templateMacros",
+                    "messageTemplate", "shouldSendTemplate", "timeoutTemplate",
+                    "enabled", "language",
+                )
+            }
+            result = await call_mutation(
+                settings,
+                "messages.update",
+                claims,
+                request,
+                lambda client: client.put(
+                    f"/internal/v1/messages/{message_id}", payload
+                ),
+            )
+            await after_mutation(request.app, private_event="messages_updated")
+            return result
         return await messages.update_message(message_id, body)
+
+
+    @app.delete("/api/messages/{message_id}")
+    async def delete_message(
+        message_id: PydanticObjectId,
+        request: Request,
+        claims = Depends(jwt_required),
+        messages = Injected(MessagesService),
+        settings = Injected(Settings),
+    ):
+        # New in Phase 6.2b (#218): no legacy delete route existed. Behind
+        # the flag the Processing deletes; with it off there is no legacy
+        # path, so it answers 404.
+        if via_processing(FeatureFlag.MESSAGES_VIA_PROCESSING):
+            result = await call_mutation(
+                settings,
+                "messages.delete",
+                claims,
+                request,
+                lambda client: client.delete(
+                    f"/internal/v1/messages/{message_id}"
+                ),
+            )
+            await after_mutation(request.app, private_event="messages_updated")
+            return result
+        raise HTTPException(status_code=404, detail=f"Message {message_id} not found")

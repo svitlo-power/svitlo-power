@@ -23,7 +23,7 @@ def register(app: FastAPI):
     ):
         try:
             data = await request.json()
-            await message_processor.handle_incoming_message(bot_id, data)
+            await message_processor.handle_incoming_message(bot_id, data, request.app)
         except Exception as e:
             logger.error(f"Error processing request: {e}")
         finally:

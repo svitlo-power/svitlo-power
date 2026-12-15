@@ -11,7 +11,6 @@ from app.models.api import PushDeviceRegisterRequest, PushDeviceSubscriptionsReq
 from shared.models.localizable_value import LocalizableValue
 from shared.models.push_device import PushDevice, PushPlatform
 from shared.models.push_topic import PushTopic
-from app.services.push.topics import DEFAULT_TOPICS
 
 
 def _device(token="tok-1", **kwargs) -> PushDevice:
@@ -158,10 +157,95 @@ class TestPushServiceSend:
         service = PushService(_repo(device=None), _topics(), MagicMock())
         assert await service.send_to_device(PydanticObjectId(), PushMessage(title="t", body="b")) is None
 
+    @pytest.mark.asyncio
+    async def test_send_purges_invalid_tokens_via_processing_when_flag_on(self):
+        from unittest.mock import patch
+
+        from shared.features import feature_flags, FeatureFlag
+
+        repo = _repo(devices=[_device("a"), _device("b")])
+        sender = MagicMock()
+        sender.send = AsyncMock(return_value=FcmSendResult(success_count=1, failure_count=1, invalid_tokens=["b"]))
+        settings = MagicMock()
+        service = PushService(repo, _topics(), sender, settings)
+
+        client = MagicMock()
+        client.post = AsyncMock(return_value={"removed": 1})
+        client.close = AsyncMock()
+
+        feature_flags.set_enabled(FeatureFlag.PUSH_DEVICES_VIA_PROCESSING, True)
+        try:
+            with patch("app.services.push.service.build_client", return_value=client):
+                result = await service.send_to_all(PushMessage(title="t", body="b"))
+        finally:
+            feature_flags.set_enabled(FeatureFlag.PUSH_DEVICES_VIA_PROCESSING, False)
+
+        path, payload = client.post.await_args.args
+        assert path == "/internal/v1/push-devices/invalid-tokens"
+        assert payload == {"tokens": ["b"]}
+        repo.delete_devices.assert_not_called()
+        assert result.removed_count == 1
+
+    @pytest.mark.asyncio
+    async def test_send_purge_failure_falls_back_to_local_delete(self):
+        from unittest.mock import patch
+
+        from shared.features import feature_flags, FeatureFlag
+
+        repo = _repo(devices=[_device("a"), _device("b")])
+        sender = MagicMock()
+        sender.send = AsyncMock(return_value=FcmSendResult(success_count=1, failure_count=1, invalid_tokens=["b"]))
+        settings = MagicMock()
+        service = PushService(repo, _topics(), sender, settings)
+
+        client = MagicMock()
+        client.post = AsyncMock(side_effect=Exception("processor down"))
+        client.close = AsyncMock()
+
+        feature_flags.set_enabled(FeatureFlag.PUSH_DEVICES_VIA_PROCESSING, True)
+        try:
+            with patch("app.services.push.service.build_client", return_value=client):
+                result = await service.send_to_all(PushMessage(title="t", body="b"))
+        finally:
+            feature_flags.set_enabled(FeatureFlag.PUSH_DEVICES_VIA_PROCESSING, False)
+
+        repo.delete_devices.assert_called_once_with(["b"])
+        assert result.removed_count == 1
+
+    @pytest.mark.asyncio
+    async def test_send_purge_unconfigured_client_falls_back_to_local_delete(self):
+        from unittest.mock import patch
+
+        from app.clients import ProcessingNotConfiguredError
+        from shared.features import feature_flags, FeatureFlag
+
+        repo = _repo(devices=[_device("a"), _device("b")])
+        sender = MagicMock()
+        sender.send = AsyncMock(return_value=FcmSendResult(success_count=1, failure_count=1, invalid_tokens=["b"]))
+        settings = MagicMock()
+        service = PushService(repo, _topics(), sender, settings)
+
+        feature_flags.set_enabled(FeatureFlag.PUSH_DEVICES_VIA_PROCESSING, True)
+        try:
+            with patch(
+                "app.services.push.service.build_client",
+                side_effect=ProcessingNotConfiguredError("no PROCESSING_API_URL"),
+            ):
+                result = await service.send_to_all(PushMessage(title="t", body="b"))
+        finally:
+            feature_flags.set_enabled(FeatureFlag.PUSH_DEVICES_VIA_PROCESSING, False)
+
+        # Cleanup must never fail the send result, even when the client
+        # cannot be built at all.
+        repo.delete_devices.assert_called_once_with(["b"])
+        assert result.removed_count == 1
+
 
 class TestPushServiceTopics:
     @pytest.mark.asyncio
     async def test_ensure_default_topics_creates_only_missing(self):
+        from app.services.push.topics import DEFAULT_TOPICS
+
         existing = _topic(DEFAULT_TOPICS[0].key, enabled=False)
         topics = _topics([existing])
         service = PushService(_repo(), topics, MagicMock())
@@ -171,6 +255,28 @@ class TestPushServiceTopics:
         created = [c.args[0].key for c in topics.add_topic.call_args_list]
         assert created == [t.key for t in DEFAULT_TOPICS[1:]]
         assert existing.enabled is False
+
+    @pytest.mark.asyncio
+    async def test_ensure_default_topics_tolerates_concurrent_insert(self):
+        from app.services.push.topics import DEFAULT_TOPICS
+
+        topics = _topics([])
+        raced_key = DEFAULT_TOPICS[1].key
+
+        async def add_topic(topic):
+            if topic.key == raced_key:
+                raise DuplicateKeyError("E11000 duplicate key error")
+            return topic
+
+        topics.add_topic = AsyncMock(side_effect=add_topic)
+        service = PushService(_repo(), topics, MagicMock())
+
+        # The raced key is skipped (a concurrent startup inserted it);
+        # seeding continues with the remaining topics.
+        await service.ensure_default_topics()
+
+        attempted = [c.args[0].key for c in topics.add_topic.call_args_list]
+        assert attempted == [t.key for t in DEFAULT_TOPICS]
 
     @pytest.mark.asyncio
     async def test_send_to_topic_uses_subscribers(self):

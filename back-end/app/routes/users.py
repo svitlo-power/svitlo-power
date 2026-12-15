@@ -3,7 +3,7 @@ from fastapi import FastAPI, Depends, Request, HTTPException
 from fastapi_injector import Injected
 from app.services import UsersService
 from app.settings import Settings
-from app.routes.admin_reads import call_processing, via_processing
+from app.routes.admin_reads import call_mutation, call_processing, via_processing
 from app.utils.jwt_dependencies import jwt_required
 from app.models.api import UserListResponseModel, LoginHistoryItemResponse
 from beanie import PydanticObjectId
@@ -55,8 +55,9 @@ def register(app: FastAPI):
     @app.put("/api/users/save")
     async def save_user(
         request: Request,
-        _=Depends(jwt_required),
-        users=Injected(UsersService)
+        claims=Depends(jwt_required),
+        users=Injected(UsersService),
+        settings=Injected(Settings),
     ):
         body = await request.json()
 
@@ -65,6 +66,42 @@ def register(app: FastAPI):
         is_active = body.get("isActive", True)
         is_reporter = body.get("isReporter", False)
         report_mode = body.get("reportMode", 'event')
+
+        if via_processing(FeatureFlag.USERS_VIA_PROCESSING):
+            # The legacy save is an upsert; the Processing splits it into
+            # POST /users (create, returns the reset token) and
+            # PUT /users/{id} (update). The envelope stays identical.
+            payload = {
+                "name": name,
+                "isActive": is_active,
+                "isReporter": is_reporter,
+                "reportMode": report_mode,
+            }
+            if id:
+                result = await call_mutation(
+                    settings,
+                    "users.update",
+                    claims,
+                    request,
+                    lambda client: client.put(f"/internal/v1/users/{id}", payload),
+                )
+                return {
+                    "success": True,
+                    "id": result["id"],
+                    "resetToken": None,
+                }
+            result = await call_mutation(
+                settings,
+                "users.create",
+                claims,
+                request,
+                lambda client: client.post("/internal/v1/users", payload),
+            )
+            return {
+                "success": True,
+                "id": result["id"],
+                "resetToken": result.get("resetToken"),
+            }
 
         user_id, reset_token = await users.save_user(
             id, name, is_active, is_reporter, report_mode
@@ -79,9 +116,21 @@ def register(app: FastAPI):
     @app.delete("/api/users/delete/{user_id}")
     async def delete_user(
         user_id: str,
-        _=Depends(jwt_required),
+        request: Request,
+        claims=Depends(jwt_required),
         users = Injected(UsersService),
+        settings = Injected(Settings),
     ):
+        if via_processing(FeatureFlag.USERS_VIA_PROCESSING):
+            await call_mutation(
+                settings,
+                "users.delete",
+                claims,
+                request,
+                lambda client: client.delete(f"/internal/v1/users/{user_id}"),
+            )
+            return { "success": True }
+
         success = await users.delete_user(user_id)
 
         if not success:
@@ -92,9 +141,23 @@ def register(app: FastAPI):
     @app.post("/api/users/generate-token/{user_id}")
     async def generate_token(
         user_id: str,
-        _=Depends(jwt_required),
+        request: Request,
+        claims=Depends(jwt_required),
         users = Injected(UsersService),
+        settings = Injected(Settings),
     ):
+        if via_processing(FeatureFlag.USERS_VIA_PROCESSING):
+            result = await call_mutation(
+                settings,
+                "users.createReporterToken",
+                claims,
+                request,
+                lambda client: client.post(
+                    f"/internal/v1/users/{user_id}/reporter-token", {}
+                ),
+            )
+            return { "success": True, "token": result["token"] }
+
         token = await users.create_reporter_token(user_id)
 
         if not token:
@@ -105,9 +168,23 @@ def register(app: FastAPI):
     @app.delete("/api/users/delete-token/{user_id}")
     async def delete_token(
         user_id: str,
-        _=Depends(jwt_required),
+        request: Request,
+        claims=Depends(jwt_required),
         users = Injected(UsersService),
+        settings = Injected(Settings),
     ):
+        if via_processing(FeatureFlag.USERS_VIA_PROCESSING):
+            await call_mutation(
+                settings,
+                "users.deleteReporterToken",
+                claims,
+                request,
+                lambda client: client.delete(
+                    f"/internal/v1/users/{user_id}/reporter-token"
+                ),
+            )
+            return { "success": True }
+
         success = await users.delete_reporter_token(user_id)
 
         return { "success": success }

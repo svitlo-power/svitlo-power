@@ -122,12 +122,21 @@ export class SettingsRepository {
     key: string,
     value: unknown,
   ): Promise<SystemSettingSchemaClass | null> {
-    const setting = await this.model.findOne({ key }).exec();
-    if (setting === null) return null;
-    setting.value = value;
-    setting.updated_at = new Date();
-    await setting.save();
-    return setting.toObject() as SystemSettingSchemaClass;
+    // Via updateOne rather than document.save(): the `value`/`updated_at`
+    // paths are not tracked schema paths (declared `unknown`), so a
+    // document save silently persists nothing.
+    //
+    // Datetime-typed values arrive as ISO strings (the back-end forwards
+    // Pydantic-coerced datetimes serialized to JSON) and are stored as
+    // strings; on rollback Python's `get_datetime` parses them back via
+    // `fromisoformat`, so the round-trip is lossless and the wire shape
+    // (ISO string) is identical either way.
+    const result = await this.model.updateOne(
+      { key },
+      { $set: { value, updated_at: new Date() } },
+    );
+    if (result.matchedCount === 0) return null;
+    return this.getSetting(key);
   }
 
   /** Persists a setting document's fields, mirroring Beanie's `save()`. */

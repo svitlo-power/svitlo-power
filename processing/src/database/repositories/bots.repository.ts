@@ -66,6 +66,13 @@ export class BotsRepository {
     return document === null ? null : toBotRecord(document);
   }
 
+  /** Deletes a bot; false when absent or malformed. */
+  async deleteBot(botId: string): Promise<boolean> {
+    if (!isObjectId(botId)) return false;
+    const result = await this.model.deleteOne({ _id: botId });
+    return result.deletedCount > 0;
+  }
+
   /** Telegram webhook state; `false` when the bot is missing. */
   async getIsHookEnabled(botId: string): Promise<boolean> {
     const document = await this.model

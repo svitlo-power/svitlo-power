@@ -24,6 +24,7 @@ from app.services.dashboard.service import set_snapshot_service
 from app.state import set_injector
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
+from shared.features import feature_flags, FeatureFlag
 from shared.services.events.service import EventsService
 from shared.services.settings.service import SettingsService
 from shared.utils.power_estimation import set_settings_service
@@ -55,7 +56,11 @@ async def setup_bots(injector: Injector):
 
 
 async def setup_push_topics(injector: Injector):
-    await injector.get(PushService).ensure_default_topics()
+    # Fallback seeding for deployments that never run migrations (local
+    # dev): the Beanie migration is primary. While the Processing owns
+    # push topics the migration has run, so seeding here is skipped.
+    if not feature_flags.is_enabled(FeatureFlag.PUSH_TOPICS_VIA_PROCESSING):
+        await injector.get(PushService).ensure_default_topics()
 
 
 async def setup_settings(injector: Injector):

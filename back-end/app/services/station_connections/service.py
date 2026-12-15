@@ -8,6 +8,7 @@ from injector import inject
 from app.repositories import IStationConnectionsRepository, IStationsRepository
 from app.settings import Settings
 from app.utils.crypto import SecretCipher, InvalidToken
+from shared.features import feature_flags, FeatureFlag
 from shared.models import StationConnection
 from ..deye_api import DeyeApiService, DeyeConfig
 
@@ -35,7 +36,21 @@ class StationConnectionsService:
         self._clients: dict[PydanticObjectId, DeyeApiService] = {}
 
     async def init(self):
-        await self._migrate()
+        # The seeding writes moved to the Processing (#218); behind the
+        # flag this service only loads its in-memory cache.
+        if not feature_flags.is_enabled(FeatureFlag.STATION_CONNECTIONS_VIA_PROCESSING):
+            await self._migrate()
+        await self._refresh_connections()
+
+    async def _refresh_connections(self):
+        """Reloads the in-memory cache from the repository.
+
+        Behind the flag the Processing seeds on its own startup, with no
+        ordering guarantee against this process's init(): if the back-end
+        loads first, the cache is empty until a miss triggers a refresh
+        (see get_connections/get_client) instead of staying empty until
+        restart.
+        """
         connections = await self._connections_repo.get_connections()
         self._connections = {c.id: c for c in connections}
 
@@ -71,7 +86,9 @@ class StationConnectionsService:
         if connections:
             await self._stations_repo.assign_connection_to_unassigned(connections[0].id)
 
-    def get_connections(self) -> List[StationConnection]:
+    async def get_connections(self) -> List[StationConnection]:
+        if not self._connections:
+            await self._refresh_connections()
         return sorted(self._connections.values(), key=lambda c: c.name.lower())
 
     def get_connection(self, connection_id: PydanticObjectId) -> StationConnection | None:
@@ -79,6 +96,11 @@ class StationConnectionsService:
 
     async def get_client(self, connection_id: PydanticObjectId) -> DeyeApiService | None:
         connection = self._connections.get(connection_id)
+        if connection is None:
+            # Cache miss: the connection may have been seeded by the
+            # Processing after this process loaded its (empty) cache.
+            await self._refresh_connections()
+            connection = self._connections.get(connection_id)
         if connection is None:
             return None
 

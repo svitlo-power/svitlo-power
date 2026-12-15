@@ -966,6 +966,189 @@ test("push devices and visit stats mirror the legacy shapes", async () => {
   assert.deepEqual(stats, { totalVisitors: 42, dailyVisitors: 3 });
 });
 
+test("reportGridPower inserts an observation for a known user, null otherwise", async () => {
+  const inserted: Array<[string, boolean]> = [];
+  const service = makeService({
+    users: {
+      getUser: async (name: string) =>
+        name === "reporter1" ? { id: "user-1" } : null,
+    },
+    extData: {
+      addExtData: async (userId: string, gridState: boolean) => {
+        inserted.push([userId, gridState]);
+        return "ext-1";
+      },
+    },
+  });
+
+  assert.deepEqual(await service.reportGridPower("reporter1", true), {
+    id: "ext-1",
+  });
+  assert.deepEqual(inserted, [["user-1", true]]);
+  assert.equal(await service.reportGridPower("nobody", false), null);
+  assert.deepEqual(inserted, [["user-1", true]]);
+});
+
+test("processExtDevicePing upserts the device and reports state changes", async () => {
+  const added: Array<Record<string, unknown>> = [];
+  const updated: Array<Record<string, unknown>> = [];
+  const observations: Array<[string, boolean]> = [];
+  let lastGridState: boolean | null = null;
+  const userId = id();
+  const service = makeService({
+    users: {
+      getUser: async (name: string) =>
+        name === "reporter1" ? { id: userId } : null,
+    },
+    extDevices: {
+      getExtDevice: async (mac: string) =>
+        mac === "AA:BB" ? { id: "dev-1" } : null,
+      addDevice: async (device: Record<string, unknown>) => {
+        added.push(device);
+        return "dev-new";
+      },
+      updateDevice: async (device: Record<string, unknown>) => {
+        updated.push(device);
+        return String(device._id);
+      },
+    },
+    extData: {
+      getLastExtDataByUserId: async () =>
+        lastGridState === null ? null : { gridState: lastGridState },
+      addExtData: async (userId: string, gridState: boolean) => {
+        observations.push([userId, gridState]);
+        lastGridState = gridState;
+        return "ext-1";
+      },
+    },
+  });
+  const ping = {
+    userName: "reporter1",
+    macAddress: "AA:BB",
+    fwVersion: "2",
+    fsVersion: "3",
+    uptime: 42,
+  };
+
+  // Known device, no prior observation: state changes, observation inserted.
+  assert.deepEqual(await service.processExtDevicePing(ping), {
+    stateChanged: true,
+  });
+  assert.equal(updated.length, 1);
+  assert.equal(added.length, 0);
+  assert.deepEqual(observations, [[userId, true]]);
+
+  // Already on: no new observation.
+  assert.deepEqual(await service.processExtDevicePing(ping), {
+    stateChanged: false,
+  });
+  assert.equal(observations.length, 1);
+
+  // New device: created with the owner link.
+  assert.deepEqual(
+    await service.processExtDevicePing({ ...ping, macAddress: "CC:DD" }),
+    { stateChanged: false },
+  );
+  assert.equal(added.length, 1);
+  assert.equal(added[0].mac_address, "CC:DD");
+
+  // Unknown user: null, nothing written.
+  assert.equal(
+    await service.processExtDevicePing({ ...ping, userName: "nobody" }),
+    null,
+  );
+  assert.equal(updated.length, 2);
+});
+
+test("handleIncomingChatMessage mirrors the webhook outcome branches", async () => {
+  const requests: Array<[string, string]> = [];
+  const make = (hookEnabled: boolean, allowed: boolean) =>
+    makeService({
+      bots: { getIsHookEnabled: async () => hookEnabled },
+      chats: {
+        getIsChatAllowed: async () => allowed,
+        addChatRequest: async (chatId: string, botId: string) => {
+          requests.push([chatId, botId]);
+        },
+      },
+    });
+  const botId = id();
+
+  assert.deepEqual(
+    await make(false, true).handleIncomingChatMessage({ chatId: "1", botId }),
+    { outcome: "ignored" },
+  );
+  assert.deepEqual(
+    await make(true, true).handleIncomingChatMessage({ chatId: "1", botId }),
+    { outcome: "allowed" },
+  );
+  assert.deepEqual(
+    await make(true, false).handleIncomingChatMessage({ chatId: "2", botId }),
+    { outcome: "requested" },
+  );
+  assert.deepEqual(requests, [["2", botId]]);
+});
+
+test("stampMessageLastSent stamps the message", async () => {
+  const stamped: string[] = [];
+  const service = makeService({
+    messages: {
+      setLastSent: async (id: string) => {
+        stamped.push(id);
+      },
+    },
+  });
+
+  assert.deepEqual(await service.stampMessageLastSent("msg-1"), {
+    success: true,
+  });
+  assert.deepEqual(stamped, ["msg-1"]);
+});
+
+test("deleteInvalidTokenDevices purges by token and reports the count", async () => {
+  const purged: string[][] = [];
+  const service = makeService({
+    pushDevices: {
+      deleteDevices: async (tokens: string[]) => {
+        purged.push(tokens);
+        return tokens.length;
+      },
+    },
+  });
+
+  assert.deepEqual(await service.deleteInvalidTokenDevices(["a", "b"]), {
+    removed: 2,
+  });
+  assert.deepEqual(purged, [["a", "b"]]);
+});
+
+test("addVisit increments the total or the dated daily counter", async () => {
+  const calls: string[] = [];
+  const service = makeService({
+    visits: {
+      increaseTotalVisitsCounter: async () => {
+        calls.push("total");
+      },
+      increaseDailyVisitsCounter: async (date: Date) => {
+        calls.push(
+          `daily:${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`,
+        );
+      },
+    },
+  });
+
+  assert.deepEqual(await service.addVisit({ type: "total" }), {
+    success: true,
+  });
+  assert.deepEqual(
+    await service.addVisit({ type: "daily", date: "2026-01-02" }),
+    {
+      success: true,
+    },
+  );
+  assert.deepEqual(calls, ["total", "daily:2026-1-2"]);
+});
+
 test("getChannelName resolves the title and falls back to the placeholder", async () => {
   const ok = makeService();
   assert.equal(await ok.getChannelName("-1001", id()), "My Channel");

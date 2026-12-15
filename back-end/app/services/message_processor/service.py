@@ -5,6 +5,7 @@ from injector import inject
 
 from app.clients import ProcessingClient, build_client
 from app.repositories import IBotsRepository, IChatsRepository, IMessagesRepository
+from app.routes.admin_reads import after_mutation
 from app.settings import Settings
 from app.utils import compute_delivery_id
 from ..interfaces import IMessageGeneratorService
@@ -105,6 +106,28 @@ class MessageProcessorService(BaseService):
             return False
 
 
+    async def _stamp_last_sent(self, client, message):
+        """Stamps `last_sent_time` after a successful Processing delivery.
+
+        Behind `MESSAGES_VIA_PROCESSING` the stamp is a Processing write; a
+        failure falls back to the local write so scheduling cannot spin on
+        an unstamped message (delivery dedups, so no double-send either way).
+        """
+        if feature_flags.is_enabled(FeatureFlag.MESSAGES_VIA_PROCESSING):
+            try:
+                await client.patch(
+                    f"/internal/v1/messages/{_text(message.id)}/last-sent", {}
+                )
+                return
+            except Exception as e:
+                logger.error(
+                    f"Processing last-sent stamp failed for '{message.name}': {e}; "
+                    "falling back to the local write "
+                    "(MESSAGES_VIA_PROCESSING=on, Processing unreachable)"
+                )
+        await self._messages.set_last_sent(message.id)
+
+
     def _scheduled_at(self, message, info) -> datetime:
         """The tick a `delivery_id` is computed from.
 
@@ -179,7 +202,7 @@ class MessageProcessorService(BaseService):
                     if await self._deliver(
                         client, message, scheduled_at, info.message
                     ):
-                        await self._messages.set_last_sent(message.id)
+                        await self._stamp_last_sent(client, message)
                         message.last_sent_time = datetime.now(timezone.utc)
                 except Exception as e:
                     logger.error(f"Error sending message '{message.name}': {e}")
@@ -188,9 +211,40 @@ class MessageProcessorService(BaseService):
                 await client.close()
 
 
-    async def handle_incoming_message(self, bot_id: PydanticObjectId, message):
+    async def handle_incoming_message(self, bot_id: PydanticObjectId, message, app=None):
         if 'message' in message:
             chat_id = message["message"]["chat"]["id"]
+
+            if feature_flags.is_enabled(FeatureFlag.CHATS_VIA_PROCESSING):
+                # Processing decides the outcome and records the chat
+                # request; the pong reply and the broadcast stay here. A
+                # Processing failure is logged and swallowed: the webhook
+                # must always answer ok.
+                client = build_client(self._settings)
+                try:
+                    result = await client.post(
+                        "/internal/v1/chats/incoming",
+                        {"chatId": str(chat_id), "botId": str(bot_id)},
+                    )
+                except Exception as e:
+                    logger.error(f"Error processing incoming chat message: {e}")
+                    return
+                finally:
+                    await client.close()
+
+                outcome = (result or {}).get("outcome")
+                if outcome == "allowed":
+                    # Non-text messages (photos, stickers) have no 'text'
+                    # key: this raises KeyError, caught by the webhook
+                    # route's handler and dropped - exactly as the legacy
+                    # branch below behaves. Parity, not a proxy gap.
+                    text = message['message']['text']
+                    await self._telegram.send_message(bot_id, chat_id, f"pong '{text}'")
+                elif outcome == "requested":
+                    await after_mutation(app, private_event="chats_updated")
+                    logger.warning(f'request from not allowed chat {chat_id}')
+                return
+
             if not (await self._bots.get_is_hook_enabled(bot_id)):
                 logger.info(f'hook processing is disabled for bot {bot_id}')
                 return
