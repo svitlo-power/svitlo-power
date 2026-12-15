@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from pymongo.errors import DuplicateKeyError
 
+from shared.models.localizable_value import LocalizableValue
 from shared.models.push_topic import PushTopic
 from app.services.push.topics import DEFAULT_TOPICS
 
@@ -98,9 +99,15 @@ async def test_backward_removes_only_untouched_seeds():
     untouched = seeded[0]
     touched = seeded[1]
     touched.enabled = False  # an admin toggled it after seeding
+    renamed = seeded[2]
+    renamed.name = LocalizableValue({"uk": "Адмінська назва", "en": "Admin name"})
 
     async def find_one(query, session=None):
-        return {untouched.key: untouched, touched.key: touched}.get(query["key"])
+        return {
+            untouched.key: untouched,
+            touched.key: touched,
+            renamed.key: renamed,
+        }.get(query["key"])
 
     deleted = []
 
@@ -114,5 +121,6 @@ async def test_backward_removes_only_untouched_seeds():
             "session",
         )
 
-    # Only the untouched seed was deleted (once, with the session).
+    # Only the untouched seed was deleted (once, with the session); the
+    # toggled and the renamed topics are admin-modified and preserved.
     assert deleted == [(untouched, "session")]
