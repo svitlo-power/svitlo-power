@@ -166,6 +166,13 @@ export function diffChanges(
   ]);
   const changes: FieldChange[] = [];
   for (const field of fields) {
+    // An explicit `undefined` in `next` means "not written" (Mongoose drops
+    // undefined in $set), not "removed": recording it would fabricate a
+    // change-to-null the storage never saw. Absent keys still diff as
+    // removals (deleteChanges passes next=null, where no key is present).
+    if (next !== null && field in next && next[field] === undefined) {
+      continue;
+    }
     const before = prev?.[field] ?? null;
     const after = next?.[field] ?? null;
     if (!valuesEqual(before, after)) {

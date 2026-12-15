@@ -233,6 +233,15 @@ test("diffChanges ignores object key order (no phantom diffs)", () => {
   assert.deepEqual(changes, []);
 });
 
+test("diffChanges skips explicitly-undefined next fields (not written)", () => {
+  const changes = diffChanges(
+    { name: "Home", order: 1 },
+    { name: "Home", order: undefined },
+  );
+
+  assert.deepEqual(changes, []);
+});
+
 test("createChanges and deleteChanges span every field", () => {
   assert.deepEqual(createChanges({ a: 1, b: "x" }), [
     { field: "a", prev: null, next: 1, type: "number" },
