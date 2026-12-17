@@ -988,3 +988,28 @@ class TestHandleRefreshRequest:
         await service._forward_refresh_to_processing("cache-miss", "bff")
 
         client.close.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_forward_swallows_build_client_failure(self, monkeypatch):
+        # If build_client() itself throws, client is never assigned and the
+        # finally block must not raise UnboundLocalError masking the original
+        # error.
+        service = DashboardSnapshotService(
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            _MockSettings(),
+        )
+        monkeypatch.setattr(
+            "app.clients.processing.build_client",
+            lambda settings: (_ for _ in ()).throw(ConnectionError("redis down")),
+        )
+
+        # Should not raise: the build_client failure is swallowed and logged.
+        await service._forward_refresh_to_processing("cache-miss", "bff")

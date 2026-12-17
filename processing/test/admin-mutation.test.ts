@@ -260,3 +260,136 @@ test("auditContextFromRequest defaults to an empty actor and null request id", (
     requestId: null,
   });
 });
+
+test("each mutation requests a dashboard refresh through RefreshCoordinator", async () => {
+  const refreshRequests: [string, string][] = [];
+  const refresh = {
+    request: async (reason: string, requestedBy: string) => {
+      refreshRequests.push([reason, requestedBy]);
+      return {
+        published: true,
+        version: 1,
+        epoch: 1,
+        changed: [],
+        parity: 0,
+        mismatches: 0,
+        coalesced: false,
+      };
+    },
+  } as never;
+  const metrics = {
+    refreshNotification: () => {},
+    setRefreshAcknowledgement: () => {},
+    refreshNotificationError: () => {},
+  } as never;
+
+  const dashboard = {
+    createBuilding: async () => ({ id: "b1" }),
+    editBuilding: async () => {},
+    deleteBuilding: async () => {},
+  };
+  const stations = {
+    getStationForWrite: async () => ({ id: "s1" }),
+    editStation: async () => {},
+  };
+  const settings = {
+    getSetting: async () => ({ key: "dashboard_title", editable: true }),
+    setValue: async () => ({}),
+    getInt: async () => 0,
+    getLocalizableText: async () => ({ en: "Home" }),
+    getBoolean: async () => false,
+    getValue: async () => null,
+    getText: async () => "",
+  };
+  const extData = { addExtData: async () => "ext-1", delete: async () => true };
+  const users = { getUserById: async () => ({ id: "u1" }) };
+
+  const audit = fakeAuditLog();
+  const service = new AdminMutationService(
+    {} as never, // config
+    audit as never,
+    dashboard as never,
+    stations as never,
+    settings as never,
+    {} as never, // bots
+    users as never,
+    {} as never, // chats
+    {} as never, // messages
+    {} as never, // pushTopics
+    {} as never, // pushDevices
+    extData as never,
+    {} as never, // stationConnections
+    {} as never, // webhook
+    {} as never, // preview
+    refresh,
+    metrics,
+  );
+
+  await service.createBuilding(
+    { actorSub: "admin", requestId: "req-1" } as never,
+    {
+      name: { en: "Home" },
+      color: "#fff",
+      enabled: true,
+      order: 1,
+      stationId: null,
+      reportUserIds: [],
+    } as never,
+  );
+  assert.deepEqual(refreshRequests, [
+    ["buildings-change", "processing-admin-mutation"],
+  ]);
+
+  refreshRequests.length = 0;
+  await service.updateStation(
+    { actorSub: "admin", requestId: "req-2" } as never,
+    "s1",
+    {
+      enabled: true,
+      order: 1,
+      batteryCapacity: null,
+      alias: null,
+      dischargeTargetSoc: null,
+      chargeTargetSoc: null,
+    } as never,
+  );
+  assert.deepEqual(refreshRequests, [
+    ["station-change", "processing-admin-mutation"],
+  ]);
+
+  refreshRequests.length = 0;
+  await service.updateSetting(
+    { actorSub: "admin", requestId: "req-3" } as never,
+    "dashboard_title",
+    { en: "New Title" } as never,
+  );
+  assert.deepEqual(refreshRequests, [
+    ["settings-change", "processing-admin-mutation"],
+  ]);
+
+  refreshRequests.length = 0;
+  await service.updateDashboardConfig(
+    { actorSub: "admin", requestId: "req-4" } as never,
+    {
+      title: "New Title",
+      outagesSchedule: {
+        enable: false,
+        regionId: null,
+        dsoId: null,
+        queue: null,
+      },
+    } as never,
+  );
+  assert.deepEqual(refreshRequests, [
+    ["config-change", "processing-admin-mutation"],
+  ]);
+
+  refreshRequests.length = 0;
+  await service.createExtData(
+    { actorSub: "admin", requestId: "req-5" } as never,
+    { userId: "u1", gridState: true, receivedAt: new Date() } as never,
+  );
+  assert.deepEqual(refreshRequests, [
+    ["station-change", "processing-admin-mutation"],
+  ]);
+});

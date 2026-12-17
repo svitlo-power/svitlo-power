@@ -220,7 +220,7 @@ export class AdminMutationService {
       (building) => [building.id],
       () => createChanges(auditData as unknown as Record<string, unknown>),
     );
-    await this.refreshDashboard("buildings-change");
+    void this.refreshDashboard("buildings-change");
     return { success: true, id: created.id };
   }
 
@@ -242,7 +242,7 @@ export class AdminMutationService {
       () =>
         diffChanges(before, auditData as unknown as Record<string, unknown>),
     );
-    await this.refreshDashboard("buildings-change");
+    void this.refreshDashboard("buildings-change");
     return { success: true, id };
   }
 
@@ -300,7 +300,7 @@ export class AdminMutationService {
       [id],
       () => deleteChanges(before),
     );
-    await this.refreshDashboard("buildings-change");
+    void this.refreshDashboard("buildings-change");
     return { success: true, id };
   }
 
@@ -345,7 +345,7 @@ export class AdminMutationService {
           data as unknown as Record<string, unknown>,
         ),
     );
-    await this.refreshDashboard("station-change");
+    void this.refreshDashboard("station-change");
     return { success: true, id };
   }
 
@@ -386,7 +386,7 @@ export class AdminMutationService {
       [key],
       () => diffChanges(before, { value }),
     );
-    await this.refreshDashboard("settings-change");
+    void this.refreshDashboard("settings-change");
     return toSettingResponse(updated);
   }
 
@@ -428,7 +428,7 @@ export class AdminMutationService {
       }
     }
     if (Object.values(results).some(Boolean)) {
-      await this.refreshDashboard("settings-change");
+      void this.refreshDashboard("settings-change");
     }
     return results;
   }
@@ -510,7 +510,7 @@ export class AdminMutationService {
       this.settings.getValue(DASHBOARD_SETTING_KEYS.outagesScheduleDso, null),
       this.settings.getText(DASHBOARD_SETTING_KEYS.outagesScheduleQueue, ""),
     ]);
-    await this.refreshDashboard("config-change");
+    void this.refreshDashboard("config-change");
     return buildDashboardConfig({ title, enabled, region, dso, queue });
   }
 
@@ -1026,7 +1026,7 @@ export class AdminMutationService {
           received_at: receivedAt,
         }),
     );
-    await this.refreshDashboard("station-change");
+    void this.refreshDashboard("station-change");
     return { id: createdId };
   }
 
@@ -1046,7 +1046,7 @@ export class AdminMutationService {
           received_at: existing.receivedAt,
         }),
     );
-    await this.refreshDashboard("station-change");
+    void this.refreshDashboard("station-change");
     return { success: true, id };
   }
 

@@ -511,8 +511,9 @@ class DashboardSnapshotService:
         """
         from app.clients.processing import build_client
 
-        client = build_client(self._settings)
+        client = None
         try:
+            client = build_client(self._settings)
             await client.post(
                 "/internal/v1/snapshots/refresh",
                 {"reason": reason, "requestedBy": requested_by},
@@ -522,7 +523,8 @@ class DashboardSnapshotService:
                 "Unable to forward snapshot refresh to Processing: %s", error
             )
         finally:
-            await client.close()
+            if client is not None:
+                await client.close()
 
     async def handle_refresh_request(
         self, reason: str, requested_by: str

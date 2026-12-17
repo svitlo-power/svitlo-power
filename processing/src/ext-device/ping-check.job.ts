@@ -165,7 +165,7 @@ export class PingCheckJob {
     // the only writer, so the shadow tick must not trigger a build.
     const changedUsers = decisions.filter((decision) => decision.changed);
     if (changedUsers.length > 0 && !result.shadow) {
-      await this.refreshDashboard(changedUsers.length);
+      void this.refreshDashboard(changedUsers.length);
     }
 
     this.metrics.observePingCheckDuration(

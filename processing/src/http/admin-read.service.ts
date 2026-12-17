@@ -948,7 +948,7 @@ export class AdminReadService {
     const user = await this.users.getUser(userName);
     if (user === null) return null;
     const id = await this.extData.addExtData(user.id, gridState, new Date());
-    await this.refreshDashboard("station-change");
+    void this.refreshDashboard("station-change");
     return { id };
   }
 
@@ -1056,7 +1056,7 @@ export class AdminReadService {
     const stateChanged = last === null || last.gridState === false;
     if (stateChanged) {
       await this.extData.addExtData(user.id, true, now);
-      await this.refreshDashboard("station-change");
+      void this.refreshDashboard("station-change");
     }
     return { stateChanged };
   }
