@@ -1738,7 +1738,7 @@ class TestDashboardServiceGetPowerLogsWithData:
 
 
 class TestDashboardServiceSnapshotTrigger:
-    """Every dashboard mutation must notify Processing after the cutover."""
+    """Every dashboard mutation refreshes the legacy snapshot in-process."""
 
     @staticmethod
     def _service(settings=None):
@@ -1757,7 +1757,7 @@ class TestDashboardServiceSnapshotTrigger:
         return service, snapshot_service
 
     @pytest.mark.asyncio
-    async def test_save_config_notifies_processing(self):
+    async def test_save_config_refreshes_the_legacy_snapshot(self):
         settings = AsyncMock()
         settings.get_number = AsyncMock(return_value=25)
         settings.get_localizable_text = AsyncMock(
@@ -1776,10 +1776,10 @@ class TestDashboardServiceSnapshotTrigger:
             enableOutagesSchedule=False,
         ))
 
-        snapshot_service.notify_data_changed.assert_awaited_once_with("config-change")
+        snapshot_service.refresh_and_publish.assert_awaited_once_with()
 
     @pytest.mark.asyncio
-    async def test_building_mutations_notify_processing(self):
+    async def test_building_mutations_refresh_the_legacy_snapshot(self):
         service, snapshot_service = self._service()
         service._dashboard.get_building = AsyncMock(return_value=None)
         service._dashboard.create_building = AsyncMock(return_value=PydanticObjectId())
@@ -1797,11 +1797,11 @@ class TestDashboardServiceSnapshotTrigger:
         )
         await service.create_building(request)
         # edit_building/delete_building return early when the building does
-        # not exist, so only the create path reaches the notification.
+        # not exist, so only the create path reaches the refresh.
         await service.edit_building(PydanticObjectId(), request)
         await service.delete_building(PydanticObjectId())
 
-        snapshot_service.notify_data_changed.assert_awaited_once_with("buildings-change")
+        snapshot_service.refresh_and_publish.assert_awaited_once_with()
 
     @pytest.mark.asyncio
     async def test_public_events_flow_when_only_processing_publishes(self):

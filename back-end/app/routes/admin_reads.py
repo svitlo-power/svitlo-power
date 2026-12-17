@@ -17,8 +17,9 @@ had one.
 
 Mutations additionally forward the acting admin's JWT `sub` and the request
 correlation id (`call_mutation`) so the Processing can write its audit row,
-and keep the snapshot-refresh / SSE side-effects in the back-end: the
-Processing owns the document write, the back-end owns telling subscribers.
+and keep the SSE side-effects in the back-end: the Processing owns the
+document write and the snapshot rebuild (in-process since 6.2c, #225), the
+back-end owns telling subscribers.
 """
 
 import logging
@@ -229,16 +230,16 @@ async def after_mutation(
 ) -> None:
     """Runs the back-end side-effects of a proxied mutation (#218).
 
-    The Processing owns the document write; the back-end owns telling
-    subscribers, exactly as the legacy services did:
+    The Processing owns the document write and the snapshot rebuild; the
+    back-end owns telling subscribers, exactly as the legacy services did:
 
     * a public/private SSE broadcast (public events only while a snapshot
       producer is active, mirroring `DashboardService._broadcast_if_enabled`,
       unless `unconditional_public` — the ext-data paths broadcast
       unconditionally in legacy);
     * the legacy in-process snapshot refresh while the legacy producer owns
-      publishing;
-    * the fire-and-forget hint to the Processing when it owns publishing.
+      publishing (a no-op once Processing publishes; the Processing rebuild
+      already happened in-process, #225).
 
     Best effort by design: a missing injector (a bare app in a test) or a
     failed broadcast must not fail a write that already landed — failing
@@ -269,7 +270,6 @@ async def after_mutation(
             snapshot_service = injector.get(DashboardSnapshotService)
             if feature_flags.is_enabled(FeatureFlag.DASHBOARD_SNAPSHOT_PUBLISH):
                 await snapshot_service.refresh_and_publish()
-            await snapshot_service.notify_data_changed(refresh_reason)
     except Exception as error:  # noqa: BLE001 - side-effects never fail the write
         logger.error(
             "Post-mutation side-effects failed "

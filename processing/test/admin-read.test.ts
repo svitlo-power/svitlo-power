@@ -1275,3 +1275,290 @@ test("user by name returns the active user or null", async () => {
   const missing = makeService();
   assert.equal(await missing.getUserByName("nobody"), null);
 });
+
+test("reportGridPower requests a dashboard refresh after a successful report", async () => {
+  const refreshRequests: [string, string][] = [];
+  const refresh = {
+    request: async (reason: string, requestedBy: string) => {
+      refreshRequests.push([reason, requestedBy]);
+      return {
+        published: true,
+        version: 1,
+        epoch: 1,
+        changed: [],
+        parity: 0,
+        mismatches: 0,
+        coalesced: false,
+      };
+    },
+  } as never;
+  const metrics = {
+    refreshNotification: () => {},
+    setRefreshAcknowledgement: () => {},
+    refreshNotificationError: () => {},
+  } as never;
+
+  const deps = {
+    dashboard: {
+      getBuildings: async () => [],
+      getBuildingById: async () => null,
+      getStationsByIds: async () => new Map(),
+    },
+    stations: {
+      getAdminStations: async () => [],
+      getAdminStation: async () => null,
+    },
+    stationConnections: { getConnectionNames: async () => new Map() },
+    bots: { getBots: async () => [], getBot: async () => null },
+    chats: {
+      getAllowedChats: async () => [],
+      getChatRequests: async () => [],
+      getAllowedChat: async () => null,
+      getChatRequest: async () => null,
+    },
+    messages: { getMessages: async () => [], getMessage: async () => null },
+    extData: {
+      getExtData: async () => ({
+        data: [],
+        paging: { page: 0, pageSize: 10, total: 0 },
+      }),
+      getExtDataById: async () => null,
+      getLastExtDataByUserId: async () => null,
+      getExtDataStatistics: async () => [],
+      getLastExtDataBeforeDate: async () => null,
+      addExtData: async () => "ext-1",
+    },
+    extDevices: {
+      getAllDevices: async () => [],
+      getDeviceById: async () => null,
+      addDevice: async () => {},
+      updateDevice: async () => {},
+    },
+    pushTopics: {
+      getAllTopics: async () => [],
+      getEnabledTopics: async () => [],
+      getTopic: async () => null,
+    },
+    pushDevices: {
+      countTopicDevices: async () => 0,
+      getDevice: async () => null,
+      saveDevice: async () => ({}),
+      deleteDevice: async () => true,
+      getAllDevices: async () => [],
+    },
+    stationsData: {
+      getStationDataRange: async () => [],
+      getFullStationData: async () => [],
+      getFullStationDataRange: async () => [],
+      getFullStationDataRecords: async () => [],
+      getLastStationData: async () => null,
+      getLastExtDataByUserIds: async () => new Map(),
+      getAverageColumn: async () => 0,
+      getAssumedConnectionStatus: async () => "NORMAL" as const,
+    },
+    visits: { getTodayStats: async () => ({ total: 0, today: 0 }) },
+    users: {
+      getUsers: async () => [],
+      getUserById: async () => null,
+      getUser: async () => ({
+        id: "u1",
+        name: "reporter1",
+        isActive: true,
+        isReporter: true,
+        isAdmin: false,
+        reportMode: "event" as const,
+        hasApiKey: true,
+        apiKey: "key-123",
+      }),
+    },
+    schedules: { getSchedule: async () => ({}) },
+    settings: {
+      getAllSettings: async () => [],
+      getSettingsByKeys: async () => new Map(),
+      getSetting: async () => null,
+      getCategories: async () => [],
+      getLocalizableText: async () => ({ en: "Home" }),
+      getBoolean: async () => false,
+      getValue: async () => null,
+      getText: async () => "",
+      getInt: async (_key: string, fallback: number) => fallback,
+    },
+    telegram: fakeTelegram(),
+  };
+
+  const service = new AdminReadService(
+    { deyeReportIntervalSeconds: 300, deyeAssumedOfflineReports: 3 } as never,
+    deps.dashboard as never,
+    deps.stations as never,
+    deps.stationConnections as never,
+    deps.bots as never,
+    deps.chats as never,
+    deps.messages as never,
+    deps.extData as never,
+    deps.extDevices as never,
+    deps.pushTopics as never,
+    deps.pushDevices as never,
+    deps.stationsData as never,
+    deps.users as never,
+    deps.schedules as never,
+    deps.telegram as never,
+    deps.settings as never,
+    deps.visits as never,
+    undefined, // yasno
+    refresh,
+    metrics,
+  );
+
+  const result = await service.reportGridPower("reporter1", true);
+  assert.deepEqual(result, { id: "ext-1" });
+  assert.deepEqual(refreshRequests, [
+    ["station-change", "processing-reporter-report"],
+  ]);
+});
+
+test("processExtDevicePing requests a dashboard refresh on state change", async () => {
+  const refreshRequests: [string, string][] = [];
+  const refresh = {
+    request: async (reason: string, requestedBy: string) => {
+      refreshRequests.push([reason, requestedBy]);
+      return {
+        published: true,
+        version: 1,
+        epoch: 1,
+        changed: [],
+        parity: 0,
+        mismatches: 0,
+        coalesced: false,
+      };
+    },
+  } as never;
+  const metrics = {
+    refreshNotification: () => {},
+    setRefreshAcknowledgement: () => {},
+    refreshNotificationError: () => {},
+  } as never;
+
+  const deps = {
+    dashboard: {
+      getBuildings: async () => [],
+      getBuildingById: async () => null,
+      getStationsByIds: async () => new Map(),
+    },
+    stations: {
+      getAdminStations: async () => [],
+      getAdminStation: async () => null,
+    },
+    stationConnections: { getConnectionNames: async () => new Map() },
+    bots: { getBots: async () => [], getBot: async () => null },
+    chats: {
+      getAllowedChats: async () => [],
+      getChatRequests: async () => [],
+      getAllowedChat: async () => null,
+      getChatRequest: async () => null,
+    },
+    messages: { getMessages: async () => [], getMessage: async () => null },
+    extData: {
+      getExtData: async () => ({
+        data: [],
+        paging: { page: 0, pageSize: 10, total: 0 },
+      }),
+      getExtDataById: async () => null,
+      getLastExtDataByUserId: async () => null,
+      getExtDataStatistics: async () => [],
+      getLastExtDataBeforeDate: async () => null,
+      addExtData: async () => "ext-1",
+    },
+    extDevices: {
+      getAllDevices: async () => [],
+      getDeviceById: async () => null,
+      getExtDevice: async () => null,
+      addDevice: async () => {},
+      updateDevice: async () => {},
+    },
+    pushTopics: {
+      getAllTopics: async () => [],
+      getEnabledTopics: async () => [],
+      getTopic: async () => null,
+    },
+    pushDevices: {
+      countTopicDevices: async () => 0,
+      getDevice: async () => null,
+      saveDevice: async () => ({}),
+      deleteDevice: async () => true,
+      getAllDevices: async () => [],
+    },
+    stationsData: {
+      getStationDataRange: async () => [],
+      getFullStationData: async () => [],
+      getFullStationDataRange: async () => [],
+      getFullStationDataRecords: async () => [],
+      getLastStationData: async () => null,
+      getLastExtDataByUserIds: async () => new Map(),
+      getAverageColumn: async () => 0,
+      getAssumedConnectionStatus: async () => "NORMAL" as const,
+    },
+    visits: { getTodayStats: async () => ({ total: 0, today: 0 }) },
+    users: {
+      getUsers: async () => [],
+      getUserById: async () => null,
+      getUser: async () => ({
+        id: id(),
+        name: "reporter1",
+        isActive: true,
+        isReporter: true,
+        isAdmin: false,
+        reportMode: "event" as const,
+        hasApiKey: true,
+        apiKey: "key-123",
+      }),
+    },
+    schedules: { getSchedule: async () => ({}) },
+    settings: {
+      getAllSettings: async () => [],
+      getSettingsByKeys: async () => new Map(),
+      getSetting: async () => null,
+      getCategories: async () => [],
+      getLocalizableText: async () => ({ en: "Home" }),
+      getBoolean: async () => false,
+      getValue: async () => null,
+      getText: async () => "",
+      getInt: async (_key: string, fallback: number) => fallback,
+    },
+    telegram: fakeTelegram(),
+  };
+
+  const service = new AdminReadService(
+    { deyeReportIntervalSeconds: 300, deyeAssumedOfflineReports: 3 } as never,
+    deps.dashboard as never,
+    deps.stations as never,
+    deps.stationConnections as never,
+    deps.bots as never,
+    deps.chats as never,
+    deps.messages as never,
+    deps.extData as never,
+    deps.extDevices as never,
+    deps.pushTopics as never,
+    deps.pushDevices as never,
+    deps.stationsData as never,
+    deps.users as never,
+    deps.schedules as never,
+    deps.telegram as never,
+    deps.settings as never,
+    deps.visits as never,
+    undefined, // yasno
+    refresh,
+    metrics,
+  );
+
+  const result = await service.processExtDevicePing({
+    userName: "reporter1",
+    macAddress: "AA:BB",
+    fwVersion: "1",
+    fsVersion: "1",
+    uptime: 5,
+  });
+  assert.deepEqual(result, { stateChanged: true });
+  assert.deepEqual(refreshRequests, [
+    ["station-change", "processing-reporter-report"],
+  ]);
+});

@@ -22,7 +22,6 @@ class TestRegister:
         mock_settings.set_value = AsyncMock(return_value=None)
         mock_snapshot_service = MagicMock()
         mock_snapshot_service.refresh_and_publish = AsyncMock()
-        mock_snapshot_service.notify_data_changed = AsyncMock()
         injector.get.side_effect = lambda cls: (
             mock_service if cls is OutagesScheduleService
             else mock_settings if cls is SettingsService
@@ -107,7 +106,6 @@ class TestRegister:
 
         mock_snapshot_service = MagicMock()
         mock_snapshot_service.refresh_and_publish = AsyncMock()
-        mock_snapshot_service.notify_data_changed = AsyncMock()
 
         def get_side_effect(cls):
             if cls is OutagesScheduleService:
@@ -141,10 +139,6 @@ class TestRegister:
             902,
         )
         mock_snapshot_service.refresh_and_publish.assert_awaited_once()
-        # One hint per run, not per region/provider iteration.
-        mock_snapshot_service.notify_data_changed.assert_awaited_once_with(
-            "outages-change"
-        )
 
     def test_update_outages_schedule_job_skips_missing_or_incomplete_config(self):
         service = MagicMock()
@@ -232,7 +226,7 @@ class TestRegister:
         service.fetch_regions.assert_awaited_once()
         service.update.assert_not_awaited()
 
-class TestOutagesScheduleSnapshotTrigger:
+class TestOutagesScheduleSnapshotRefresh:
     @staticmethod
     def _job():
         injector = MagicMock()
@@ -250,7 +244,6 @@ class TestOutagesScheduleSnapshotTrigger:
         }])
         mock_snapshot_service = MagicMock()
         mock_snapshot_service.refresh_and_publish = AsyncMock()
-        mock_snapshot_service.notify_data_changed = AsyncMock()
         injector.get.side_effect = lambda cls: (
             mock_service if cls is OutagesScheduleService
             else mock_settings if cls is SettingsService
@@ -260,15 +253,13 @@ class TestOutagesScheduleSnapshotTrigger:
         register(MagicMock(), injector)
         return scheduler.add_job.call_args.kwargs["func"], mock_snapshot_service
 
-    def test_a_schedule_update_notifies_processing(self):
+    def test_a_schedule_update_refreshes_the_legacy_snapshot(self):
         from shared.features import feature_flags, FeatureFlag
         feature_flags.set_enabled(FeatureFlag.OUTAGE_SCHEDULE_FETCH_PROCESSING, False)
 
         job, snapshot_service = self._job()
         asyncio.run(job())
 
-        # The Yasno fetch is the legacy trigger path; after the cutover the
-        # in-process publish is a no-op and Processing needs the hint.
-        snapshot_service.notify_data_changed.assert_awaited_once_with(
-            "outages-change"
-        )
+        # The legacy fetch path refreshes the snapshot it still owns; the
+        # Processing fetch job rebuilds in-process on its own path (#225).
+        snapshot_service.refresh_and_publish.assert_awaited_once_with()
