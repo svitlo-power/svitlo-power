@@ -238,7 +238,7 @@ Suggested order:
    step of this item.
 3. **Deye polling, then station sync and Yasno schedule fetch:** transfer the
    schedulers and ownership, ensuring only one active poller per source.
-   Interval: 120s default. The Processor writes through its own repositories;
+   Interval: 120s default. Processing writes through its own repositories;
    there is no internal HTTP hop.
 4. **Cleanup:** transfer retention job (daily 00:10, `STATISTIC_KEEP_DAYS`) and
    verify deletion scope before disabling the old job.
@@ -266,25 +266,36 @@ rollout. **Public web and mobile remain anonymous.**
 
 - Implement the new Identity Service in NestJS as an OIDC provider using
   `oidc-provider` (panva), a standards-compliant library.
-- Store identity-owned records in the existing service MongoDB deployment with
-  credentials restricted to identity collections. Processing is the sole
-  owner and writer of application-domain user profiles, bindings, and
-  permissions.
-- Link OIDC identities to Processing-owned domain users with a stable `sub`;
-  Identity must not update domain bindings directly.
+- Store identity-owned records — including `users` and `login_history` — in a
+  **separate identity database** (e.g., `svitlo_power_identity`), separate from
+  the main `svitlo_power` database, with credentials scoped exclusively to the
+  identity database.
+- Provide a migration script to move existing `users` and `login_history`
+  documents from the main database (`svitlo_power`) to the separate identity
+  database (idempotent, dry-run supported, preserving IDs/mappings, creating
+  indexes, verifying counts, and retaining source collections until Phase 9
+  rollback sign-off).
+- Route **all** `back-end` and `processing` user and `login_history` operations
+  (reads and writes) to the Identity Service API rather than the main database.
+  After cutover, neither `back-end` nor `processing` accesses `users` or
+  `login_history` in `svitlo_power`.
 - Authenticate back-end-to-Processing calls with private-network service identity
   (preferably mTLS/workload identity) plus a separate short-lived user or
   delegated token whose audience is Processing. Use token exchange (RFC 8693)
   or validate the signed user token at Processing.
 - Migrate **admin clients only** while preserving existing login behavior until the new
-  issuer and account mappings are verified.
+  issuer, migrated database records, and account mappings are verified.
 
-**Exit gate:** admin authentication paths are verified; Processing validates both
-service and user identity, authorization and account linking work, and rollback
-does not strand users. Public/mobile unchanged.
+**Exit gate:** `users` and `login_history` migration is verified with parity
+checks; all `back-end` and `processing` user operations go through the Identity
+Service; admin authentication paths are verified; Processing validates both
+service and user identity, authorization works, and rollback does not strand
+users. Public/mobile unchanged.
 
 **Rollback:** switch admin clients back to the existing issuer/session mechanism
-while preserving account mappings. Avoid destructive credential migrations.
+and restore legacy `users`/`login_history` access paths while preserving the
+source collections in `svitlo_power` and account mappings. Avoid destructive
+credential or data migrations before Phase 9.
 
 ### 8. Separate public and admin applications
 

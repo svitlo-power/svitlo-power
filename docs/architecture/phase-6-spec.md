@@ -37,23 +37,23 @@ Phase 7 Identity Service (#189), which is not delivered yet. Phase 6 therefore
 does not introduce mTLS, and admin authorization is enforced by the back-end
 (the only caller) plus the audit log. Revisit delegated user tokens in Phase 7;
 until then the audit log records the acting admin from the back-end's JWT
-claims, and the Processor records the service identity.
+claims, and Processing records the service identity.
 
 ## Capabilities & Order
 
-| #   | Capability                                         | Source (Legacy)      | Target (Processor)                 | Cutover Type                 |
+| #   | Capability                                         | Source (Legacy)      | Target (Processing)                 | Cutover Type                 |
 | --- | -------------------------------------------------- | -------------------- | ---------------------------------- | ---------------------------- |
 | 0   | Shared foundation (schemas, repositories, OpenAPI) | —                    | `processing` + `shared/typescript` | Prerequisite                 |
-| 1   | Message Preview                                    | `back-end` (admin)   | Processor HTTP API                 | Proxy → Direct               |
-| 2a  | Admin Domain Queries                               | `back-end` (MongoDB) | Processor HTTP API                 | Proxy → Direct               |
-| 2b  | Admin Domain Mutations                             | `back-end` (MongoDB) | Processor HTTP API                 | Proxy → Direct               |
+| 1   | Message Preview                                    | `back-end` (admin)   | Processing HTTP API                 | Proxy → Direct               |
+| 2a  | Admin Domain Queries                               | `back-end` (MongoDB) | Processing HTTP API                 | Proxy → Direct               |
+| 2b  | Admin Domain Mutations                             | `back-end` (MongoDB) | Processing HTTP API                 | Proxy → Direct               |
 | 2c  | Remove transitional refresh pub/sub                | `back-end` publisher | —                                  | Deletion                     |
-| 3a  | Deye Polling                                       | `back-end` scheduler | Processor scheduler                | Lease transfer               |
-| 3b  | Station Sync & Outage Schedule Fetch               | `back-end` scheduler | Processor scheduler                | Lease transfer               |
-| 4   | Cleanup/Retention Jobs                             | `back-end` scheduler | Processor scheduler                | Lease transfer               |
-| 5   | Ping Check (ext-device)                            | `back-end` scheduler | Processor scheduler                | Lease transfer               |
-| 6   | Message Delivery (Telegram + FCM)                  | `back-end` scheduler | Processor scheduler                | Lease transfer + idempotency |
-| 7   | Grid Reporter (separate service)                   | `grid-reporter`      | Processor or keep separate         | Evaluate                     |
+| 3a  | Deye Polling                                       | `back-end` scheduler | Processing scheduler                | Lease transfer               |
+| 3b  | Station Sync & Outage Schedule Fetch               | `back-end` scheduler | Processing scheduler                | Lease transfer               |
+| 4   | Cleanup/Retention Jobs                             | `back-end` scheduler | Processing scheduler                | Lease transfer               |
+| 5   | Ping Check (ext-device)                            | `back-end` scheduler | Processing scheduler                | Lease transfer               |
+| 6   | Message Delivery (Telegram + FCM)                  | `back-end` scheduler | Processing scheduler                | Lease transfer + idempotency |
+| 7   | Grid Reporter (separate service)                   | `grid-reporter`      | Processing or keep separate         | Evaluate                     |
 
 ## Capability 0: Shared Foundation
 
@@ -85,9 +85,9 @@ Prerequisite for every other capability. Delivered once, not per capability.
 
    All services read the **same shared `.env`**, so a flag is a single
    deployment-wide value; there is no per-service override. The polarity is
-   not uniform, and the Processor must match the Python side exactly:
+   not uniform, and Processing must match the Python side exactly:
 
-   | Flag | Legacy job | Legacy runs when | Processor runs when |
+   | Flag | Legacy job | Legacy runs when | Processing runs when |
    | --- | --- | --- | --- |
    | `FEATURE_DEYE_POLLING_PROCESSING` | `check_deye_status`, `sync_deye_stations` | flag **off** | flag **on** |
    | `FEATURE_OUTAGE_SCHEDULE_FETCH_PROCESSING` | `update_outages_schedule` | flag **off** (or unset) | flag **on** |
@@ -119,10 +119,10 @@ Admin UI → back-end → Message Generator (Python) → Preview Response
 ### Target Flow
 
 ```
-Admin UI → back-end → Processor POST /internal/v1/messages/preview → Preview Response
+Admin UI → back-end → Processing POST /internal/v1/messages/preview → Preview Response
 ```
 
-### Processor API Contract (Mirrors the existing `POST /api/messages/getPreview`)
+### Processing API Contract (Mirrors the existing `POST /api/messages/getPreview`)
 
 The preview endpoint is a 1:1 port of the legacy route in
 `back-end/app/routes/messages.py` and the DTOs in
@@ -176,11 +176,11 @@ failure is an error response, never `success: false` — the legacy route raises
    `EstimateDischargeTimeRequest`, `GetExtGridStateRequest`), the timezone
    handling and the station-data population all have to behave identically.
    Port the unit tests from `back-end/tests` alongside the code.
-2. **Add Processor endpoint** `POST /internal/v1/messages/preview` with DTOs.
+2. **Add Processing endpoint** `POST /internal/v1/messages/preview` with DTOs.
 3. **Add contract tests** (request/response schema, preview vs delivery parity).
-4. **Back-end**: Add proxy route → Processor, feature flag
+4. **Back-end**: Add proxy route → Processing, feature flag
    `FEATURE_MESSAGE_PREVIEW_PROCESSING` (the shared flag; there is no separate
-   `MESSAGE_PREVIEW_VIA_PROCESSOR` variable).
+   `FEATURE_MESSAGE_PREVIEW_PROCESSING` variable).
 5. **Shadow mode**: Call both, compare responses, log mismatches.
 6. **Cutover**: Enable flag, verify parity.
 7. **Rollback**: Disable flag, legacy generator serves.
@@ -208,10 +208,10 @@ Admin UI → back-end → MongoDB (direct) → Response
 ### Target Flow
 
 ```
-Admin UI → back-end → Processor HTTP API → MongoDB → Response
+Admin UI → back-end → Processing HTTP API → MongoDB → Response
 ```
 
-### Processor API Contracts (Versioned, OpenAPI)
+### Processing API Contracts (Versioned, OpenAPI)
 
 #### Buildings
 
@@ -249,14 +249,14 @@ Legacy paths are `GET/POST/PUT/DELETE /api/dashboard/buildings[...]`.
 > **Note**: the three lookup operations are **proxies to Yasno**, not reads of
 > local state: `OutagesScheduleService.fetch_regions` /
 > `fetch_providers_for_region` / `fetch_queues` call the Yasno API on every
-> request. Only `schedule/{queue}` reads the Redis hash. The Processor owns the
+> request. Only `schedule/{queue}` reads the Redis hash. Processing owns the
 > fetch job that writes that hash (6.3b).
 
 #### Users & Permissions (Domain)
 
 | Operation | Endpoint                          | Description |
 | --------- | --------------------------------- | ----------- |
-| List    | `GET /internal/v1/users`          | Domain users (not identity); legacy `POST /api/users/users` |
+| List    | `GET /internal/v1/users`          | Transitional read; moves to Identity Service (separate identity DB) in Phase 7 (#189). Legacy `POST /api/users/users` |
 | Get     | `GET /internal/v1/users/{id}`     | Single domain user |
 | Upsert  | `PUT /internal/v1/users/{id}`     | Admin only; legacy `PUT /api/users/save` (create + edit, may return a reset token) |
 | Delete  | `DELETE /internal/v1/users/{id}`  | Admin only |
@@ -351,7 +351,7 @@ yields the literal `"Invalid chat identifier"` / `"Invalid bot identifier"`.
 | Query     | `POST /internal/v1/buildings/{id}/power-logs` | Date-range query |
 
 > **Note**: power logs are date-range queries and cannot be served from a finite
-> snapshot. The Processor must expose a query API for this.
+> snapshot. Processing must expose a query API for this.
 >
 > **Note**: the legacy route (`POST /api/dashboard/buildings/{id}/power-logs`,
 > aliased as `/api/buildings/{id}/power-logs`) has **no** `jwt_required`
@@ -396,7 +396,7 @@ push-topic state, settings (single + bulk), dashboard config, ext-data
 
 - **Audit log** collection: `actor_sub` (from the back-end's JWT claims),
   `action`, `resource`, `resource_id`, `timestamp`, `request_id`. Written by
-  the Processor on every mutation, before the mutation is acknowledged.
+  Processing on every mutation, before the mutation is acknowledged.
 - **Remove direct MongoDB access** for each migrated resource from the Python
   back-end. This is the exit condition for 2b as a whole.
 
@@ -438,17 +438,17 @@ it, and after the cutover `handle_refresh_request` forwards to it.
 
 ### Migration Steps (Per Resource)
 
-1. **Add Processor endpoints** with contract tests
-2. **Back-end**: Add proxy routes, feature flag per resource (e.g., `BUILDINGS_VIA_PROCESSOR`)
+1. **Add Processing endpoints** with contract tests
+2. **Back-end**: Add proxy routes, feature flag per resource (e.g., `FEATURE_BUILDINGS_VIA_PROCESSING`)
 3. **Shadow mode**: Dual call, compare
 4. **Cutover**: Enable flag, verify, remove MongoDB access for that resource
 5. **Repeat** for each resource
 
 ### Authorization
 
-- Processor validates the shared service bearer token on every route.
+- Processing validates the shared service bearer token on every route.
 - The back-end remains the only caller and is responsible for the admin JWT
-  check; the Processor trusts the back-end boundary.
+  check; Processing trusts the back-end boundary.
 - Audit log: every mutation logs `actor_sub`, `action`, `resource`,
   `resource_id`, `timestamp`, `request_id`.
 - Delegated user tokens are deferred to Phase 7 (#189).
@@ -457,7 +457,7 @@ it, and after the cutover `handle_refresh_request` forwards to it.
 
 - Contract tests pass (OpenAPI + schema validation)
 - Shadow parity ≥ 99.9% (24h)
-- All admin UI flows work via Processor
+- All admin UI flows work via Processing
 - Legacy MongoDB access removed for that resource
 - Rollback rehearsed (< 2 min)
 
@@ -483,7 +483,7 @@ back-end Scheduler (APScheduler) → Deye Client → MongoDB (measurements, stat
 ### Target Flow
 
 ```
-Processor Scheduler (lease-held) → Deye Client (TypeScript) → MongoDB
+Processing Scheduler (lease-held) → Deye Client (TypeScript) → MongoDB
 ```
 
 ### Key Changes
@@ -499,7 +499,7 @@ Processor Scheduler (lease-held) → Deye Client (TypeScript) → MongoDB
   collection is empty (`StationConnectionsService._migrate`). Real deployments
   hold one `StationConnection` document per Deye account, with `app_secret` and
   `password` encrypted by `SecretCipher` (Fernet keyed by `SECRET_KEY`). The
-  Processor must read those documents and decrypt with the same `SECRET_KEY`, or
+  Processing must read those documents and decrypt with the same `SECRET_KEY`, or
   it will poll nothing. A `SECRET_KEY` mismatch has to surface as a configuration
   error (`InvalidToken`), not as a silent "no data".
 - **Station identity**: `Station.station_id` is the **Deye** station id used for
@@ -507,7 +507,7 @@ Processor Scheduler (lease-held) → Deye Client (TypeScript) → MongoDB
   `add_station_data` upserts on `(station._id, last_update_time)`, so the port
   must keep that mapping and that uniqueness rule rather than keying on the Deye
   id.
-- **No internal HTTP hop**: the Processor writes through its own repositories,
+- **No internal HTTP hop**: Processing writes through its own repositories,
   exactly as the snapshot builder already does. The
   `POST /internal/v1/measurements/batch` endpoints in the original draft are
   dropped — an HTTP call to itself would add a failure mode and buy nothing.
@@ -516,14 +516,14 @@ Processor Scheduler (lease-held) → Deye Client (TypeScript) → MongoDB
 
 1. **Port the Deye client** to TypeScript with the ported unit tests, including
    the `StationConnection` decrypt step and the `station_id` → `_id` mapping.
-2. **Implement polling in Processor** behind `FEATURE_DEYE_POLLING_PROCESSING`
+2. **Implement polling in Processing** behind `FEATURE_DEYE_POLLING_PROCESSING`
    (the flag the Python job already checks) and the Processing lease.
-3. **Shadow mode**: Processor polls and logs what it _would_ write; compare
+3. **Shadow mode**: Processing polls and logs what it _would_ write; compare
    against the legacy measurements in MongoDB.
 4. **Cutover**:
    - Verify the legacy `check_deye_status` job has stopped (it self-disables on
      the flag; confirm via metrics, not by reading the flag).
-   - Confirm measurements appear in MongoDB from the Processor.
+   - Confirm measurements appear in MongoDB from Processing.
 5. **Rollback**: set the flag back to `false`; the legacy job resumes on its
    next interval.
 
@@ -531,7 +531,7 @@ Processor Scheduler (lease-held) → Deye Client (TypeScript) → MongoDB
 
 - Zero data loss during cutover (measurement count matches)
 - Polling interval maintained (p99 < 150s, matching current 120s default)
-- Processor reads and decrypts every `StationConnection`; a `SECRET_KEY` mismatch
+- Processing reads and decrypts every `StationConnection`; a `SECRET_KEY` mismatch
   fails loudly rather than polling nothing
 - Legacy scheduler code removed (Phase 9)
 
@@ -551,7 +551,7 @@ over-deletion.
 
 ### Target
 
-Same job, running in the Processor scheduler under the Processing lease, gated
+Same job, running in Processing scheduler under the Processing lease, gated
 by `FEATURE_CLEANUP_PROCESSING` and using the same `STATISTIC_KEEP_DAYS`
 (default 3).
 
@@ -560,10 +560,10 @@ by `FEATURE_CLEANUP_PROCESSING` and using the same `STATISTIC_KEEP_DAYS`
 1. **Fix the inverted legacy gate first.** `back-end/app/jobs/maintenance.py`
    runs the delete when the flag is **on**, the opposite of the convention. Flip
    it to `if not feature_flags.is_enabled(FeatureFlag.CLEANUP_PROCESSING)` in the
-   same release that introduces the Processor job, so exactly one owner is active
+   same release that introduces Processing job, so exactly one owner is active
    for any flag value.
-2. **Implement in Processor** with the same logic and `STATISTIC_KEEP_DAYS`.
-3. **Shadow mode**: Processor logs what it _would_ delete; compare with the
+2. **Implement in Processing** with the same logic and `STATISTIC_KEEP_DAYS`.
+3. **Shadow mode**: Processing logs what it _would_ delete; compare with the
    legacy job's actual deletions.
 4. **Cutover**: the legacy job self-disables on the flag; verify via metrics.
 5. **Verify**: deletion counts match, no over-deletion.
@@ -587,7 +587,7 @@ than only a shadow comparison. In `processing/test`:
 - Shadow deletion list matches legacy 100% (7 days).
 - Production run: deletion count within 1% of baseline.
 - Boundary test proves the cutoff is `<` and not `<=` (see below).
-- Rollback: flag on (legacy resumes), Processor idle.
+- Rollback: flag on (legacy resumes), Processing idle.
 
 ---
 
@@ -603,7 +603,7 @@ the "run on a cadence, write shared state" shape.
 
 Both already self-disable on `FEATURE_DEYE_POLLING_PROCESSING` /
 `FEATURE_OUTAGE_SCHEDULE_FETCH_PROCESSING` (legacy runs when the flag is
-**off** or unset); the Processor jobs read the same flags and run when it is
+**off** or unset); Processing jobs read the same flags and run when it is
 **on**. The Yasno fetch has its own flag, separate from admin CRUD, so it can
 cut over and roll back independently.
 
@@ -620,12 +620,12 @@ cut over and roll back independently.
    configured value is a name, rewrites a name-valued setting to the numeric id
    (persisting `setting_type = "number"`), and returns early when the schedule is
    disabled. Dropping any of that changes which queue is written.
-3. **Implement both jobs** in the Processor scheduler under the lease.
+3. **Implement both jobs** in Processing scheduler under the lease.
 4. **Shadow mode**: write to a `shadow:` schedule key and compare with the
    production hash; log station-sync results without writing. The `shadow:`
    prefix applies to the schedule **key** only — the production
    `outages_schedule` hash is the contract every consumer reads, and after
-   cutover the Processor writes it directly (there is no index to own).
+   cutover Processing writes it directly (there is no index to own).
 5. **Cutover**: one job at a time, flag flip, verify via metrics. On-demand
    `POST /internal/v1/stations/{id}/sync` is added here, reusing the ported
    client.
@@ -636,7 +636,7 @@ cut over and roll back independently.
 
 - 100% shadow match over 7 days for the schedule hash, field by field
 - Station sync produces the same station documents as legacy
-- On-demand sync works through the Processor API
+- On-demand sync works through Processing API
 - Rollback rehearsed (< 2 min per job)
 
 ---
@@ -652,7 +652,7 @@ back-end Scheduler (interval 30s) → ExtDeviceService.check_pings() → ext_dat
 ### Target Flow
 
 ```
-Processor Scheduler (lease) → same logic in TypeScript → MongoDB
+Processing Scheduler (lease) → same logic in TypeScript → MongoDB
 ```
 
 `ExtDeviceService.check_pings` groups devices by user and treats a user as
@@ -665,15 +665,15 @@ contract, not an admin capability). Only the scheduled check moves.
 
 1. **Add the missing flag check to the legacy job.** ✅
    `back-end/app/jobs/ping_check.py` had no `FeatureFlag` guard at all, so today
-   the Processor cannot take ownership without a deploy.
+   Processing cannot take ownership without a deploy.
    `if not feature_flags.is_enabled(FeatureFlag.PING_CHECK_PROCESSING)` (new flag
    in `shared/python/shared/features`) is now in `ping_check`, defaulting to
    `false` so behaviour is unchanged.
 2. **Port `check_pings`** and the assumed-state derivation to TypeScript,
    including the 120 s window and the naive-`updated_at` → UTC normalisation. ✅
    `processing/src/ext-device/grid-state.ts`.
-3. **Implement behind `FEATURE_PING_CHECK_PROCESSING`** in the Processor
-   scheduler; the Processor job runs when the flag is on. ✅
+3. **Implement behind `FEATURE_PING_CHECK_PROCESSING`** in the Processing
+   scheduler; Processing job runs when the flag is on. ✅
    `PingCheckJob` + `PingCheckScheduler`, fenced by `PING_CHECK_LEASE_KEY`.
 4. **Shadow mode**: log the derived state; compare with legacy `ext_data` writes. ✅
    `PingCheckShadowComparator`: read-only, `no-baseline` is not a mismatch.
@@ -713,19 +713,19 @@ separate service (`PushService`) triggered by domain events, not by this job.
 ### Target Flow
 
 ```
-Processor Scheduler (lease) → Message Generator (TypeScript) → Telegram Bot API → MongoDB
+Processing Scheduler (lease) → Message Generator (TypeScript) → Telegram Bot API → MongoDB
 ```
 
 ### Critical Requirements
 
 - **Single sender**: the Processing lease ensures only one instance sends.
-- **Per-message ownership via `migrated`.** The Processor delivers only
+- **Per-message ownership via `migrated`.** Processing delivers only
   `migrated == true` messages. To keep a single sender at all times, the legacy
   `periodic_send` gains the complementary filter (see below).
 - **Idempotency**: each delivery has a deterministic `delivery_id`.
 - **Deduplication**: **unique index on `delivery_id` in MongoDB** (survives a
   Redis flush). The index is created and owned by the Python back-end, which
-  still owns index management until Phase 9; the Processor only relies on it and
+  still owns index management until Phase 9; Processing only relies on it and
   treats a duplicate-key error as "already sent", not as a failure.
 - **Delivery tracking**: status (`pending`, `sent`, `failed`, `retrying`) in
   MongoDB.
@@ -739,10 +739,10 @@ Processor Scheduler (lease) → Message Generator (TypeScript) → Telegram Bot 
 
 `back-end/app/services/message_processor/service.py::periodic_send` iterates
 `self._messages.get_messages()` with no `migrated` filter. After 6.6 cutover the
-Python job (for `migrated == false`) and the Processor job (for `migrated ==
+Python job (for `migrated == false`) and Processing job (for `migrated ==
 true`) would otherwise both be live and could send the same message twice.
 
-Required change, in the release that enables the Processor delivery job:
+Required change, in the release that enables Processing delivery job:
 
 ```python
 # back-end/app/repositories/implementations/messages.py
@@ -759,7 +759,7 @@ and in `periodic_send`:
 messages = await self._messages.get_messages(migrated=False)
 ```
 
-This is the "legacy keeps only what the Processor does not own" rule: it is the
+This is the "legacy keeps only what Processing does not own" rule: it is the
 delivery twin of the inverted-gate fix, and it must ship **before** the flag is
 turned on, not after.
 
@@ -781,23 +781,23 @@ The fields are joined with an explicit separator. Plain concatenation lets
 2. **Add the `migrated == False` filter** to the legacy `periodic_send` (above).
 3. **Reuse the ported generator** from Capability 6.1 — delivery must call the
    same code path as preview.
-4. **Implement the Processor delivery scheduler** with lease + idempotency.
+4. **Implement Processing delivery scheduler** with lease + idempotency.
 5. **Shadow mode**: generate deliveries, log but do not send; compare with the
    legacy sent messages.
 6. **Cutover** (highest risk — separate maintenance window):
    - Confirm the legacy `periodic_send_message` job has stopped (flag)
    - Verify 0 deliveries from legacy for 10 min
-   - Enable Processor delivery
+   - Enable Processing delivery
    - Monitor: delivery success rate, latency, duplicates
 7. **Rollback**: flag off; the legacy job resumes within one 60 s interval, and
-   the `delivery_id` index stops it re-sending anything the Processor completed.
+   the `delivery_id` index stops it re-sending anything Processing completed.
 
 ### Exit Gate
 
 - Shadow parity: 100% delivery list match (7 days)
 - Production: 0 duplicate deliveries, success rate ≥ 99.5%
 - Idempotency verified: a forced retry does not double-send
-- A message with `migrated: false` is never delivered by the Processor, and
+- A message with `migrated: false` is never delivered by Processing, and
   never by the legacy job either (both covered by tests)
 - Rollback rehearsed and timed (< 3 min)
 
@@ -815,8 +815,8 @@ The fields are joined with an explicit separator. Plain concatenation lets
 ### Evaluation Needed
 
 - Does it duplicate Deye polling from `back-end`?
-- Should it be merged into the Processor, or kept separate with its own lease?
-- If merged: the Processor needs multi-tenant Deye polling (different
+- Should it be merged into Processing, or kept separate with its own lease?
+- If merged: Processing needs multi-tenant Deye polling (different
   credentials per client)
 
 **Decision**: this is an evaluation task, not a migration. Deliver a written
@@ -828,7 +828,7 @@ recommendation; do not move the service in Phase 6.
 
 ### Service-to-Service Auth
 
-- **Processor**: validates `Authorization: Bearer $INTERNAL_API_TOKEN` on every
+- **Processing**: validates `Authorization: Bearer $INTERNAL_API_TOKEN` on every
   `/internal/**` route via `InternalTokenGuard`; fails closed with `401` when the
   token is unset. Liveness/readiness (`/health/live`, `/health/ready`) stay
   public because container probes cannot send credentials.
@@ -853,7 +853,7 @@ recommendation; do not move the service in Phase 6.
 | ---------------------------------------------- | ----------------------------- |
 | `processor_capability_{name}_duration_seconds` | All                           |
 | `processor_capability_{name}_errors_total`     | All                           |
-| `processor_capability_{name}_cutover_status`   | Gauge (0=legacy, 1=processor) |
+| `processor_capability_{name}_cutover_status`   | Gauge (0=legacy, 1=processing) |
 
 These names are new and distinct from the existing `processing_job_*` family
 (`processing_job_executions_total{job_name,result}` and
@@ -870,7 +870,7 @@ Rollback is a single environment change with no deploy, but it is **not** always
 "set the flag to false". The polarity differs per capability, and two legacy
 gates are inverted today. Use the table below, not a generic template.
 
-| Capability | Flag | Processor active | Legacy active | Rollback action |
+| Capability | Flag | Processing active | Legacy active | Rollback action |
 | --- | --- | --- | --- | --- |
 | 6.1 Message preview | `FEATURE_MESSAGE_PREVIEW_PROCESSING` | flag on (proxy route) | flag off | set flag **off** |
 | 6.2a/2b Admin CRUD | `FEATURE_ADMIN_CRUD_PROCESSING` + per-resource flag | flag on | flag off | set flag **off** |
@@ -882,7 +882,7 @@ gates are inverted today. Use the table below, not a generic template.
 
 Until the gate fixes in 6.4 and 6.6 land, "flag off" leaves **no** owner for
 cleanup and delivery; the rollback for those two is a redeploy of the previous
-image, not a flag change. Do not enable the Processor job before the
+image, not a flag change. Do not enable Processing job before the
 corresponding Python gate fix ships.
 
 ```markdown
@@ -897,13 +897,13 @@ corresponding Python gate fix ships.
 **Steps**:
 
 1. Set `{FLAG}` to `{value}` (from the table above — not always `false`)
-2. Verify the Processor stops: `processor_capability_{name}_cutover_status == 0`
+2. Verify Processing stops: `processor_capability_{name}_cutover_status == 0`
 3. Verify the legacy job resumes: `processing_job_executions_total{job_name="..."}`
    increases, or the legacy log line appears
 4. Confirm the effect: {e.g., "measurements appearing in MongoDB",
    "delete_old_data runs at 00:10", "messages sent again"}
 5. {For 6.6: confirm no duplicate `delivery_id` — the unique index rejects
-   re-sends of anything the Processor already delivered}
+   re-sends of anything Processing already delivered}
 
 **Owner**: {Team/Person}
 **Max Time**: {e.g., 3 min}
@@ -945,13 +945,13 @@ reuses 6.1's generator.
 
 ## Test Checklist (Per Capability)
 
-- [ ] Unit: Processor logic matches legacy behaviour (ported tests included)
+- [ ] Unit: Processing logic matches legacy behaviour (ported tests included)
 - [ ] Contract: OpenAPI spec validated, consumer tests pass
-- [ ] Integration: Back-end → Processor → MongoDB round-trip
+- [ ] Integration: Back-end → Processing → MongoDB round-trip
 - [ ] Shadow: parity run at the threshold in `migration-thresholds.md`, mismatch rate < 0.1%
 - [ ] Cutover: Flag toggle works, verification steps documented
 - [ ] Rollback: Drill completed < max time, no data loss
-- [ ] Load: Processor handles 3× peak load for capability
-- [ ] Chaos: Processor crashes mid-operation → lease transfer, no corruption
+- [ ] Load: Processing handles 3× peak load for capability
+- [ ] Chaos: Processing crashes mid-operation → lease transfer, no corruption
 - [ ] Auth: Requests without the service token rejected (401)
 - [ ] Audit: Mutations logged with actor, action, resource (2b only)

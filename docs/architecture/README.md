@@ -51,10 +51,10 @@ Week 3-4:  Phase 2 (App BFF Redis Reads)
 Week 5-6:  Phase 3 (Back-end + App-back-end SSE)
            └─► Phase 7c (Legacy Admin Auth Removal)
 
-Week 7-8:  Phase 4 (Processor Shadow)
+Week 7-8:  Phase 4 (Processing Shadow)
            └─► (Phase 7 complete)
 
-Week 9:    Phase 5 (Processor Cutover) — scheduled maintenance window
+Week 9:    Phase 5 (Processing Cutover) — scheduled maintenance window
 
 Week 10+:  Phase 6 (Capabilities, one per week)
            Phase 8 (Host Split) — after Phase 3 + 7 complete
@@ -78,7 +78,7 @@ Week 10+:  Phase 6 (Capabilities, one per week)
 
 - [ ] `snapshot-schema.json` published to schema registry (or bundled)
 - [ ] `redis-conventions.md` Lua scripts registered in Redis
-- [ ] Pydantic models generated from schema (both back-end and processor)
+- [ ] Pydantic models generated from schema (both back-end and processing)
 - [ ] Feature flag infrastructure ready
 - [ ] Baseline metrics (Phase 0) collected for 7 days
 - [ ] Cutover checklist template approved
@@ -104,7 +104,7 @@ docs/architecture/
 ├── phase-1-spec.md                # Publish snapshots
 ├── phase-2-spec.md                # App BFF Redis reads
 ├── phase-3-spec.md                # Back-end + App-back-end SSE
-├── phase-4-5-spec.md              # Processor shadow → cutover
+├── phase-4-5-spec.md              # Processing shadow → cutover
 ├── phase-6-spec.md                # Capability migration
 ├── phase-7-spec.md                # Identity Service migration (admin only)
 └── phase-8-spec.md                # Host separation
