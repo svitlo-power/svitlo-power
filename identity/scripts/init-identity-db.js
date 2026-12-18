@@ -72,8 +72,8 @@ identityDb.login_history.createIndex(
 );
 
 identityDb.oidc_payloads.createIndex(
-  { model: 1, id: 1 },
-  { unique: true, name: "uniq_model_id" },
+  { kind: 1, id: 1 },
+  { unique: true, name: "uniq_kind_id" },
 );
 identityDb.oidc_payloads.createIndex(
   { grantId: 1 },

@@ -25,6 +25,7 @@ function assertUnauthorized(label, fn) {
     }
     throw new Error(
       `[FAIL] ${label} threw unexpected error (${err && err.code}): ${err && err.message}`,
+      { cause: err },
     );
   }
   throw new Error(`[FAIL] ${label} succeeded but MUST be denied`);
@@ -34,19 +35,19 @@ function assertUnauthorized(label, fn) {
 const idDb = db.getSiblingDB(identityDbName);
 const probeId = `_isolation_probe_${Date.now()}`;
 idDb.oidc_payloads.insertOne({
-  model: "_IsolationProbe",
+  kind: "_IsolationProbe",
   id: probeId,
   payload: { ok: true },
   expiresAt: new Date(Date.now() + 60_000),
 });
 const doc = idDb.oidc_payloads.findOne({
-  model: "_IsolationProbe",
+  kind: "_IsolationProbe",
   id: probeId,
 });
 if (!doc || !doc.payload || doc.payload.ok !== true) {
   throw new Error(`[FAIL] Could not read probe document in ${identityDbName}`);
 }
-idDb.oidc_payloads.deleteOne({ model: "_IsolationProbe", id: probeId });
+idDb.oidc_payloads.deleteOne({ kind: "_IsolationProbe", id: probeId });
 print(`[PASS] read/write/delete in "${identityDbName}" succeeded`);
 
 // 2. Main DB read must be denied.

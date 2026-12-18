@@ -9,6 +9,7 @@ import {
 import { DatabaseModule } from "./database/database.module.js";
 import { HealthModule } from "./health/health.module.js";
 import { MetricsModule } from "./metrics/metrics.module.js";
+import { OidcModule } from "./oidc/oidc.module.js";
 
 /**
  * Root application module for the Svitlo Power Identity Service.
@@ -63,6 +64,7 @@ import { MetricsModule } from "./metrics/metrics.module.js";
     MetricsModule,
     DatabaseModule,
     HealthModule,
+    OidcModule,
   ],
 })
 export class AppModule {}

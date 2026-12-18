@@ -6,9 +6,19 @@ export default tseslint.config(
   eslint.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ["src/**/*.ts", "test/**/*.ts"],
+    files: ["**/*.ts"],
     rules: {
       "@typescript-eslint/no-explicit-any": "off",
+    },
+  },
+  {
+    files: ["**/scripts/*.js"],
+    languageOptions: {
+      globals: {
+        db: "readonly",
+        print: "readonly",
+        process: "readonly",
+      },
     },
   },
 );

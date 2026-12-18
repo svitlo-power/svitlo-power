@@ -15,7 +15,7 @@ export type OidcPayloadDocument = HydratedDocument<OidcPayloadSchemaClass>;
 })
 export class OidcPayloadSchemaClass {
   @Prop({ type: String, required: true })
-  model!: string;
+  kind!: string;
 
   @Prop({ type: String, required: true })
   id!: string;
@@ -40,8 +40,8 @@ export const OidcPayloadSchema = SchemaFactory.createForClass(
   OidcPayloadSchemaClass,
 );
 OidcPayloadSchema.index(
-  { model: 1, id: 1 },
-  { unique: true, name: "uniq_model_id" },
+  { kind: 1, id: 1 },
+  { unique: true, name: "uniq_kind_id" },
 );
 OidcPayloadSchema.index({ grantId: 1 }, { sparse: true, name: "idx_grant_id" });
 OidcPayloadSchema.index(

@@ -1,0 +1,166 @@
+import { Inject, Injectable, OnModuleInit } from "@nestjs/common";
+import { ConfigType } from "@nestjs/config";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import Provider, { type Account, type Configuration } from "oidc-provider";
+import type { JWK } from "jose";
+import { identityConfig } from "../config/identity.config.js";
+import { UsersRepository } from "../database/repositories/users.repository.js";
+import { MetricsService } from "../metrics/metrics.service.js";
+import { buildClients, PROCESSING_RESOURCE_URI } from "./clients.js";
+import { loadJwks } from "./jwks.js";
+import {
+  createMongoOidcAdapter,
+  type OidcPayloadStore,
+} from "./mongo-oidc.adapter.js";
+import { registerTokenExchangeGrant } from "./token-exchange.grant.js";
+
+export const OIDC_PAYLOAD_STORE = Symbol("OIDC_PAYLOAD_STORE");
+
+/**
+ * Owns and configures the `oidc-provider` (panva) instance.
+ */
+@Injectable()
+export class OidcService implements OnModuleInit {
+  private providerInstance!: Provider;
+  private publicJwks: { keys: JWK[] } = { keys: [] };
+
+  constructor(
+    @Inject(identityConfig.KEY)
+    private readonly config: ConfigType<typeof identityConfig>,
+    @Inject(OIDC_PAYLOAD_STORE)
+    private readonly payloadStore: OidcPayloadStore,
+    private readonly users: UsersRepository,
+    private readonly metrics: MetricsService,
+  ) {}
+
+  async onModuleInit(): Promise<void> {
+    await this.initialize();
+  }
+
+  async initialize(): Promise<Provider> {
+    if (this.providerInstance) return this.providerInstance;
+
+    const jwks = await loadJwks(this.config.jwksJson, this.config.isProduction);
+    // Cache public-only subset for local JWT subject_token verification.
+    this.publicJwks = {
+      keys: jwks.keys.map((key) => {
+        const { kty, n, e, kid, use, alg, crv, x, y } = key as Record<
+          string,
+          unknown
+        >;
+        return Object.fromEntries(
+          Object.entries({ kty, n, e, kid, use, alg, crv, x, y }).filter(
+            ([, v]) => v !== undefined,
+          ),
+        ) as JWK;
+      }),
+    };
+
+    const adapter = createMongoOidcAdapter(this.payloadStore);
+    const config = this.config;
+    const usersRepo = this.users;
+
+    const oidcConfiguration: Configuration = {
+      adapter,
+      jwks,
+      clients: buildClients(config),
+      cookies: {
+        keys: config.cookieKeys,
+      },
+      routes: {
+        jwks: "/.well-known/jwks.json",
+      },
+      pkce: {
+        required: () => true,
+      },
+      claims: {
+        openid: ["sub"],
+        profile: ["name", "preferred_username", "is_admin", "is_reporter"],
+        email: ["email", "email_verified"],
+      },
+      scopes: [
+        "openid",
+        "profile",
+        "email",
+        "offline_access",
+        "domain:read",
+        "domain:write",
+      ],
+      ttl: {
+        AccessToken: config.accessTokenTtlSeconds,
+        ClientCredentials: config.accessTokenTtlSeconds,
+        IdToken: config.idTokenTtlSeconds,
+        RefreshToken: config.refreshTokenTtlSeconds,
+        AuthorizationCode: 600,
+        Grant: 1209600,
+        Interaction: 3600,
+        Session: 1209600,
+      },
+      features: {
+        devInteractions: { enabled: false },
+        clientCredentials: { enabled: true },
+        introspection: { enabled: true },
+        revocation: { enabled: true },
+        rpInitiatedLogout: { enabled: true },
+        resourceIndicators: {
+          enabled: true,
+          defaultResource: () => PROCESSING_RESOURCE_URI,
+          useGrantedResource: () => true,
+          getResourceServerInfo: (_ctx, resourceIndicator) => {
+            if (resourceIndicator !== PROCESSING_RESOURCE_URI) {
+              throw new Error(`Unknown resource server: ${resourceIndicator}`);
+            }
+            return {
+              scope: "domain:read domain:write openid profile email",
+              audience: config.processingAudience,
+              accessTokenTTL: config.accessTokenTtlSeconds,
+              accessTokenFormat: "jwt",
+              jwt: {
+                sign: { alg: "RS256" },
+              },
+            };
+          },
+        },
+      },
+      interactions: {
+        url: (_ctx, interaction) => `/interaction/${interaction.uid}`,
+      },
+      findAccount: async (_ctx, sub: string): Promise<Account | undefined> => {
+        const user = await usersRepo.findBySub(sub);
+        if (!user || !user.isActive) return undefined;
+        return {
+          accountId: user.sub,
+          async claims() {
+            return {
+              sub: user.sub,
+              name: user.name,
+              preferred_username: user.name,
+              is_admin: user.isAdmin,
+              is_reporter: user.isReporter,
+            };
+          },
+        };
+      },
+    };
+
+    const provider = new Provider(config.issuer, oidcConfiguration);
+    provider.proxy = true;
+
+    registerTokenExchangeGrant(provider, {
+      config,
+      metrics: this.metrics,
+      getPublicJwks: async () => this.publicJwks,
+    });
+
+    this.providerInstance = provider;
+    return provider;
+  }
+
+  get provider(): Provider {
+    return this.providerInstance;
+  }
+
+  callback(): (req: IncomingMessage, res: ServerResponse) => void {
+    return this.providerInstance.callback();
+  }
+}
