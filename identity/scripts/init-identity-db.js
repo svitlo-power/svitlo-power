@@ -66,6 +66,20 @@ identityDb.users.createIndex(
   { sparse: true, name: "idx_password_reset_token" },
 );
 
+// Ensure login_history exists as a timeseries collection before indexing it.
+try {
+  identityDb.createCollection("login_history", {
+    timeseries: {
+      timeField: "login_time",
+      metaField: "user_id",
+      granularity: "seconds",
+    },
+  });
+} catch (e) {
+  // NamespaceExists: already created by an earlier boot or by hand.
+  if (e.code !== 48) throw e;
+}
+
 identityDb.login_history.createIndex(
   { user_id: 1, login_time: -1 },
   { name: "idx_user_login_time_desc" },

@@ -8,10 +8,19 @@ export type LoginHistoryDocument = HydratedDocument<LoginHistorySchemaClass>;
  *
  * Preserves legacy fields (`user_id`, `login_time`, `ip_address`) for Phase 7b
  * migration parity.
+ *
+ * The collection is a MongoDB **timeseries** collection: `login_time` is the
+ * time field and `user_id` the meta field, so per-user login history is one
+ * indexed range scan and MongoDB can expire old rows with TTL.
  */
 @Schema({
   collection: "login_history",
   versionKey: false,
+  timeseries: {
+    timeField: "login_time",
+    metaField: "user_id",
+    granularity: "seconds",
+  },
 })
 export class LoginHistorySchemaClass {
   _id!: Types.ObjectId;
