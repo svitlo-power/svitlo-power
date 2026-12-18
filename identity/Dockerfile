@@ -14,6 +14,7 @@ COPY identity/src ./identity/src
 RUN npm run build -w svitlo-power-identity
 
 FROM build AS test
+COPY .prettierrc.json ./
 WORKDIR /workspace/identity
 COPY identity/eslint.config.js ./
 COPY identity/test ./test
