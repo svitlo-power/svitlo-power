@@ -5,7 +5,8 @@
   "workspaces": [
     "shared/typescript",
     "app-back-end",
-    "processing"
+    "processing",
+    "identity"
   ],
   "scripts": {
     "dev": "concurrently -n \"BACKEND,FRONTEND\" -c \"bgBlue.bold,bgMagenta.bold\" \"npm run dev:backend\" \"npm run dev:frontend\"",
@@ -20,7 +21,8 @@
     "prepare": "node .husky/install.mjs",
     "build:shared": "npm run build -w @svitlo-power/shared-typescript",
     "build:app-back-end": "npm run build -w svitlo-power-app-back-end",
-    "build:processing": "npm run build -w svitlo-power-processing"
+    "build:processing": "npm run build -w svitlo-power-processing",
+    "build:identity": "npm run build -w svitlo-power-identity"
   },
   "devDependencies": {
     "concurrently": "^9.2.1",
@@ -43,6 +45,10 @@
     "processing/**/*.{ts,js,json}": [
       "npm --prefix processing exec -- prettier --write",
       "npm --prefix processing exec -- eslint --config processing/eslint.config.js --fix"
+    ],
+    "identity/**/*.{ts,js,json}": [
+      "npm --prefix identity exec -- prettier --write",
+      "npm --prefix identity exec -- eslint --config identity/eslint.config.js --fix"
     ],
     "shared/typescript/**/*.{ts,json}": [
       "npm --prefix shared/typescript exec -- prettier --write",
