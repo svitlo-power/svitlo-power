@@ -1,4 +1,5 @@
 const SAMPLE_SIZE = 1000;
+const BATCH_SIZE = 250;
 const NAMESPACE = "6ba7b8119dad11d180b400c04fd430c8";
 const USER_INDEXES = [
   [{ name: 1 }, { unique: true, name: "uniq_name" }],
@@ -160,6 +161,25 @@ function checksum(documents, mode, fields) {
   return hexDigest(payload);
 }
 
+function createChecksumAccumulator(mode, fields) {
+  let count = 0;
+  let state = "";
+  return {
+    update(document) {
+      count += 1;
+      if (mode === "sample" && count > SAMPLE_SIZE) return;
+      const selected = {};
+      for (const field of fields) {
+        if (field in document) selected[field] = document[field];
+      }
+      state = hexDigest(`${state}\n${canonicalJson(selected)}`);
+    },
+    digest() {
+      return state;
+    },
+  };
+}
+
 function hexDigest(value) {
   return bytesToHex(sha1(new TextEncoder().encode(value)));
 }
@@ -219,6 +239,150 @@ function getSortedDocuments(collection) {
   return collection.find({}).sort({ _id: 1 }).toArray();
 }
 
+async function* iterateSortedDocuments(collection) {
+  const cursor = collection.find({}).sort({ _id: 1 });
+  while (await cursor.hasNext()) {
+    yield await cursor.next();
+  }
+}
+
+async function summarizeHistory(collection, sourceUserIds, anomalies, source) {
+  const fields = new Set();
+  let count = 0;
+  for await (const row of iterateSortedDocuments(collection)) {
+    count += 1;
+    for (const field of Object.keys(row)) fields.add(field);
+    if (
+      !(row.login_time instanceof Date) ||
+      Number.isNaN(row.login_time.getTime())
+    ) {
+      anomalies.push(
+        `${source} login_history row ${idKey(row._id)} has invalid login_time`,
+      );
+    }
+    if (source === "Source" && !sourceUserIds.has(idKey(row.user_id))) {
+      anomalies.push(
+        `${source} login_history row ${idKey(row._id)} refers to an unknown user`,
+      );
+    }
+  }
+  return { count, fields };
+}
+
+async function checksumSortedCollection(collection, mode, fields) {
+  const accumulator = createChecksumAccumulator(mode, fields);
+  for await (const document of iterateSortedDocuments(collection)) {
+    accumulator.update(document);
+  }
+  return accumulator.digest();
+}
+
+function compareIds(left, right) {
+  const leftIsObjectId = left && typeof left.toHexString === "function";
+  const rightIsObjectId = right && typeof right.toHexString === "function";
+  const typeOrder = (value, isObjectId) => {
+    if (typeof value === "number") return 1;
+    if (typeof value === "string") return 3;
+    if (isObjectId) return 7;
+    if (value instanceof Date) return 9;
+    return 100;
+  };
+  const leftType = typeOrder(left, leftIsObjectId);
+  const rightType = typeOrder(right, rightIsObjectId);
+  if (leftType !== rightType) return leftType - rightType;
+  const leftValue = leftIsObjectId ? left.toHexString() : canonicalJson(left);
+  const rightValue = rightIsObjectId
+    ? right.toHexString()
+    : canonicalJson(right);
+  return leftValue.localeCompare(rightValue);
+}
+
+async function compareHistory(sourceCollection, targetCollection) {
+  const sourceIterator =
+    iterateSortedDocuments(sourceCollection)[Symbol.asyncIterator]();
+  const targetIterator =
+    iterateSortedDocuments(targetCollection)[Symbol.asyncIterator]();
+  let source = await sourceIterator.next();
+  let target = await targetIterator.next();
+  let plannedInserts = 0;
+  let previousTargetId;
+  const anomalies = [];
+
+  while (!source.done || !target.done) {
+    if (target.done) {
+      plannedInserts += 1;
+      source = await sourceIterator.next();
+      continue;
+    }
+    if (source.done) {
+      const targetId = idKey(target.value._id);
+      if (targetId === previousTargetId) {
+        anomalies.push(
+          `Target login_history contains duplicate _id ${targetId}`,
+        );
+      }
+      previousTargetId = targetId;
+      target = await targetIterator.next();
+      continue;
+    }
+
+    const targetId = idKey(target.value._id);
+    if (targetId === previousTargetId) {
+      anomalies.push(`Target login_history contains duplicate _id ${targetId}`);
+    }
+    previousTargetId = targetId;
+
+    const order = compareIds(source.value._id, target.value._id);
+    if (order < 0) {
+      plannedInserts += 1;
+      source = await sourceIterator.next();
+    } else if (order > 0) {
+      target = await targetIterator.next();
+    } else {
+      if (canonicalJson(source.value) !== canonicalJson(target.value)) {
+        anomalies.push(
+          `login_history row ${idKey(source.value._id)} differs in target; time-series rows cannot be updated`,
+        );
+      }
+      source = await sourceIterator.next();
+      target = await targetIterator.next();
+    }
+  }
+  return { plannedInserts, anomalies };
+}
+
+async function insertMissingHistory(sourceCollection, targetCollection) {
+  const sourceIterator =
+    iterateSortedDocuments(sourceCollection)[Symbol.asyncIterator]();
+  const targetIterator =
+    iterateSortedDocuments(targetCollection)[Symbol.asyncIterator]();
+  let source = await sourceIterator.next();
+  let target = await targetIterator.next();
+  let batch = [];
+  const flushBatch = async () => {
+    for (const row of batch) await targetCollection.insertOne(row);
+    batch = [];
+  };
+
+  while (!source.done) {
+    while (!target.done && compareIds(target.value._id, source.value._id) < 0) {
+      target = await targetIterator.next();
+    }
+    if (target.done || compareIds(source.value._id, target.value._id) < 0) {
+      batch.push(source.value);
+      if (batch.length === BATCH_SIZE) await flushBatch();
+    } else if (canonicalJson(source.value) !== canonicalJson(target.value)) {
+      throw new Error(
+        `login_history row ${idKey(source.value._id)} changed after preflight; time-series rows are append-only`,
+      );
+    } else {
+      target = await targetIterator.next();
+    }
+    source = await sourceIterator.next();
+  }
+  await flushBatch();
+}
+
 function collectionExists(database, name) {
   return database.getCollectionNames().includes(name);
 }
@@ -270,10 +434,7 @@ async function runMigration(sourceDb, targetDb, options) {
   const anomalies = [];
   const sourceUsers = await getSortedDocuments(sourceDb.users);
   const targetUsers = await getSortedDocuments(targetDb.users);
-  const sourceHistory = await getSortedDocuments(sourceDb.login_history);
-  const targetHistory = collectionExists(targetDb, "login_history")
-    ? await getSortedDocuments(targetDb.login_history)
-    : [];
+  const targetHasHistory = collectionExists(targetDb, "login_history");
   if (collectionExists(targetDb, "login_history")) {
     const historyInfo = targetDb
       .getCollectionInfos({ name: "login_history" })
@@ -287,22 +448,20 @@ async function runMigration(sourceDb, targetDb, options) {
     }
   }
   const sourceUserIds = new Set(sourceUsers.map((user) => idKey(user._id)));
-
-  for (const row of sourceHistory) {
-    if (
-      !(row.login_time instanceof Date) ||
-      Number.isNaN(row.login_time.getTime())
-    ) {
-      anomalies.push(
-        `Source login_history row ${idKey(row._id)} has invalid login_time`,
-      );
-    }
-    if (!sourceUserIds.has(idKey(row.user_id))) {
-      anomalies.push(
-        `Source login_history row ${idKey(row._id)} refers to an unknown user`,
-      );
-    }
-  }
+  const sourceHistory = await summarizeHistory(
+    sourceDb.login_history,
+    sourceUserIds,
+    anomalies,
+    "Source",
+  );
+  const targetHistory = targetHasHistory
+    ? await summarizeHistory(
+        targetDb.login_history,
+        sourceUserIds,
+        anomalies,
+        "Target",
+      )
+    : { count: 0, fields: new Set() };
 
   const sourceCheck = inspectUsers(sourceUsers, "Source", anomalies);
   const targetCheck = inspectUsers(targetUsers, "Target", anomalies);
@@ -311,9 +470,7 @@ async function runMigration(sourceDb, targetDb, options) {
     ...sourceUsers.flatMap((user) => Object.keys(user)),
     "sub",
   ]);
-  const sourceHistoryFields = new Set(
-    sourceHistory.flatMap((row) => Object.keys(row)),
-  );
+  const sourceHistoryFields = sourceHistory.fields;
   const expectedUsers = sourceUsers.map((user) => mergeUser(user));
   const sourceUserChecksum = checksum(
     expectedUsers,
@@ -325,16 +482,18 @@ async function runMigration(sourceDb, targetDb, options) {
     options.checksum,
     sourceUserFields,
   );
-  const sourceHistoryChecksum = checksum(
-    sourceHistory,
+  const sourceHistoryChecksum = await checksumSortedCollection(
+    sourceDb.login_history,
     options.checksum,
     sourceHistoryFields,
   );
-  const targetHistoryChecksum = checksum(
-    targetHistory,
-    options.checksum,
-    sourceHistoryFields,
-  );
+  const targetHistoryChecksum = targetHasHistory
+    ? await checksumSortedCollection(
+        targetDb.login_history,
+        options.checksum,
+        sourceHistoryFields,
+      )
+    : checksum([], options.checksum, sourceHistoryFields);
 
   const targetUsersById = new Map(
     targetUsers.map((user) => [idKey(user._id), user]),
@@ -390,35 +549,23 @@ async function runMigration(sourceDb, targetDb, options) {
     );
   }
 
-  const targetHistoryById = new Map(
-    targetHistory.map((row) => [idKey(row._id), row]),
-  );
-  if (targetHistoryById.size !== targetHistory.length) {
-    anomalies.push("Target login_history contains duplicate _id values");
-  }
-  let plannedHistoryWrites = 0;
-  for (const row of sourceHistory) {
-    const existing = targetHistoryById.get(idKey(row._id));
-    if (!existing) plannedHistoryWrites += 1;
-    else if (canonicalJson(existing) !== canonicalJson(row)) {
-      anomalies.push(
-        `login_history row ${idKey(row._id)} differs in target; time-series rows cannot be updated`,
-      );
-    }
-  }
+  const historyPlan = targetHasHistory
+    ? await compareHistory(sourceDb.login_history, targetDb.login_history)
+    : { plannedInserts: sourceHistory.count, anomalies: [] };
+  anomalies.push(...historyPlan.anomalies);
 
   const report = {
     mode: options.mode,
     dryRun: options.dryRun,
     checksumMode: options.checksum,
-    source: { users: sourceUsers.length, login_history: sourceHistory.length },
+    source: { users: sourceUsers.length, login_history: sourceHistory.count },
     targetBefore: {
       users: targetUsers.length,
-      login_history: targetHistory.length,
+      login_history: targetHistory.count,
     },
     plannedWrites: {
       users: plannedUserWrites,
-      login_history: plannedHistoryWrites,
+      login_history: historyPlan.plannedInserts,
     },
     duplicateKeys: {
       name:
@@ -479,35 +626,36 @@ async function runMigration(sourceDb, targetDb, options) {
       { upsert: true },
     );
   }
-  for (const row of sourceHistory) {
-    if (!targetHistoryById.has(idKey(row._id))) {
-      await targetDb.login_history.insertOne(row);
-    }
-  }
+  await insertMissingHistory(sourceDb.login_history, targetDb.login_history);
 
   const verifiedUsers = await getSortedDocuments(targetDb.users);
-  const verifiedHistory = await getSortedDocuments(targetDb.login_history);
   const userChecksumAfter = checksum(
     verifiedUsers,
     options.checksum,
     sourceUserFields,
   );
-  const historyChecksumAfter = checksum(
-    verifiedHistory,
+  const historyChecksumAfter = await checksumSortedCollection(
+    targetDb.login_history,
     options.checksum,
     sourceHistoryFields,
+  );
+  const verifiedHistory = await summarizeHistory(
+    targetDb.login_history,
+    sourceUserIds,
+    [],
+    "Target",
   );
   const parity = {
     users:
       verifiedUsers.length === sourceUsers.length &&
       userChecksumAfter === sourceUserChecksum,
     login_history:
-      verifiedHistory.length === sourceHistory.length &&
+      verifiedHistory.count === sourceHistory.count &&
       historyChecksumAfter === sourceHistoryChecksum,
   };
   report.targetAfter = {
     users: verifiedUsers.length,
-    login_history: verifiedHistory.length,
+    login_history: verifiedHistory.count,
   };
   report.verification = {
     users: {
@@ -517,7 +665,7 @@ async function runMigration(sourceDb, targetDb, options) {
     },
     login_history: {
       checksum: historyChecksumAfter,
-      countParity: verifiedHistory.length === sourceHistory.length,
+      countParity: verifiedHistory.count === sourceHistory.count,
       checksumParity: historyChecksumAfter === sourceHistoryChecksum,
     },
     parity,

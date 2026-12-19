@@ -38,13 +38,26 @@ class FakeCollection {
   }
 
   find() {
+    let documents: Record<string, unknown>[] = [];
+    let position = 0;
     return {
-      sort: () => ({
-        toArray: async () =>
-          [...this.documents].sort((a, b) =>
-            String(a._id).localeCompare(String(b._id)),
-          ),
-      }),
+      sort: () => {
+        documents = [...this.documents].sort((a, b) =>
+          String(a._id).localeCompare(String(b._id)),
+        );
+        return {
+          toArray: async () => {
+            assert.notEqual(
+              this.name,
+              "login_history",
+              "login_history should be streamed, not materialized",
+            );
+            return documents;
+          },
+          hasNext: async () => position < documents.length,
+          next: async () => documents[position++],
+        };
+      },
     };
   }
 
