@@ -1,10 +1,12 @@
 import {
+  BadRequestException,
   ConflictException,
   Inject,
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
 import { ConfigType } from "@nestjs/config";
+import { OBJECT_ID_PATTERN } from "@svitlo-power/shared-typescript";
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { identityConfig } from "../config/identity.config.js";
 import {
@@ -131,11 +133,16 @@ export class InternalUsersService {
   async deleteReporterToken(id: string) {
     const user = await this.users.findById(id);
     if (!user) throw new NotFoundException("User not found");
-    await this.users.saveApiKey(id, null);
+    if (!(await this.users.saveApiKey(id, null))) {
+      throw new NotFoundException("User not found");
+    }
     return { success: true };
   }
 
   async getLoginHistory(userId: string): Promise<LoginHistoryEntry[]> {
+    if (!OBJECT_ID_PATTERN.test(userId)) {
+      throw new BadRequestException("Invalid user ID");
+    }
     return this.loginHistory.findByUserId(userId);
   }
 

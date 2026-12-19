@@ -31,9 +31,11 @@ describe("Identity internal user API", () => {
   let users: IdentityUserRecord[];
   let loginEvents: LoginHistoryEntry[];
   let nextId: number;
+  let failApiKeySave: boolean;
 
   before(async () => {
     nextId = 1;
+    failApiKeySave = false;
     users = [
       {
         id: userId,
@@ -114,6 +116,7 @@ describe("Identity internal user API", () => {
         return true;
       },
       async saveApiKey(id: string, apiKey: string | null) {
+        if (failApiKeySave) return false;
         const user = users.find((item) => item.id === id && item.isActive);
         if (!user) return false;
         user.apiKey = apiKey;
@@ -290,6 +293,22 @@ describe("Identity internal user API", () => {
     assert.equal(deleteResponse.status, 200);
   });
 
+  it("reports failure when a reporter token cannot be deleted", async () => {
+    failApiKeySave = true;
+    try {
+      const response = await fetch(
+        `${baseUrl}/internal/v1/users/${userId}/reporter-token`,
+        {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${internalToken}` },
+        },
+      );
+      assert.equal(response.status, 404);
+    } finally {
+      failApiKeySave = false;
+    }
+  });
+
   it("supports profile, lookup, update, and login-history contracts", async () => {
     const profile = await get(
       "/internal/v1/users/by-name/admin@example.com",
@@ -340,5 +359,13 @@ describe("Identity internal user API", () => {
     assert.equal(entry.userId, userId);
     assert.equal(entry.ipAddress, "127.0.0.1");
     assert.equal(entry.loginTime, "2026-12-19T10:00:00.000Z");
+  });
+
+  it("rejects malformed user IDs on login-history queries", async () => {
+    const response = await get(
+      "/internal/v1/users/not-an-object-id/login-history",
+      internalToken,
+    );
+    assert.equal(response.status, 400);
   });
 });
