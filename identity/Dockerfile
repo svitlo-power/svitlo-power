@@ -19,6 +19,7 @@ COPY .prettierrc.json ./
 WORKDIR /workspace/identity
 COPY identity/eslint.config.js ./
 COPY identity/test ./test
+COPY identity/scripts ./scripts
 CMD ["sh", "-c", "npm run lint && npm run format:check && npm test"]
 
 FROM node:24-bookworm-slim AS prod-deps

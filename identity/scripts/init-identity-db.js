@@ -65,6 +65,14 @@ identityDb.users.createIndex(
   { password_reset_token: 1 },
   { sparse: true, name: "idx_password_reset_token" },
 );
+identityDb.users.createIndex(
+  { api_key: 1 },
+  {
+    unique: true,
+    name: "uniq_api_key",
+    partialFilterExpression: { api_key: { $type: "string" } },
+  },
+);
 
 // Ensure login_history exists as a timeseries collection before indexing it.
 try {

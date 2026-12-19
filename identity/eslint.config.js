@@ -16,8 +16,11 @@ export default tseslint.config(
     languageOptions: {
       globals: {
         db: "readonly",
+        Mongo: "readonly",
         print: "readonly",
         process: "readonly",
+        quit: "readonly",
+        TextEncoder: "readonly",
       },
     },
   },

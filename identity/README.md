@@ -52,6 +52,76 @@ mongosh "$IDENTITY_MONGO_URI" \
   --file identity/scripts/verify-identity-db-isolation.js
 ```
 
+## Migrating users and login history
+
+This migration is a manual operational script intended to be run by a
+privileged operator with read access to the source and write access to the
+Identity database. Never run it from application startup, deployment, or CI.
+It never writes to the source. The operator's `mongosh` session must already
+be connected to the MongoDB container with an account that can read the source
+and write the target. No source or target URI is needed: set both database
+names in the script configuration and it selects them on the current
+connection.
+
+```bash
+# Open mongosh inside the standalone MongoDB container. --password prompts.
+docker exec -it <mongo_container_name> \
+  mongosh --username <migration_user> --password --authenticationDatabase admin
+```
+
+Edit `sourceDatabase` and `targetDatabase` in the configuration block at the
+top of [`scripts/migrate-identity-data.js`](./scripts/migrate-identity-data.js),
+then paste the complete script into the authenticated mongosh prompt. It uses
+full checksums and runs as a dry run by default:
+
+```javascript
+// Paste the complete migration script here after setting both database names.
+```
+
+The script prints a report without writing data. Resolve any reported
+anomalies, then apply the backfill in the same shell:
+
+```javascript
+IDENTITY_MIGRATION_OPTIONS.dryRun = false;
+main();
+```
+
+Before cutover, run delta sync in that shell to reconcile modified users and
+append new login-history rows:
+
+```javascript
+IDENTITY_MIGRATION_OPTIONS.mode = "delta";
+main();
+```
+
+Set `IDENTITY_MIGRATION_OPTIONS.checksum = "sample"` before running to compare
+the first 1,000 documents sorted by `_id`; full checksums are the default. The
+JSON report includes source and target counts, planned writes, duplicate-key
+checks, schema anomalies, password hash formats, required indexes, and
+checksums. Dry-run does not create collections or indexes and does not write
+documents.
+
+Delta mode scans the complete source and reconciles by `_id`, so it finds
+modified users and appended login rows without a timestamp watermark. User
+records are upserted with their original `_id`; the immutable OIDC `sub` is a
+UUIDv5 derived from that ID. Existing bcrypt hashes are retained and upgraded
+to Argon2id by Identity after a successful login. Unsupported hash formats and
+duplicate `name`, `sub`, or non-null `api_key` values fail preflight.
+
+`login_history` remains a MongoDB time-series collection. MongoDB does not
+support upserts or unique indexes on time-series collections, so the script
+preserves each source `_id` on insert and checks for an existing `_id` before
+inserting. Existing rows are append-only: a changed row is reported as an
+error rather than overwritten. Run only one migration at a time. The
+`user_id`/`login_time` query index is recreated; uniqueness of time-series
+`_id` values is not enforced by MongoDB.
+
+Runbook: dry-run the backfill, resolve reported anomalies, apply the backfill,
+run delta sync before cutover, and require matching counts and full checksums
+in the final report. For rollback, leave the legacy collections untouched and
+route reads back to `svitlo_power`; re-sync the Identity target after resolving
+any target-only records.
+
 ## Private user API
 
 The versioned `/internal/v1` user and login-history routes require
