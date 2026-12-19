@@ -50,6 +50,7 @@ import { TriggersModule } from "./triggers/triggers.module.js";
           redact: {
             paths: [
               "req.headers.authorization",
+              "req.headers.x-internal-token",
               "req.headers.x-request-id",
               "req.body.token",
             ],
