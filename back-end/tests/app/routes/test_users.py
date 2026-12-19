@@ -81,6 +81,47 @@ class TestUsersRoute:
 
         app.dependency_overrides.clear()
 
+    def test_get_users_from_identity_without_admin_flag(self):
+        app = FastAPI()
+        register(app)
+
+        users_service = MagicMock()
+        users_service.get_users = AsyncMock()
+        injector = MagicMock()
+        injector.get = MagicMock(return_value=users_service)
+        app.state.injector = injector
+        app.dependency_overrides[jwt_required] = lambda: {"sub": "admin"}
+        client = TestClient(app)
+        identity_users = [
+            {
+                "id": "507f1f77bcf86cd799439011",
+                "name": "reporter",
+                "isActive": True,
+                "isReporter": True,
+                "hasApiKey": False,
+                "reportMode": "event",
+            }
+        ]
+
+        with patch(
+            "app.routes.users.feature_flags.is_enabled",
+            side_effect=lambda flag: flag == FeatureFlag.USERS_VIA_IDENTITY,
+        ), patch(
+            "app.routes.users.call_identity",
+            new_callable=AsyncMock,
+            return_value=identity_users,
+        ):
+            response = client.post("/api/users/users")
+
+        assert response.status_code == 200
+        data = response.json()
+        assert len(data) == 1
+        assert data[0]["name"] == "reporter"
+        assert data[0]["isReporter"] is True
+        assert "isAdmin" not in data[0]
+        users_service.get_users.assert_not_awaited()
+        app.dependency_overrides.clear()
+
     def test_get_login_history_success(self):
         """Test get_login_history returns login history."""
         app = FastAPI()

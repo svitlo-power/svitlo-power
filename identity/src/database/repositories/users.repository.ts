@@ -25,7 +25,6 @@ export interface UserListFilters {
   name?: string;
   isActive?: boolean;
   isReporter?: boolean;
-  isAdmin?: boolean;
 }
 
 export interface NewIdentityUser {
@@ -94,7 +93,6 @@ export class UsersRepository {
     if (filters.isActive !== undefined) query.is_active = filters.isActive;
     if (filters.isReporter !== undefined)
       query.is_reporter = filters.isReporter;
-    if (filters.isAdmin !== undefined) query.is_admin = filters.isAdmin;
 
     const docs = await this.model.find(query).lean().exec();
     return docs.map(toRecord);

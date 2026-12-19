@@ -147,7 +147,7 @@ describe("OIDC integration flows (Discovery, JWKS, PKCE, Client Credentials, Tok
       password: pwHash,
       isActive: true,
       isReporter: false,
-      isAdmin: true,
+      isAdmin: false,
       apiKey: null,
       reportMode: null,
       lastLoginAt: null,

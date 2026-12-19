@@ -74,8 +74,7 @@ describe("Identity internal user API", () => {
             (filters.isActive === undefined ||
               user.isActive === filters.isActive) &&
             (filters.isReporter === undefined ||
-              user.isReporter === filters.isReporter) &&
-            (filters.isAdmin === undefined || user.isAdmin === filters.isAdmin),
+              user.isReporter === filters.isReporter),
         );
       },
       async createUser(data: NewIdentityUser) {
@@ -222,6 +221,7 @@ describe("Identity internal user API", () => {
     assert.equal(user.id, userId);
     assert.equal(user.hasApiKey, true);
     assert.equal("apiKey" in user, false);
+    assert.equal("isAdmin" in user, false);
     assert.equal("password" in user, false);
     assert.equal("password_reset_token" in user, false);
   });
@@ -247,7 +247,6 @@ describe("Identity internal user API", () => {
       isActive: true,
       isReporter: false,
       reportMode: null,
-      isAdmin: true,
     });
     assert.equal(response.status, 201);
     const created = (await response.json()) as {
@@ -270,6 +269,7 @@ describe("Identity internal user API", () => {
       reportMode: "ping",
     });
     const { id } = (await created.json()) as { id: string };
+    assert.equal(users.find((user) => user.id === id)?.isAdmin, false);
     const tokenResponse = await post(
       `/internal/v1/users/${id}/reporter-token`,
       {},

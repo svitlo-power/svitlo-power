@@ -32,7 +32,6 @@ def register(app: FastAPI):
                     name=user["name"],
                     isActive=user["isActive"],
                     isReporter=user["isReporter"],
-                    isAdmin=user["isAdmin"],
                     apiKey=None,
                     hasApiKey=user["hasApiKey"],
                     reportMode=user["reportMode"],
