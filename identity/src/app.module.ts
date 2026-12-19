@@ -8,6 +8,7 @@ import {
 } from "./config/identity.config.js";
 import { DatabaseModule } from "./database/database.module.js";
 import { HealthModule } from "./health/health.module.js";
+import { InternalUsersModule } from "./internal/internal-users.module.js";
 import { MetricsModule } from "./metrics/metrics.module.js";
 import { OidcModule } from "./oidc/oidc.module.js";
 
@@ -64,6 +65,7 @@ import { OidcModule } from "./oidc/oidc.module.js";
     MetricsModule,
     DatabaseModule,
     HealthModule,
+    InternalUsersModule,
     OidcModule,
   ],
 })

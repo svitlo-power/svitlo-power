@@ -71,18 +71,26 @@ permissions); Identity links to those records using a stable OIDC subject
 (`sub`) and does not become an alternative owner of domain data. Neither BFF
 accesses MongoDB.
 
-The admin and app BFFs integrate with OIDC and enforce access to their own
-routes. BFF-to-Processing requests carry two distinct proofs: (1) service
-identity, preferably mTLS/workload identity on the private network; and (2) a
-short-lived, verifiable OIDC user access token or delegated actor token with
-Processing as its audience. If token exchange is supported, use it to obtain a
-least-privilege delegated token; otherwise pass the user's signed access token
-for Processing to validate alongside the service identity. Do not forward
+The admin back end integrates with OIDC for administrator sessions and
+delegated Processing calls. The app back end uses Identity as a confidential
+service client to obtain a short-lived access token for its Processing calls;
+it does not authenticate public or mobile callers as Identity users or forward
+an end-user identity. Public web and mobile access remain anonymous and
+continue using the existing `X-App-Token` contract.
+
+Authenticate each BFF-to-Processing request with its own service identity. The
+app back end uses an Identity-issued client-credentials token with Processing
+as its audience and only the scopes required by its APIs. The admin back end
+also presents the administrator's short-lived, verifiable OIDC access token
+or a least-privilege delegated token with Processing as its audience. Use
+mTLS/workload identity as defense in depth where available. Do not forward
 browser cookies or trust caller-supplied user IDs, roles, or headers.
-Processing validates issuer, audience, expiry, and relevant claims, resolves
-the OIDC subject to its domain user/bindings, and authorizes each domain
-operation. Keep service-to-service authentication distinct from the acting
-user's identity.
+Processing validates issuer, audience, expiry, client identity, and relevant
+claims. For admin operations it resolves the OIDC subject to its domain
+user/bindings and authorizes the operation; app-back-end requests are
+authorized as the app-back-end service and carry no delegated user identity.
+Keep service-to-service authentication distinct from the acting user's
+identity.
 
 ### Administrative operations and message preview
 
@@ -210,10 +218,10 @@ flowchart LR
     Identity[NestJS Identity Service / OIDC provider]
     Identity -.->|identity writes + scoped read-only bindings| Mongo
     AdminUI[Admin UI: admin.svitlo-power.pp.ua] -->|user API| AdminAPI[Admin back end]
-    AdminAPI <-->|login / token validation| Identity
-    AppAPI[App back end] <-->|login / token validation| Identity
+    AdminAPI <-->|admin login / delegated token| Identity
+    AppAPI[App back end] -->|client credentials / service token| Identity
     AdminAPI -->|HTTP: service identity + delegated user token| Processor
-    AppAPI -->|HTTP: service identity + delegated user token| Processor
+    AppAPI -->|HTTP: service identity only| Processor
     Processor -->|result / domain error| AdminAPI
     AdminAPI -->|admin API response| AdminUI
     AdminAPI -->|preview request| Processor
@@ -225,7 +233,7 @@ flowchart LR
     AppAPI -->|cache miss: request refresh/read| Processor
     AdminAPI -->|admin API + SSE| AdminUI
     AppAPI -->|public API + SSE| PublicUI[svitlo-power.pp.ua]
-    AppAPI -->|mobile API| Mobile[Mobile app]
+    AppAPI -->|mobile API: anonymous + X-App-Token| Mobile[Mobile app]
 ```
 
 ### Host and API routing
@@ -262,10 +270,17 @@ operations require admin authorization regardless of the hostname.
   narrowly scoped read access to existing user-binding records for account
   linking; Processing remains their sole owner and writer. Neither BFF accesses
   MongoDB directly.
-- Authenticate BFF-to-Processing requests with service identity (preferably
-  mTLS/workload identity) and a separate, short-lived OIDC user/delegated token
-  whose audience is Processing. Processing validates both, resolves the OIDC
-  subject to its domain bindings, and makes authorization decisions.
+- Authenticate the app back end to Identity as a confidential OIDC client
+  using client credentials. Its short-lived Processing-audience token proves
+  service identity only; it does not represent a public or mobile user.
+- Authenticate the admin back end to Processing with service identity and a
+  separate, short-lived OIDC user/delegated token whose audience is Processing.
+  Processing validates both, resolves the OIDC subject to its domain bindings,
+  and makes authorization decisions. Use mTLS/workload identity as defense in
+  depth where available.
+- Keep public web and mobile caller authentication unchanged: anonymous access
+  with the existing `X-App-Token` contract. Do not expose app-back-end client
+  credentials to those callers.
 - Internal processor APIs use language-neutral, versioned JSON contracts
   described with OpenAPI and JSON Schema. Do not make the API contract depend
   on Python packages, Python-specific serialization, MongoDB documents, or
@@ -353,6 +368,8 @@ operations require admin authorization regardless of the hostname.
 2. Define versioned OpenAPI contracts for processor-owned admin queries,
    mutations, and message preview. Add service authentication, authorization,
    actor/audit context, and contract tests before routing the UI through them.
+   Configure separate Identity clients for the admin and app back ends; the
+   app back end uses client credentials without delegated user identity.
 3. Extract MongoDB domain access, polling, station synchronization, dashboard
    projection, cleanup, and scheduled message ownership into
    `core/processing/`. Ensure there is only one active scheduler.
@@ -377,5 +394,6 @@ operations require admin authorization regardless of the hostname.
 - What exact source-change signals or polling intervals are available from the
   upstream APIs, and what operational stale-data alert threshold follows from
   their expected update cadence?
-- Which standards-compliant NestJS OIDC provider implementation will be used,
-  and does it support token exchange for delegated BFF-to-Processing calls?
+- Does the selected OIDC provider support token exchange for delegated
+  admin-BFF-to-Processing calls, and which least-privilege scopes should the
+  app-back-end client receive?

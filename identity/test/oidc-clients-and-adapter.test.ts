@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import bcrypt from "bcryptjs";
 import { describe, it } from "node:test";
 import type { AdapterPayload } from "oidc-provider";
 import { identityConfig } from "../src/config/identity.config.js";
@@ -11,7 +12,11 @@ import {
   createMongoOidcAdapter,
   type OidcPayloadStore,
 } from "../src/oidc/mongo-oidc.adapter.js";
-import { hashPassword, verifyPassword } from "../src/oidc/password.js";
+import {
+  hashPassword,
+  needsPasswordRehash,
+  verifyPassword,
+} from "../src/oidc/password.js";
 
 function createInMemoryStore(): OidcPayloadStore {
   const rows = new Map<
@@ -165,10 +170,19 @@ describe("MongoOidcAdapter", () => {
 });
 
 describe("password helper", () => {
-  it("hashes and verifies passwords with bcrypt", async () => {
+  it("hashes new passwords with Argon2id", async () => {
     const hash = await hashPassword("super-secret-pw");
+    assert.match(hash, /^\$argon2id\$/);
+    assert.equal(needsPasswordRehash(hash), false);
     assert.equal(await verifyPassword("super-secret-pw", hash), true);
     assert.equal(await verifyPassword("wrong-pw", hash), false);
     assert.equal(await verifyPassword("", hash), false);
+  });
+
+  it("verifies migrated bcrypt hashes and marks them for rehash", async () => {
+    const migratedHash = await bcrypt.hash("legacy-password", 4);
+    assert.equal(await verifyPassword("legacy-password", migratedHash), true);
+    assert.equal(await verifyPassword("wrong-password", migratedHash), false);
+    assert.equal(needsPasswordRehash(migratedHash), true);
   });
 });

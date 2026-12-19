@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
+import bcrypt from "bcryptjs";
 import type { AddressInfo } from "node:net";
 import { after, before, describe, it } from "node:test";
 import { ConfigModule } from "@nestjs/config";
@@ -26,7 +27,6 @@ import {
 import { InteractionController } from "../src/oidc/interaction.controller.js";
 import type { OidcPayloadStore } from "../src/oidc/mongo-oidc.adapter.js";
 import { OIDC_PAYLOAD_STORE, OidcService } from "../src/oidc/oidc.service.js";
-import { hashPassword } from "../src/oidc/password.js";
 
 function createInMemoryStore(): OidcPayloadStore {
   const rows = new Map<
@@ -139,7 +139,7 @@ describe("OIDC integration flows (Discovery, JWKS, PKCE, Client Credentials, Tok
   let userIdToken = "";
 
   before(async () => {
-    const pwHash = await hashPassword(userPassword);
+    const pwHash = await bcrypt.hash(userPassword, 12);
     testUser = {
       id: "507f1f77bcf86cd799439011",
       sub: "11111111-2222-3333-4444-555555555555",
@@ -162,6 +162,9 @@ describe("OIDC integration flows (Discovery, JWKS, PKCE, Client Credentials, Tok
         name === testUser.name ? testUser : null,
       recordLogin: async (userId: string) => {
         if (userId === testUser.id) testUser.lastLoginAt = new Date();
+      },
+      updatePasswordHash: async (userId: string, password: string) => {
+        if (userId === testUser.id) testUser.password = password;
       },
     };
     const fakeLoginHistoryRepo = {
@@ -327,6 +330,7 @@ describe("OIDC integration flows (Discovery, JWKS, PKCE, Client Credentials, Tok
     assert.equal(nextRes.status, 303);
     assert.equal(loginEvents.length, 1);
     assert.equal(loginEvents[0].userId, testUser.id);
+    assert.ok(testUser.password?.startsWith("$argon2id$"));
 
     // Follow internal redirects (resume /auth, optional consent prompt) until callback URL
     let callbackLocation = "";
