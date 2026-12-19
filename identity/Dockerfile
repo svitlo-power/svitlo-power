@@ -3,7 +3,8 @@ WORKDIR /workspace
 COPY package.json package-lock.json ./
 COPY shared/typescript/package.json ./shared/typescript/
 COPY identity/package.json ./identity/
-RUN npm ci --ignore-scripts -w @svitlo-power/shared-typescript -w svitlo-power-identity
+RUN npm ci --ignore-scripts -w @svitlo-power/shared-typescript -w svitlo-power-identity \
+    && npm rebuild argon2 -w svitlo-power-identity
 
 FROM deps AS build
 COPY shared/typescript/tsconfig.json shared/typescript/tsconfig.build.json ./shared/typescript/
@@ -26,6 +27,7 @@ COPY package.json package-lock.json ./
 COPY shared/typescript/package.json ./shared/typescript/
 COPY identity/package.json ./identity/
 RUN npm ci --omit=dev --ignore-scripts -w svitlo-power-identity \
+    && npm rebuild argon2 -w svitlo-power-identity \
     && mkdir -p identity/node_modules
 
 FROM node:24-bookworm-slim AS runtime

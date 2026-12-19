@@ -3,7 +3,11 @@ import type { Request, Response } from "express";
 import { LoginHistoryRepository } from "../database/repositories/login-history.repository.js";
 import { UsersRepository } from "../database/repositories/users.repository.js";
 import { OidcService } from "./oidc.service.js";
-import { verifyPassword } from "./password.js";
+import {
+  hashPassword,
+  needsPasswordRehash,
+  verifyPassword,
+} from "./password.js";
 
 /**
  * Minimal interaction endpoints for `oidc-provider` Authorization Code + PKCE.
@@ -51,11 +55,21 @@ export class InteractionController {
     const password = typeof body.password === "string" ? body.password : "";
 
     const user = username ? await this.users.findActiveByName(username) : null;
-    const valid = user ? await verifyPassword(password, user.password) : false;
-
-    if (!user || !valid) {
+    if (
+      !user ||
+      user.isReporter ||
+      !user.password ||
+      !(await verifyPassword(password, user.password))
+    ) {
       res.status(401).type("html").send(renderLoginHtml(details.uid, true));
       return;
+    }
+
+    if (needsPasswordRehash(user.password)) {
+      await this.users.updatePasswordHash(
+        user.id,
+        await hashPassword(password),
+      );
     }
 
     await this.users.recordLogin(user.id);

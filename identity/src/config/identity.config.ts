@@ -78,6 +78,10 @@ export interface IdentityConfiguration {
   adminBffClientSecret: string;
   processingClientSecret: string;
   processingAudience: string;
+  /** Shared secret required by internal service-to-service routes. */
+  internalApiToken: string;
+  /** Shared HS256 secret used to mint legacy-compatible reporter JWTs. */
+  jwtSecretKey: string;
   /** Short-lived access token TTL for exchanged/service tokens (seconds). */
   accessTokenTtlSeconds: number;
   refreshTokenTtlSeconds: number;
@@ -117,6 +121,12 @@ export function validateEnvironment(
       throw new Error(
         "IDENTITY_PROCESSING_CLIENT_SECRET is required in production",
       );
+    }
+    if (!String(env.INTERNAL_API_TOKEN ?? "").trim()) {
+      throw new Error("INTERNAL_API_TOKEN is required in production");
+    }
+    if (!String(env.JWT_SECRET_KEY ?? "").trim()) {
+      throw new Error("JWT_SECRET_KEY is required in production");
     }
   }
 
@@ -183,6 +193,8 @@ export const identityConfig = registerAs(
         "dev-processing-secret-change-me",
       processingAudience:
         process.env.IDENTITY_PROCESSING_AUDIENCE ?? "processing",
+      internalApiToken: process.env.INTERNAL_API_TOKEN ?? "",
+      jwtSecretKey: process.env.JWT_SECRET_KEY ?? "",
       accessTokenTtlSeconds: Number(
         process.env.IDENTITY_ACCESS_TOKEN_TTL_SECONDS ?? 300,
       ),

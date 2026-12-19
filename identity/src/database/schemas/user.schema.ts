@@ -27,8 +27,8 @@ export class IdentityUserSchemaClass {
   name!: string;
 
   /** Password hash (bcrypt from legacy, rehashed on login when upgrading). */
-  @Prop({ type: String, required: true })
-  password!: string;
+  @Prop({ type: String, default: null })
+  password?: string | null;
 
   @Prop({ type: Boolean, default: true })
   is_active!: boolean;

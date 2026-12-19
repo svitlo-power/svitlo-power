@@ -1,0 +1,185 @@
+import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
+import { OBJECT_ID_PATTERN } from "@svitlo-power/shared-typescript";
+import { Transform } from "class-transformer";
+import {
+  IsBoolean,
+  IsDateString,
+  IsIn,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+  MinLength,
+  registerDecorator,
+  type ValidationArguments,
+  type ValidationOptions,
+} from "class-validator";
+
+function IsReportModeValid(validationOptions?: ValidationOptions) {
+  return (target: object, propertyName: string) => {
+    registerDecorator({
+      name: "isReportModeValid",
+      target: target.constructor,
+      propertyName,
+      options: validationOptions,
+      validator: {
+        validate(_value: unknown, args?: ValidationArguments) {
+          const body = args?.object as {
+            isReporter?: unknown;
+            reportMode?: unknown;
+          };
+          if (body.isReporter === true) {
+            return body.reportMode === "ping" || body.reportMode === "event";
+          }
+          return body.reportMode === undefined || body.reportMode === null;
+        },
+        defaultMessage() {
+          return "reportMode must be ping or event for reporters and null otherwise";
+        },
+      },
+    });
+  };
+}
+
+/** Safe admin read model. Stored API keys and password fields are never exposed. */
+export class UserResponseDto {
+  @ApiProperty() id!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty() isActive!: boolean;
+  @ApiProperty() isReporter!: boolean;
+  @ApiProperty() isAdmin!: boolean;
+  @ApiProperty({
+    description:
+      "Whether a reporter token is stored; the token itself is omitted.",
+  })
+  hasApiKey!: boolean;
+  @ApiProperty({ enum: ["ping", "event", null], nullable: true })
+  reportMode!: "ping" | "event" | null;
+}
+
+/** Minimal profile projection used by the back-end auth profile endpoint. */
+export class UserProfileResponseDto {
+  @ApiProperty() id!: string;
+  @ApiProperty() name!: string;
+}
+
+export class UserListQueryDto {
+  @ApiPropertyOptional({ description: "Case-insensitive name substring." })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  name?: string;
+
+  @ApiPropertyOptional({ enum: ["true", "false"] })
+  @IsOptional()
+  @Transform(({ value }) =>
+    value === "true" ? true : value === "false" ? false : value,
+  )
+  @IsBoolean()
+  isActive?: boolean;
+
+  @ApiPropertyOptional({ enum: ["true", "false"] })
+  @IsOptional()
+  @Transform(({ value }) =>
+    value === "true" ? true : value === "false" ? false : value,
+  )
+  @IsBoolean()
+  isReporter?: boolean;
+
+  @ApiPropertyOptional({ enum: ["true", "false"] })
+  @IsOptional()
+  @Transform(({ value }) =>
+    value === "true" ? true : value === "false" ? false : value,
+  )
+  @IsBoolean()
+  isAdmin?: boolean;
+}
+
+export class SaveUserRequestDto {
+  @ApiProperty({ description: "Login name." })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(255)
+  name!: string;
+
+  @ApiProperty() @IsBoolean() isActive!: boolean;
+  @ApiProperty()
+  @IsBoolean()
+  @IsReportModeValid()
+  isReporter!: boolean;
+
+  @ApiPropertyOptional({
+    enum: ["ping", "event"],
+    nullable: true,
+    description: "Required for reporters; null for other users.",
+  })
+  @IsOptional()
+  @IsIn(["ping", "event"])
+  reportMode?: "ping" | "event" | null;
+
+  @ApiPropertyOptional({
+    description: "Whether the user has administrator privileges.",
+  })
+  @IsOptional()
+  @IsBoolean()
+  isAdmin?: boolean;
+}
+
+export class UserIdResponseDto {
+  @ApiProperty() id!: string;
+  @ApiProperty({
+    nullable: true,
+    description: "One-time password-reset token for a newly-created user.",
+  })
+  resetToken!: string | null;
+}
+
+export class MutationResponseDto {
+  @ApiProperty() success!: boolean;
+  @ApiPropertyOptional() id?: string;
+}
+
+export class ReporterTokenResponseDto {
+  @ApiProperty({ description: "Newly generated reporter token." })
+  token!: string;
+}
+
+export class LoginHistoryResponseDto {
+  @ApiProperty() id!: string;
+  @ApiProperty() userId!: string;
+  @ApiProperty({ type: String, format: "date-time" })
+  loginTime!: string;
+  @ApiProperty({ nullable: true }) ipAddress!: string | null;
+}
+
+export class RecordLoginRequestDto {
+  @ApiProperty({ description: "Mongo user id." })
+  @Matches(OBJECT_ID_PATTERN)
+  userId!: string;
+
+  @ApiPropertyOptional({
+    type: String,
+    format: "date-time",
+    description: "Login timestamp; defaults to the current time.",
+  })
+  @IsOptional()
+  @IsDateString()
+  loginTime?: string;
+
+  @ApiPropertyOptional({ nullable: true, maxLength: 128 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  ipAddress?: string | null;
+}
+
+export class LookupValueDto {
+  @ApiProperty() value!: string;
+  @ApiProperty() text!: string;
+}
+
+export class InternalErrorResponseDto {
+  @ApiProperty() statusCode!: number;
+  @ApiProperty() message!: string | string[];
+  @ApiProperty() error!: string;
+}

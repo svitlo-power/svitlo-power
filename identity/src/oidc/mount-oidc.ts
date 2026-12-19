@@ -1,5 +1,5 @@
 import type { NestExpressApplication } from "@nestjs/platform-express";
-import { urlencoded, type RequestHandler } from "express";
+import { json, urlencoded, type RequestHandler } from "express";
 import type { OidcService } from "./oidc.service.js";
 
 /**
@@ -11,10 +11,11 @@ export function mountOidcMiddleware(
   oidc: OidcService,
 ): void {
   const expressApp = app.getHttpAdapter().getInstance();
-  // Only parse form bodies for the interaction UI; leave /token untouched for oidc-provider.
+  // Parse bodies only on routes that Nest owns; leave OIDC bodies untouched.
   expressApp.use("/interaction", urlencoded({ extended: false }));
+  expressApp.use("/internal/v1", json({ limit: "1mb" }));
   const oidcCallback = oidc.callback();
-  const skipPrefixes = ["/health", "/interaction"];
+  const skipPrefixes = ["/health", "/interaction", "/internal/v1"];
 
   const handler: RequestHandler = (req, res, next) => {
     const path = (req.url ?? "/").split("?")[0];

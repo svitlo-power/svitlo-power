@@ -26,11 +26,12 @@ export class LoginHistoryRepository {
   async recordLogin(
     userId: string,
     ipAddress: string | null = null,
+    loginTime = new Date(),
   ): Promise<string> {
     await this.ensureCollection();
     const created = await this.model.create({
       user_id: new Types.ObjectId(userId),
-      login_time: new Date(),
+      login_time: loginTime,
       ip_address: ipAddress,
     });
     return String(created._id);

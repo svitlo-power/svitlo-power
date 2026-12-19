@@ -10,7 +10,7 @@ export interface IdentityUserRecord {
   id: string;
   sub: string;
   name: string;
-  password: string;
+  password: string | null;
   isActive: boolean;
   isReporter: boolean;
   isAdmin: boolean;
@@ -19,6 +19,37 @@ export interface IdentityUserRecord {
   lastLoginAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
+}
+
+export interface UserListFilters {
+  name?: string;
+  isActive?: boolean;
+  isReporter?: boolean;
+  isAdmin?: boolean;
+}
+
+export interface NewIdentityUser {
+  sub: string;
+  name: string;
+  password: string | null;
+  is_active: boolean;
+  is_reporter: boolean;
+  is_admin: boolean;
+  api_key: string | null;
+  password_reset_token: string | null;
+  reset_token_expiration: Date | null;
+  report_mode: "ping" | "event" | null;
+}
+
+export interface UpdateIdentityUser {
+  name: string;
+  is_active: boolean;
+  is_reporter: boolean;
+  is_admin?: boolean;
+  report_mode: "ping" | "event" | null;
+  api_key?: string | null;
+  password_reset_token?: string | null;
+  reset_token_expiration?: Date | null;
 }
 
 @Injectable()
@@ -41,6 +72,80 @@ export class UsersRepository {
     return doc ? toRecord(doc) : null;
   }
 
+  async findById(
+    id: string,
+    activeOnly = true,
+  ): Promise<IdentityUserRecord | null> {
+    if (!Types.ObjectId.isValid(id)) return null;
+    const filter = activeOnly
+      ? { _id: new Types.ObjectId(id), is_active: true }
+      : { _id: new Types.ObjectId(id) };
+    const doc = await this.model.findOne(filter).lean().exec();
+    return doc ? toRecord(doc) : null;
+  }
+
+  async findUsers(
+    filters: UserListFilters = {},
+  ): Promise<IdentityUserRecord[]> {
+    const query: Record<string, unknown> = {};
+    if (filters.name) {
+      query.name = new RegExp(escapeRegex(filters.name), "i");
+    }
+    if (filters.isActive !== undefined) query.is_active = filters.isActive;
+    if (filters.isReporter !== undefined)
+      query.is_reporter = filters.isReporter;
+    if (filters.isAdmin !== undefined) query.is_admin = filters.isAdmin;
+
+    const docs = await this.model.find(query).lean().exec();
+    return docs.map(toRecord);
+  }
+
+  async createUser(data: NewIdentityUser): Promise<IdentityUserRecord> {
+    const doc = await this.model.create(data);
+    return toRecord(doc.toObject());
+  }
+
+  async updateUser(
+    id: string,
+    data: UpdateIdentityUser,
+  ): Promise<IdentityUserRecord | null> {
+    if (!Types.ObjectId.isValid(id)) return null;
+    const doc = await this.model
+      .findOneAndUpdate(
+        { _id: new Types.ObjectId(id), is_active: true },
+        { $set: data },
+        { returnDocument: "after" },
+      )
+      .lean()
+      .exec();
+    return doc ? toRecord(doc) : null;
+  }
+
+  async deleteUser(id: string): Promise<boolean> {
+    if (!Types.ObjectId.isValid(id)) return false;
+    const result = await this.model.deleteOne({
+      _id: new Types.ObjectId(id),
+      is_active: true,
+    });
+    return result.deletedCount > 0;
+  }
+
+  async saveApiKey(id: string, apiKey: string | null): Promise<boolean> {
+    if (!Types.ObjectId.isValid(id)) return false;
+    const result = await this.model.updateOne(
+      { _id: new Types.ObjectId(id), is_active: true },
+      { $set: { api_key: apiKey } },
+    );
+    return result.modifiedCount > 0 || result.matchedCount > 0;
+  }
+
+  async updatePasswordHash(id: string, password: string): Promise<void> {
+    if (!Types.ObjectId.isValid(id)) return;
+    await this.model
+      .updateOne({ _id: new Types.ObjectId(id) }, { $set: { password } })
+      .exec();
+  }
+
   async recordLogin(userId: string): Promise<void> {
     if (!Types.ObjectId.isValid(userId)) return;
     await this.model
@@ -54,7 +159,7 @@ function toRecord(doc: IdentityUserSchemaClass): IdentityUserRecord {
     id: String(doc._id),
     sub: doc.sub,
     name: doc.name,
-    password: doc.password,
+    password: doc.password ?? null,
     isActive: doc.is_active,
     isReporter: doc.is_reporter,
     isAdmin: doc.is_admin,
@@ -64,4 +169,8 @@ function toRecord(doc: IdentityUserSchemaClass): IdentityUserRecord {
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt,
   };
+}
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
