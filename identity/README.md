@@ -60,34 +60,47 @@ Identity database. Never run it from application startup, deployment, or CI.
 It never writes to the source. Keep the source URI's
 credentials out of the script and shell history. Run `mongosh` inside the
 MongoDB Docker container so the host machine does not need `mongosh` installed.
-The container receives the source and target settings from `.env`.
+Pass the URIs from the operator's environment; `MONGO_URI` must be reachable
+from inside the MongoDB container, and `IDENTITY_MONGO_URI` must point to the
+target Identity database.
 
 ```bash
-# Run from the repository root with the MongoDB service already running.
-# Full checksums are the default. SOURCE_MONGO_DB uses the compose MONGO_DB.
-docker compose -f docker-compose.yml -f docker-compose.mongo.yml \
-  exec -T svitlo-power-mongo sh -c \
-  'SOURCE_MONGO_DB="$MONGO_DB" IDENTITY_MIGRATION_DRY_RUN=true mongosh "$MONGO_URI" --file /dev/stdin' \
+# Replace svitlo-power-mongo with the MongoDB container name on this host.
+# Full checksums are the default. SOURCE_MONGO_DB uses MONGO_DB.
+docker exec -i \
+  -e MONGO_URI="$MONGO_URI" \
+  -e IDENTITY_MONGO_URI="$IDENTITY_MONGO_URI" \
+  -e SOURCE_MONGO_DB="$MONGO_DB" \
+  -e IDENTITY_MIGRATION_DRY_RUN=true \
+  svitlo-power-mongo \
+  sh -c 'mongosh "$MONGO_URI" --file /dev/stdin' \
   < identity/scripts/migrate-identity-data.js
 
 # After reviewing the report and resolving anomalies, apply the backfill.
-docker compose -f docker-compose.yml -f docker-compose.mongo.yml \
-  exec -T svitlo-power-mongo sh -c \
-  'SOURCE_MONGO_DB="$MONGO_DB" mongosh "$MONGO_URI" --file /dev/stdin' \
+docker exec -i \
+  -e MONGO_URI="$MONGO_URI" \
+  -e IDENTITY_MONGO_URI="$IDENTITY_MONGO_URI" \
+  -e SOURCE_MONGO_DB="$MONGO_DB" \
+  svitlo-power-mongo \
+  sh -c 'mongosh "$MONGO_URI" --file /dev/stdin' \
   < identity/scripts/migrate-identity-data.js
 
 # Reconcile modified users and append new login-history rows before cutover.
-docker compose -f docker-compose.yml -f docker-compose.mongo.yml \
-  exec -T svitlo-power-mongo sh -c \
-  'SOURCE_MONGO_DB="$MONGO_DB" IDENTITY_MIGRATION_MODE=delta mongosh "$MONGO_URI" --file /dev/stdin' \
+docker exec -i \
+  -e MONGO_URI="$MONGO_URI" \
+  -e IDENTITY_MONGO_URI="$IDENTITY_MONGO_URI" \
+  -e SOURCE_MONGO_DB="$MONGO_DB" \
+  -e IDENTITY_MIGRATION_MODE=delta \
+  svitlo-power-mongo \
+  sh -c 'mongosh "$MONGO_URI" --file /dev/stdin' \
   < identity/scripts/migrate-identity-data.js
 ```
 
 Alternatively, set `IDENTITY_MIGRATION_DRY_RUN=true` for a dry run.
 `SOURCE_MONGO_DB` selects the source database and defaults to `MONGO_DB` in the
-commands above;
-`IDENTITY_MIGRATION_CHECKSUM=sample` compares the first 1,000 documents sorted
-by `_id`. Set other migration options in the container environment or use a
+commands above. Add `-e IDENTITY_MIGRATION_CHECKSUM=sample` to `docker exec` to
+compare the first 1,000 documents sorted by `_id`. Set other migration options
+in the container environment or use a
 `mongosh --eval` invocation to set `globalThis.IDENTITY_MIGRATION_OPTIONS`.
 The JSON report includes source and target counts, planned writes, duplicate-key
 checks, schema anomalies, password hash formats, required indexes, and
