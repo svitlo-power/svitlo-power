@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from app.routes import admin_reads
 from app.routes.admin_reads import call_processing, get_or_404, via_processing
 from app.clients import (
+    ProcessingIdentityUnavailableError,
     ProcessingNotConfiguredError,
     ProcessingResponseError,
     ProcessingTimeoutError,
@@ -163,6 +164,23 @@ class TestCallProcessing:
                         _settings(), "bots.list", lambda c: c.get("/internal/v1/bots")
                     )
             assert exc.value.status_code == 502
+
+        import asyncio
+
+        asyncio.run(run())
+
+    def test_identity_exchange_outage_is_503(self):
+        async def run():
+            stub = _client_stub()
+            stub.get = AsyncMock(
+                side_effect=ProcessingIdentityUnavailableError("offline")
+            )
+            with patch.object(admin_reads, "build_client", return_value=stub):
+                with pytest.raises(Exception) as exc:
+                    await call_processing(
+                        _settings(), "bots.list", lambda c: c.get("/internal/v1/bots")
+                    )
+            assert exc.value.status_code == 503
 
         import asyncio
 

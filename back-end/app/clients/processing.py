@@ -1,8 +1,9 @@
 """Typed client for the Processing internal API.
 
 The back-end is the only caller of the Processor's ``/internal/v1`` surface. It
-keeps the admin JWT check and forwards the acting admin's ``sub`` for the audit
-log; the Processor does the domain work.
+keeps the admin JWT check, exchanges Identity tokens when OIDC is enabled, and
+forwards the acting admin's ``sub`` for the audit log; the Processor does the
+domain work.
 
 Design constraints, all of them deliberate:
 
@@ -12,10 +13,10 @@ Design constraints, all of them deliberate:
   applied twice. Callers decide whether a retry is safe; this client never
   retries on their behalf.
 * **401, 503 and 504 stay distinct.** The Processor answers **401** for a
-  missing or wrong token *and* when ``INTERNAL_API_TOKEN`` is unset — it fails
-  closed. The back-end's own ``require_internal_token`` answers **503** when
-  *it* has no token configured. Conflating them turns a misconfiguration into
-  an authentication bug, so each raises its own error type.
+  missing or wrong service credential and Identity exchange failures remain
+  distinguishable from Processor failures. Conflating them turns a
+  misconfiguration or outage into an authentication bug, so each raises its
+  own error type.
 * **Actor forwarding (Phase 6.2b, #218).** Mutation calls carry the acting
   admin's JWT ``sub`` in ``X-Actor-Sub`` and the request correlation id in
   ``X-Request-Id`` so the Processing can write its audit row. Reads do not
@@ -25,13 +26,21 @@ Design constraints, all of them deliberate:
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
+import time
+from collections import OrderedDict
 from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 
 import aiohttp
 
 logger = logging.getLogger(__name__)
+
+_EXCHANGED_TOKENS: OrderedDict[tuple[str, str, str, str], tuple[str, float]] = (
+    OrderedDict()
+)
+_EXCHANGED_TOKEN_CACHE_SIZE = 512
 
 
 class ProcessingClientError(RuntimeError):
@@ -54,6 +63,19 @@ class ProcessingUnauthorizedError(ProcessingClientError):
     closed, so both look identical from here. This is an error either way, but
     it is *not* the same condition as :class:`ProcessingNotConfiguredError`.
     """
+
+
+class ProcessingIdentityUnavailableError(ProcessingClientError):
+    """Identity is unreachable or not configured for an OIDC token exchange."""
+
+
+class ProcessingIdentityExchangeError(ProcessingClientError):
+    """Identity rejected a token exchange or returned an invalid response."""
+
+    def __init__(self, status: int, detail: str) -> None:
+        super().__init__(f"Identity token exchange returned {status}: {detail}")
+        self.status = status
+        self.detail = detail
 
 
 class ProcessingUnavailableError(ProcessingClientError):
@@ -88,6 +110,11 @@ class ProcessingClientConfig:
     base_url: str
     token: str | None
     timeout_seconds: float = 10.0
+    delegated_token: str | None = None
+    identity_api_url: str | None = None
+    identity_client_id: str | None = None
+    identity_client_secret: str | None = None
+    processing_audience: str = "processing"
 
     @property
     def is_configured(self) -> bool:
@@ -220,7 +247,14 @@ class ProcessingClient:
             self._owns_session = True
 
         url = f"{self._config.base_url.rstrip('/')}/{path.lstrip('/')}"
-        headers = {"Authorization": f"Bearer {self._config.token}"}
+        if self._config.delegated_token:
+            delegated_token = await self._exchange_token(session)
+            headers = {
+                "Authorization": f"Bearer {delegated_token}",
+                "X-Internal-Token": str(self._config.token),
+            }
+        else:
+            headers = {"Authorization": f"Bearer {self._config.token}"}
         if actor_sub:
             headers["X-Actor-Sub"] = actor_sub
         if request_id:
@@ -247,6 +281,99 @@ class ProcessingClient:
             raise ProcessingClientError(
                 f"Processing {method} {path} failed: {error}"
             ) from error
+
+    async def _exchange_token(self, session: aiohttp.ClientSession) -> str:
+        subject_token = self._config.delegated_token
+        identity_url = (self._config.identity_api_url or "").strip().rstrip("/")
+        client_id = (self._config.identity_client_id or "").strip()
+        client_secret = (self._config.identity_client_secret or "").strip()
+        if not subject_token or not identity_url or not client_id or not client_secret:
+            raise ProcessingIdentityUnavailableError(
+                "Identity token exchange is not configured"
+            )
+
+        subject_token_hash = hashlib.sha256(subject_token.encode()).hexdigest()
+        cache_key = (
+            identity_url,
+            client_id,
+            self._config.processing_audience,
+            subject_token_hash,
+        )
+        cached = _EXCHANGED_TOKENS.get(cache_key)
+        if cached and cached[1] > time.monotonic():
+            _EXCHANGED_TOKENS.move_to_end(cache_key)
+            return cached[0]
+        if cached:
+            del _EXCHANGED_TOKENS[cache_key]
+
+        form = {
+            "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
+            "subject_token": subject_token,
+            "subject_token_type": "urn:ietf:params:oauth:token-type:access_token",
+            "requested_token_type": "urn:ietf:params:oauth:token-type:access_token",
+            "audience": self._config.processing_audience,
+            "scope": "domain:read domain:write",
+        }
+        try:
+            async with asyncio.timeout(self._config.timeout_seconds):
+                async with session.post(
+                    f"{identity_url}/token",
+                    data=form,
+                    auth=aiohttp.BasicAuth(client_id, client_secret),
+                ) as response:
+                    try:
+                        body = await response.json()
+                    except (aiohttp.ContentTypeError, ValueError) as error:
+                        raise ProcessingIdentityExchangeError(
+                            502, "Identity returned invalid JSON"
+                        ) from error
+                    if response.status >= 500:
+                        raise ProcessingIdentityUnavailableError(
+                            f"Identity token exchange failed ({response.status})"
+                        )
+                    if response.status >= 400:
+                        detail = (
+                            body.get("error_description")
+                            or body.get("error")
+                            or str(body)
+                            if isinstance(body, Mapping)
+                            else str(body)
+                        )
+                        raise ProcessingIdentityExchangeError(
+                            response.status, str(detail)[:200]
+                        )
+        except asyncio.TimeoutError as error:
+            raise ProcessingIdentityUnavailableError(
+                "Identity token exchange timed out"
+            ) from error
+        except aiohttp.ClientError as error:
+            raise ProcessingIdentityUnavailableError(
+                "Identity token exchange failed"
+            ) from error
+
+        access_token = body.get("access_token") if isinstance(body, Mapping) else None
+        expires_in = body.get("expires_in") if isinstance(body, Mapping) else None
+        if (
+            not isinstance(access_token, str)
+            or not access_token
+            or not isinstance(expires_in, (int, float))
+            or isinstance(expires_in, bool)
+            or expires_in <= 0
+        ):
+            raise ProcessingIdentityExchangeError(
+                502, "Identity returned an invalid token response"
+            )
+
+        cache_ttl = max(0.0, float(expires_in) - 5.0)
+        if cache_ttl:
+            _EXCHANGED_TOKENS[cache_key] = (
+                access_token,
+                time.monotonic() + cache_ttl,
+            )
+            _EXCHANGED_TOKENS.move_to_end(cache_key)
+            while len(_EXCHANGED_TOKENS) > _EXCHANGED_TOKEN_CACHE_SIZE:
+                _EXCHANGED_TOKENS.popitem(last=False)
+        return access_token
 
     async def _decode(self, response: aiohttp.ClientResponse) -> Any:
         status = response.status
@@ -329,15 +456,34 @@ def build_client(
             timeout_seconds=float(
                 getattr(settings, "INTERNAL_API_TIMEOUT_SECONDS", 10.0)
             ),
+            delegated_token=_current_oidc_subject_token(),
+            identity_api_url=getattr(settings, "IDENTITY_API_URL", None),
+            identity_client_id=getattr(
+                settings, "IDENTITY_ADMIN_BFF_CLIENT_ID", "admin-bff"
+            ),
+            identity_client_secret=getattr(
+                settings, "IDENTITY_ADMIN_BFF_CLIENT_SECRET", None
+            ),
+            processing_audience=getattr(
+                settings, "IDENTITY_PROCESSING_AUDIENCE", "processing"
+            ),
         ),
         session=session,
     )
+
+
+def _current_oidc_subject_token() -> str | None:
+    from app.utils.delegation_context import oidc_subject_token
+
+    return oidc_subject_token.get()
 
 
 __all__: Sequence[str] = [
     "ProcessingClient",
     "ProcessingClientConfig",
     "ProcessingClientError",
+    "ProcessingIdentityExchangeError",
+    "ProcessingIdentityUnavailableError",
     "ProcessingNotConfiguredError",
     "ProcessingResponseError",
     "ProcessingTimeoutError",

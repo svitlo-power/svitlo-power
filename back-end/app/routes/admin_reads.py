@@ -15,9 +15,11 @@ cutover unverifiable. The one exception is a `null` body on a single-item
 read, which the proxy translates to the legacy `404` where the legacy route
 had one.
 
-Mutations additionally forward the acting admin's JWT `sub` and the request
-correlation id (`call_mutation`) so the Processing can write its audit row,
-and keep the SSE side-effects in the back-end: the Processing owns the
+With OIDC enabled, the incoming Identity token is exchanged for a
+Processing-audience token before proxying. Mutations also forward the request
+correlation id (`call_mutation`); Processing derives OIDC actors from the
+verified token and retains the legacy actor header during migration. The
+back-end continues to own SSE side-effects: the Processing owns the
 document write and the snapshot rebuild (in-process since 6.2c, #225), the
 back-end owns telling subscribers.
 """
@@ -30,6 +32,8 @@ from fastapi import HTTPException, Request
 
 from app.clients import (
     ProcessingClientError,
+    ProcessingIdentityExchangeError,
+    ProcessingIdentityUnavailableError,
     ProcessingNotConfiguredError,
     ProcessingResponseError,
     ProcessingTimeoutError,
@@ -63,6 +67,22 @@ async def call_processing(
     client = build_client(settings)
     try:
         return await make_call(client)
+    except ProcessingIdentityUnavailableError as error:
+        logger.warning("Processing %s identity exchange unavailable: %s", operation, error)
+        raise HTTPException(
+            status_code=503, detail="Identity Service is unavailable for token exchange"
+        ) from error
+    except ProcessingIdentityExchangeError as error:
+        logger.warning(
+            "Processing %s identity exchange answered %s: %s",
+            operation,
+            error.status,
+            error.detail,
+        )
+        raise HTTPException(
+            status_code=401 if error.status in (400, 401, 403) else 502,
+            detail=error.detail,
+        ) from error
     except ProcessingNotConfiguredError as error:
         logger.warning("Processing %s not configured: %s", operation, error)
         raise HTTPException(

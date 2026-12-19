@@ -495,6 +495,7 @@ describe("OIDC integration flows (Discovery, JWKS, PKCE, Client Credentials, Tok
     });
     assert.equal(payload.sub, testUser.sub);
     assert.equal(payload.scope, "domain:read domain:write");
+    assert.equal(payload.client_id, "admin-bff");
   });
 
   it("rejects invalid subject_token, wrong audience, and unauthorized client on token exchange", async () => {

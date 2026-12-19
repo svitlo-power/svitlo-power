@@ -27,6 +27,11 @@ class Settings(BaseSettings, BaseAppSettings, BaseDeyeAppSettings, BaseJWTSettin
     PROCESSING_API_URL: str | None = None
     # Private Identity Service API used for the Phase 7.4 user/history cutover.
     IDENTITY_API_URL: str | None = None
+    IDENTITY_ISSUER: str | None = None
+    IDENTITY_PROCESSING_AUDIENCE: str = "processing"
+    IDENTITY_ADMIN_BFF_CLIENT_ID: str = "admin-bff"
+    IDENTITY_ADMIN_BFF_CLIENT_SECRET: str | None = None
+    ADMIN_UI_OIDC_ENABLED: bool = False
 
     # -------------------------
     # Telegram

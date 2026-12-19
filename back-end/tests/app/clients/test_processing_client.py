@@ -15,6 +15,7 @@ from aiohttp import web
 from app.clients import (
     ProcessingClient,
     ProcessingClientConfig,
+    ProcessingIdentityUnavailableError,
     ProcessingNotConfiguredError,
     ProcessingResponseError,
     ProcessingTimeoutError,
@@ -22,6 +23,7 @@ from app.clients import (
     ProcessingUnavailableError,
     build_client,
 )
+from app.clients import processing as processing_module
 
 
 async def serve(handler):
@@ -36,9 +38,14 @@ async def serve(handler):
     return runner, f"http://127.0.0.1:{port}"
 
 
-def config(base_url: str, token: str | None = "token", timeout: float = 5.0):
+def config(
+    base_url: str,
+    token: str | None = "token",
+    timeout: float = 5.0,
+    **kwargs,
+):
     return ProcessingClientConfig(
-        base_url=base_url, token=token, timeout_seconds=timeout
+        base_url=base_url, token=token, timeout_seconds=timeout, **kwargs
     )
 
 
@@ -272,3 +279,132 @@ async def test_a_supplied_session_is_reused():
             assert not session.closed
     finally:
         await runner.cleanup()
+
+
+async def test_oidc_subject_token_is_exchanged_and_sent_with_service_identity():
+    processing_module._EXCHANGED_TOKENS.clear()
+    identity_seen = {}
+    processing_seen = {}
+
+    async def identity_handler(request):
+        identity_seen["authorization"] = request.headers.get("Authorization")
+        identity_seen["form"] = dict(await request.post())
+        return web.json_response(
+            {"access_token": "processing-access-token", "expires_in": 300}
+        )
+
+    async def processing_handler(request):
+        processing_seen["authorization"] = request.headers.get("Authorization")
+        processing_seen["internal_token"] = request.headers.get("X-Internal-Token")
+        return web.json_response({"ok": True})
+
+    identity_runner, identity_url = await serve(identity_handler)
+    processing_runner, processing_url = await serve(processing_handler)
+    subject_token = "oidc-user-token-for-exchange-test"
+    client_config = config(
+        processing_url,
+        delegated_token=subject_token,
+        identity_api_url=identity_url,
+        identity_client_id="admin-bff",
+        identity_client_secret="test-secret",
+    )
+    try:
+        async with ProcessingClient(client_config) as client:
+            assert await client.get("/internal/v1/buildings") == {"ok": True}
+    finally:
+        await identity_runner.cleanup()
+        await processing_runner.cleanup()
+        processing_module._EXCHANGED_TOKENS.clear()
+
+    assert identity_seen["authorization"].startswith("Basic ")
+    assert identity_seen["form"] == {
+        "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
+        "subject_token": subject_token,
+        "subject_token_type": "urn:ietf:params:oauth:token-type:access_token",
+        "requested_token_type": "urn:ietf:params:oauth:token-type:access_token",
+        "audience": "processing",
+        "scope": "domain:read domain:write",
+    }
+    assert processing_seen == {
+        "authorization": "Bearer processing-access-token",
+        "internal_token": "token",
+    }
+
+
+async def test_cached_processing_token_survives_identity_outage():
+    processing_module._EXCHANGED_TOKENS.clear()
+    exchange_count = {"count": 0}
+
+    async def identity_handler(_request):
+        exchange_count["count"] += 1
+        return web.json_response(
+            {"access_token": "cached-processing-token", "expires_in": 300}
+        )
+
+    async def processing_handler(_request):
+        return web.json_response({"ok": True})
+
+    identity_runner, identity_url = await serve(identity_handler)
+    processing_runner, processing_url = await serve(processing_handler)
+    subject_token = "cached-oidc-token-for-outage-test"
+    client_config = config(
+        processing_url,
+        delegated_token=subject_token,
+        identity_api_url=identity_url,
+        identity_client_id="admin-bff",
+        identity_client_secret="test-secret",
+    )
+    try:
+        async with ProcessingClient(client_config) as client:
+            assert await client.get("/internal/v1/buildings") == {"ok": True}
+        await identity_runner.cleanup()
+        async with ProcessingClient(client_config) as client:
+            assert await client.get("/internal/v1/buildings") == {"ok": True}
+        assert exchange_count["count"] == 1
+    finally:
+        await identity_runner.cleanup()
+        await processing_runner.cleanup()
+        processing_module._EXCHANGED_TOKENS.clear()
+
+
+async def test_identity_outage_without_cached_exchange_fails_as_unavailable():
+    processing_module._EXCHANGED_TOKENS.clear()
+    processing_runner, processing_url = await serve(
+        lambda _request: web.json_response({"ok": True})
+    )
+    client_config = config(
+        processing_url,
+        delegated_token="new-oidc-token-no-cached-exchange",
+        identity_api_url="http://127.0.0.1:1",
+        identity_client_id="admin-bff",
+        identity_client_secret="test-secret",
+        timeout=0.1,
+    )
+    try:
+        async with ProcessingClient(client_config) as client:
+            with pytest.raises(ProcessingIdentityUnavailableError):
+                await client.get("/internal/v1/buildings")
+    finally:
+        await processing_runner.cleanup()
+        processing_module._EXCHANGED_TOKENS.clear()
+
+
+async def test_build_client_carries_request_scoped_oidc_subject_token():
+    from app.utils.delegation_context import oidc_subject_token
+
+    settings = SimpleNamespace(
+        PROCESSING_API_URL="http://processor:8100",
+        INTERNAL_API_TOKEN="service-token",
+        INTERNAL_API_TIMEOUT_SECONDS=3,
+        IDENTITY_API_URL="http://identity:8200",
+        IDENTITY_ADMIN_BFF_CLIENT_ID="admin-bff",
+        IDENTITY_ADMIN_BFF_CLIENT_SECRET="client-secret",
+        IDENTITY_PROCESSING_AUDIENCE="processing",
+    )
+    context = oidc_subject_token.set("incoming-oidc-token")
+    try:
+        client = build_client(settings)
+    finally:
+        oidc_subject_token.reset(context)
+
+    assert client._config.delegated_token == "incoming-oidc-token"
