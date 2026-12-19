@@ -65,3 +65,11 @@ IdentityUserSchema.index(
   { password_reset_token: 1 },
   { sparse: true, name: "idx_password_reset_token" },
 );
+IdentityUserSchema.index(
+  { api_key: 1 },
+  {
+    unique: true,
+    name: "uniq_api_key",
+    partialFilterExpression: { api_key: { $type: "string" } },
+  },
+);
