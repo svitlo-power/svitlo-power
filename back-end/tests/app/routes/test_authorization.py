@@ -109,7 +109,7 @@ class TestAuthorizationRoute:
         injector = MagicMock()
         injector.get = MagicMock(return_value=MagicMock())
         app.state.injector = injector
-        app.dependency_overrides[jwt_required] = lambda: {"sub": "testuser"}
+        app.dependency_overrides[jwt_required] = lambda: {"sub": "test/user?#"}
         identity_client = MagicMock()
         identity_client.get = AsyncMock(
             return_value={
@@ -139,7 +139,7 @@ class TestAuthorizationRoute:
             "userId": "507f1f77bcf86cd799439011",
         }
         identity_client.get.assert_awaited_once_with(
-            "/internal/v1/users/by-name/testuser"
+            "/internal/v1/users/by-name/test%2Fuser%3F%23"
         )
         app.dependency_overrides.clear()
 

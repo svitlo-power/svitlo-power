@@ -64,7 +64,6 @@ interface IdentityUser {
   name: string;
   isActive: boolean;
   isReporter: boolean;
-  isAdmin: boolean;
   hasApiKey: boolean;
   reportMode: "ping" | "event" | null;
 }
@@ -725,7 +724,7 @@ export class AdminReadService {
         name: user.name,
         isActive: user.isActive,
         isReporter: user.isReporter,
-        isAdmin: user.isAdmin,
+        isAdmin: !user.isReporter,
         hasApiKey: user.hasApiKey,
         apiKey: null,
         reportMode: user.reportMode,
@@ -755,7 +754,7 @@ export class AdminReadService {
         name: user.name,
         isActive: user.isActive,
         isReporter: user.isReporter,
-        isAdmin: user.isAdmin,
+        isAdmin: !user.isReporter,
         hasApiKey: user.hasApiKey,
         apiKey: null,
         reportMode: user.reportMode,

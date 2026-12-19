@@ -45,6 +45,7 @@ function fakeModel<T extends object = Record<string, unknown>>(
   documents: T[] = [],
   options: {
     leanResult?: unknown;
+    aggregateResult?: unknown;
     createError?: unknown;
     /** Rows a read answers with, for the insert-then-read-back path. */
     readDocuments?: unknown;
@@ -121,7 +122,9 @@ function fakeModel<T extends object = Record<string, unknown>>(
     },
     aggregate: (pipeline: unknown) => {
       calls.push({ filter: {}, options: pipeline });
-      return { exec: async () => options.leanResult ?? [] };
+      return {
+        exec: async () => options.aggregateResult ?? options.leanResult ?? [],
+      };
     },
   };
   return { model: model as never, calls, sorts };
@@ -328,7 +331,14 @@ test("ext-data user sorting uses Identity names without a users lookup", async (
       received_at: new Date(),
     },
   ];
-  const { model, calls } = fakeModel([], { leanResult: documents });
+  const { model, calls } = fakeModel([], {
+    aggregateResult: [
+      {
+        data: [documents[0]],
+        total: [{ count: 2 }],
+      },
+    ],
+  });
   const repository = new ExtDataRepository(model);
 
   const result = await repository.getExtData(
@@ -353,6 +363,17 @@ test("ext-data user sorting uses Identity names without a users lookup", async (
     false,
     "Identity-backed user sorting must not query the legacy users collection",
   );
+  assert.ok(
+    pipeline.some((stage) => "$set" in stage),
+    "Identity name ordering must be computed in MongoDB",
+  );
+  assert.ok(
+    pipeline.some((stage) => "$sort" in stage),
+    "Identity name ordering must happen before the paged result is returned",
+  );
+  const facet = pipeline.find((stage) => "$facet" in stage)?.$facet as
+    { data: Record<string, number>[] } | undefined;
+  assert.deepEqual(facet?.data, [{ $skip: 1 }, { $limit: 1 }]);
 });
 
 test("ext-devices resolve the owner link and are not paginated", async () => {

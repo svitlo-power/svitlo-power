@@ -695,7 +695,6 @@ export class AdminMutationService {
               name: body.name,
               isActive: body.isActive,
               isReporter: body.isReporter,
-              isAdmin: false,
               reportMode: body.isReporter ? (body.reportMode ?? null) : null,
             },
           ),

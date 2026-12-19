@@ -9,6 +9,7 @@ const context = { actorSub: "admin@example.com", requestId: "req-1" };
 function makeService() {
   const calls: string[] = [];
   const auditRows: AuditLogEntry[] = [];
+  const identityCreateBodies: Record<string, unknown>[] = [];
   const users = new Map<string, Record<string, unknown>>();
   const identity = {
     get: async (path: string) => {
@@ -19,12 +20,12 @@ function makeService() {
     post: async (path: string, body: Record<string, unknown>) => {
       calls.push(`POST ${path}`);
       if (path === "/internal/v1/users") {
+        identityCreateBodies.push(body);
         users.set(USER_ID, {
           id: USER_ID,
           name: body.name,
           isActive: body.isActive,
           isReporter: body.isReporter,
-          isAdmin: false,
           hasApiKey: false,
           reportMode: body.reportMode,
         });
@@ -97,11 +98,12 @@ function makeService() {
     undefined,
     identity as never,
   );
-  return { service, calls, auditRows, users };
+  return { service, calls, auditRows, users, identityCreateBodies };
 }
 
 test("user CRUD and reporter token lifecycle use Identity and retain audit rows", async () => {
-  const { service, calls, auditRows, users } = makeService();
+  const { service, calls, auditRows, users, identityCreateBodies } =
+    makeService();
   const created = await service.createUser(context, {
     name: "reporter",
     isActive: true,
@@ -113,6 +115,7 @@ test("user CRUD and reporter token lifecycle use Identity and retain audit rows"
     id: USER_ID,
     resetToken: "one-time-reset-token",
   });
+  assert.equal("isAdmin" in identityCreateBodies[0]!, false);
   await service.updateUser(context, USER_ID, {
     name: "renamed-reporter",
     isActive: true,

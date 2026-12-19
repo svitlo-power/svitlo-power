@@ -422,6 +422,48 @@ describe("OIDC integration flows (Discovery, JWKS, PKCE, Client Credentials, Tok
     assert.equal(idClaims.is_admin, true);
   });
 
+  it("rejects reporter accounts at the OIDC login boundary", async () => {
+    const jar = new CookieJar();
+    const redirectUri = "http://localhost:5006/callback";
+    const { challenge } = pkcePair();
+    const priorLoginCount = loginEvents.length;
+    testUser.isReporter = true;
+
+    try {
+      const authRes = await fetch(
+        `${baseUrl}/auth?client_id=admin-ui&redirect_uri=${encodeURIComponent(
+          redirectUri,
+        )}&response_type=code&scope=openid&code_challenge=${challenge}&code_challenge_method=S256`,
+        { redirect: "manual" },
+      );
+      jar.store(authRes);
+      assert.equal(authRes.status, 303);
+      const interactionPath = authRes.headers.get("location")!;
+      const formRes = await fetch(`${baseUrl}${interactionPath}`, {
+        headers: { Cookie: jar.header() },
+      });
+      jar.store(formRes);
+      assert.equal(formRes.status, 200);
+
+      const loginRes = await fetch(`${baseUrl}${interactionPath}/login`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          Cookie: jar.header(),
+        },
+        body: new URLSearchParams({
+          username: testUser.name,
+          password: userPassword,
+        }),
+        redirect: "manual",
+      });
+      assert.equal(loginRes.status, 401);
+      assert.equal(loginEvents.length, priorLoginCount);
+    } finally {
+      testUser.isReporter = false;
+    }
+  });
+
   it("exchanges user access token for processing-audience JWT via RFC 8693", async () => {
     assert.ok(userAccessToken, "Expected user access token from PKCE flow");
     const res = await fetch(`${baseUrl}/token`, {

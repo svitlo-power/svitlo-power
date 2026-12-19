@@ -56,45 +56,38 @@ export class ExtDataRepository {
     const sortWithIdentityUsers =
       query.sorting?.column === "user_id" && identityUserNames !== undefined;
     const databaseQuery = sortWithIdentityUsers
-      ? { ...query, paging: null, sorting: null }
+      ? { ...query, sorting: null }
       : query;
     const pipeline = buildQueryPipeline(
       databaseQuery,
       EXT_DATA_COLUMNS,
-      sortWithIdentityUsers ? [] : referenceJoins(query),
+      referenceJoins(databaseQuery),
       // Processing depends on mongoose, so it can build real ObjectIds; the
       // shared builder defaults to the hex string for consumers that cannot.
       (hex) => Types.ObjectId.createFromHexString(hex),
     );
 
     if (sortWithIdentityUsers && identityUserNames) {
-      const documents = await this.model
-        .aggregate<LeanDocument<ExtDataSchemaClass>>(pipeline)
-        .exec();
-      const sortOrder = query.sorting?.order === "desc" ? -1 : 1;
-      const matched = documents.filter((document) =>
-        identityUserNames.has(String(document.user_id)),
-      );
-      matched.sort((left, right) => {
-        const leftName = identityUserNames.get(String(left.user_id)) ?? "";
-        const rightName = identityUserNames.get(String(right.user_id)) ?? "";
-        return leftName < rightName
-          ? -sortOrder
-          : leftName > rightName
-            ? sortOrder
-            : 0;
-      });
-      const offset = skipFor(query);
-      return {
-        data: matched
-          .slice(offset, offset + limitFor(query))
-          .map(toExtDataRecord),
-        paging: {
-          page: query.paging?.page ?? 0,
-          pageSize: limitFor(query),
-          total: matched.length,
+      const orderedUserIds = [...identityUserNames.entries()]
+        .sort(([, leftName], [, rightName]) =>
+          leftName < rightName ? -1 : leftName > rightName ? 1 : 0,
+        )
+        .map(([id]) => Types.ObjectId.createFromHexString(id));
+      pipeline.push(
+        {
+          $set: {
+            _identityUserSortIndex: {
+              $indexOfArray: [{ $literal: orderedUserIds }, "$user_id"],
+            },
+          },
         },
-      };
+        { $match: { _identityUserSortIndex: { $gte: 0 } } },
+        {
+          $sort: {
+            _identityUserSortIndex: query.sorting?.order === "desc" ? -1 : 1,
+          },
+        },
+      );
     }
 
     // `$facet` gives the page and the total in one round trip, exactly as

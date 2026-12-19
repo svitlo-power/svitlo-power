@@ -1,3 +1,5 @@
+from urllib.parse import quote
+
 from beanie import PydanticObjectId
 from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi_injector import Injected
@@ -60,12 +62,13 @@ def register(app: FastAPI):
         settings: Settings = Injected(Settings),
     ):
         user_name = claims["sub"]
+        encoded_user_name = quote(user_name, safe="")
         if feature_flags.is_enabled(FeatureFlag.USERS_VIA_IDENTITY):
             user = await call_identity(
                 settings,
                 "auth.profile",
                 lambda client: client.get(
-                    f"/internal/v1/users/by-name/{user_name}"
+                    f"/internal/v1/users/by-name/{encoded_user_name}"
                 ),
             )
             if user is None:
@@ -80,7 +83,9 @@ def register(app: FastAPI):
             user = await call_processing(
                 settings,
                 "auth.profile",
-                lambda client: client.get(f"/internal/v1/users/by-name/{user_name}"),
+                lambda client: client.get(
+                    f"/internal/v1/users/by-name/{encoded_user_name}"
+                ),
             )
             if user is None:
                 raise HTTPException(status_code=400, detail="Cannot find user")

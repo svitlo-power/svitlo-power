@@ -343,11 +343,28 @@ test("user reads and dropdowns use Identity without returning stored tokens", as
               name: "reporter",
               isActive: true,
               isReporter: true,
-              isAdmin: false,
               hasApiKey: true,
               reportMode: "event",
             },
+            {
+              id: "user-2",
+              name: "admin",
+              isActive: true,
+              isReporter: false,
+              hasApiKey: false,
+              reportMode: null,
+            },
           ];
+        }
+        if (path === "/internal/v1/users/user-1") {
+          return {
+            id: "user-1",
+            name: "reporter",
+            isActive: true,
+            isReporter: true,
+            hasApiKey: true,
+            reportMode: "event",
+          };
         }
         return [{ value: "user-1", text: "reporter" }];
       },
@@ -372,13 +389,18 @@ test("user reads and dropdowns use Identity without returning stored tokens", as
   });
 
   const users = await service.listUsers();
+  const user = await service.getUser("user-1");
   const lookup = await service.getLookupValues("reporter_user");
 
+  assert.equal(users[0].isAdmin, false);
+  assert.equal(users[1].isAdmin, true);
+  assert.equal(user?.isAdmin, false);
   assert.equal(users[0].hasApiKey, true);
   assert.equal(users[0].apiKey, null);
   assert.deepEqual(lookup, [{ value: "user-1", text: "reporter" }]);
   assert.deepEqual(calls, [
     "/internal/v1/users",
+    "/internal/v1/users/user-1",
     "/internal/v1/lookups/reporter_user",
   ]);
 });
