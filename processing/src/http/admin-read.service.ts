@@ -1,4 +1,10 @@
-import { Inject, Injectable, Logger, Optional } from "@nestjs/common";
+import {
+  Inject,
+  Injectable,
+  Logger,
+  Optional,
+  ServiceUnavailableException,
+} from "@nestjs/common";
 import type { ConfigType } from "@nestjs/config";
 import {
   buildDashboardConfig,
@@ -39,6 +45,7 @@ import {
 import { toLinkRef } from "../database/repositories/repository.utils.js";
 import { TelegramInfoService } from "../messages/delivery/telegram-info.service.js";
 import { MetricsService } from "../metrics/metrics.service.js";
+import { IdentityService } from "../identity/identity.service.js";
 import { RefreshCoordinator } from "../triggers/refresh-coordinator.service.js";
 import type {
   ExtDataQueryDto,
@@ -51,6 +58,20 @@ const CHARGE_SOURCE_NONE: ChargeSource = "None";
 const CHARGE_SOURCE_GRID: ChargeSource = "Grid";
 const CHARGE_SOURCE_GENERATOR: ChargeSource = "Generator";
 const CHARGE_SOURCE_RECUPERATION: ChargeSource = "Recuperation";
+
+interface IdentityUser {
+  id: string;
+  name: string;
+  isActive: boolean;
+  isReporter: boolean;
+  hasApiKey: boolean;
+  reportMode: "ping" | "event" | null;
+}
+
+interface IdentityUserProfile {
+  id: string;
+  name: string;
+}
 
 /**
  * Admin read enrichment for Phase 6.2a (#217).
@@ -98,6 +119,7 @@ export class AdminReadService {
     // working; production wiring always provides both.
     @Optional() private readonly refresh?: RefreshCoordinator,
     @Optional() private readonly metrics?: MetricsService,
+    @Optional() private readonly identity?: IdentityService,
   ) {
     this.yasno = yasno ?? new YasnoClient();
   }
@@ -482,10 +504,20 @@ export class AdminReadService {
         }));
       }
       case "user": {
+        if (this.config.usersViaIdentity) {
+          return this.identityApi().get<Array<{ value: string; text: string }>>(
+            `/internal/v1/lookups/${name}`,
+          );
+        }
         const users = await this.users.getUsers(true);
         return users.map((user) => ({ value: user.id, text: user.name }));
       }
       case "reporter_user": {
+        if (this.config.usersViaIdentity) {
+          return this.identityApi().get<Array<{ value: string; text: string }>>(
+            `/internal/v1/lookups/${name}`,
+          );
+        }
         const users = await this.users.getUsers(true);
         return users
           .filter((user) => user.isReporter)
@@ -652,6 +684,11 @@ export class AdminReadService {
    * active user has that name (the back-end answers 400, as legacy does).
    */
   async getUserByName(name: string) {
+    if (this.config.usersViaIdentity) {
+      return this.identityApi().get<IdentityUserProfile | null>(
+        `/internal/v1/users/by-name/${encodeURIComponent(name)}`,
+      );
+    }
     const user = await this.users.getUser(name);
     if (user === null) return null;
     return { id: user.id, name: user.name };
@@ -679,6 +716,20 @@ export class AdminReadService {
   // -- Users ---------------------------------------------------------------
 
   async listUsers() {
+    if (this.config.usersViaIdentity) {
+      const users =
+        await this.identityApi().get<IdentityUser[]>("/internal/v1/users");
+      return users.map((user) => ({
+        id: user.id,
+        name: user.name,
+        isActive: user.isActive,
+        isReporter: user.isReporter,
+        isAdmin: !user.isReporter,
+        hasApiKey: user.hasApiKey,
+        apiKey: null,
+        reportMode: user.reportMode,
+      }));
+    }
     const users = await this.users.getUsers(true);
     return users.map((user) => ({
       id: user.id,
@@ -686,12 +737,29 @@ export class AdminReadService {
       isActive: user.isActive,
       isReporter: user.isReporter,
       isAdmin: user.isAdmin,
+      hasApiKey: user.hasApiKey,
       apiKey: user.apiKey,
       reportMode: user.reportMode,
     }));
   }
 
   async getUser(id: string) {
+    if (this.config.usersViaIdentity) {
+      const user = await this.identityApi().get<IdentityUser | null>(
+        `/internal/v1/users/${encodeURIComponent(id)}`,
+      );
+      if (user === null) return null;
+      return {
+        id: user.id,
+        name: user.name,
+        isActive: user.isActive,
+        isReporter: user.isReporter,
+        isAdmin: !user.isReporter,
+        hasApiKey: user.hasApiKey,
+        apiKey: null,
+        reportMode: user.reportMode,
+      };
+    }
     const user = await this.users.getUserById(id);
     if (user === null) return null;
     return {
@@ -700,6 +768,7 @@ export class AdminReadService {
       isActive: user.isActive,
       isReporter: user.isReporter,
       isAdmin: user.isAdmin,
+      hasApiKey: user.hasApiKey,
       apiKey: user.apiKey,
       reportMode: user.reportMode,
     };
@@ -918,7 +987,18 @@ export class AdminReadService {
   // -- Ext data ------------------------------------------------------------
 
   async queryExtData(query: ExtDataQueryDto) {
-    const page = await this.extData.getExtData(toDataQuery(query));
+    let identityUserNames: Map<string, string> | undefined;
+    if (this.config.usersViaIdentity && query.sorting?.column === "user_id") {
+      const users =
+        await this.identityApi().get<IdentityUserProfile[]>(
+          "/internal/v1/users",
+        );
+      identityUserNames = new Map(users.map((user) => [user.id, user.name]));
+    }
+    const page = await this.extData.getExtData(
+      toDataQuery(query),
+      identityUserNames,
+    );
     return {
       ...page,
       data: page.data.map((record) => ({
@@ -945,7 +1025,11 @@ export class AdminReadService {
    * the snapshot rebuild is in-process since Phase 6.2c (#225).
    */
   async reportGridPower(userName: string, gridState: boolean) {
-    const user = await this.users.getUser(userName);
+    const user = this.config.usersViaIdentity
+      ? await this.identityApi().get<IdentityUserProfile | null>(
+          `/internal/v1/users/by-name/${encodeURIComponent(userName)}`,
+        )
+      : await this.users.getUser(userName);
     if (user === null) return null;
     const id = await this.extData.addExtData(user.id, gridState, new Date());
     void this.refreshDashboard("station-change");
@@ -1026,7 +1110,11 @@ export class AdminReadService {
     fsVersion: string;
     uptime: number;
   }) {
-    const user = await this.users.getUser(request.userName);
+    const user = this.config.usersViaIdentity
+      ? await this.identityApi().get<IdentityUserProfile | null>(
+          `/internal/v1/users/by-name/${encodeURIComponent(request.userName)}`,
+        )
+      : await this.users.getUser(request.userName);
     if (user === null) return null;
 
     const now = new Date();
@@ -1059,6 +1147,13 @@ export class AdminReadService {
       void this.refreshDashboard("station-change");
     }
     return { stateChanged };
+  }
+
+  private identityApi(): IdentityService {
+    if (!this.identity) {
+      throw new ServiceUnavailableException("Identity client is not available");
+    }
+    return this.identity;
   }
 
   // -- Push topics ---------------------------------------------------------

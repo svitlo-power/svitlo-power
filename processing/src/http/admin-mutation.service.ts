@@ -53,6 +53,7 @@ import {
 } from "./audit-changes.js";
 import type { AuditContext } from "./audit-context.js";
 import { MetricsService } from "../metrics/metrics.service.js";
+import { IdentityService } from "../identity/identity.service.js";
 import { RefreshCoordinator } from "../triggers/refresh-coordinator.service.js";
 import { MessagePreviewService } from "./message-preview.service.js";
 import {
@@ -60,6 +61,17 @@ import {
   generateApiToken,
   generatePasswordResetToken,
 } from "./reporter-token.js";
+
+interface UserLookupResult {
+  id: string;
+  name: string;
+  isActive: boolean;
+  isReporter: boolean;
+  isAdmin: boolean;
+  hasApiKey: boolean;
+  apiKey: string | null;
+  reportMode: "ping" | "event" | null;
+}
 
 /**
  * Admin mutations for Phase 6.2b (#218).
@@ -102,6 +114,7 @@ export class AdminMutationService {
     // working; production wiring always provides both.
     @Optional() private readonly refresh?: RefreshCoordinator,
     @Optional() private readonly metrics?: MetricsService,
+    @Optional() private readonly identity?: IdentityService,
   ) {}
 
   // -- audit plumbing ---------------------------------------------------------
@@ -208,6 +221,24 @@ export class AdminMutationService {
     });
   }
 
+  private identityApi(): IdentityService {
+    if (!this.identity) {
+      throw new ServiceUnavailableException("Identity client is not available");
+    }
+    return this.identity;
+  }
+
+  private getUserById(id: string): Promise<UserLookupResult | null> {
+    if (this.config.usersViaIdentity) {
+      return this.identityApi()
+        .get<Omit<UserLookupResult, "apiKey"> | null>(
+          `/internal/v1/users/${encodeURIComponent(id)}`,
+        )
+        .then((user) => (user === null ? null : { ...user, apiKey: null }));
+    }
+    return this.users.getUserById(id);
+  }
+
   // -- Buildings --------------------------------------------------------------
 
   async createBuilding(context: AuditContext, body: SaveBuildingRequestDto) {
@@ -264,7 +295,7 @@ export class AdminMutationService {
         : null;
     const reportUserIds: string[] = [];
     for (const userId of body.reportUserIds ?? []) {
-      if ((await this.users.getUserById(userId)) !== null) {
+      if ((await this.getUserById(userId)) !== null) {
         reportUserIds.push(userId);
       }
     }
@@ -627,15 +658,20 @@ export class AdminMutationService {
     // is_active) and silently allowed a second user when an inactive one
     // held the name. The clean error policy answers 409 for any-status
     // duplicates instead of creating a duplicate account.
-    const existing = await this.users.getUserAnyStatus(body.name);
-    if (existing !== null) {
-      throw new ConflictException({
-        message: `User '${body.name}' already exists`,
-        error: "Conflict",
-        statusCode: 409,
-      });
+    if (!this.config.usersViaIdentity) {
+      const existing = await this.users.getUserAnyStatus(body.name);
+      if (existing !== null) {
+        throw new ConflictException({
+          message: `User '${body.name}' already exists`,
+          error: "Conflict",
+          statusCode: 409,
+        });
+      }
     }
-    const reset = body.isReporter ? null : generatePasswordResetToken();
+    const reset =
+      this.config.usersViaIdentity || body.isReporter
+        ? null
+        : generatePasswordResetToken();
     const data = {
       name: body.name,
       password: null,
@@ -647,6 +683,27 @@ export class AdminMutationService {
       reset_token_expiration: reset?.expiresAt ?? null,
       report_mode: body.isReporter ? (body.reportMode ?? null) : null,
     };
+    if (this.config.usersViaIdentity) {
+      const created = await this.run(
+        context,
+        "create",
+        "user",
+        () =>
+          this.identityApi().post<{ id: string; resetToken: string | null }>(
+            "/internal/v1/users",
+            {
+              name: body.name,
+              isActive: body.isActive,
+              isReporter: body.isReporter,
+              reportMode: body.isReporter ? (body.reportMode ?? null) : null,
+            },
+          ),
+        (user) => [user.id],
+        () => createChanges(data as unknown as Record<string, unknown>),
+      );
+      return { id: created.id, resetToken: created.resetToken };
+    }
+
     const created = await this.run(
       context,
       "create",
@@ -664,7 +721,7 @@ export class AdminMutationService {
     body: UpdateUserRequestDto,
   ) {
     this.assertReportMode(body);
-    const existing = await this.users.getUserById(id);
+    const existing = await this.getUserById(id);
     if (existing === null) throw this.notFound("User", id);
     const data: Record<string, unknown> = {
       name: body.name,
@@ -683,7 +740,18 @@ export class AdminMutationService {
       context,
       "update",
       "user",
-      () => this.users.updateUser(id, data),
+      () =>
+        this.config.usersViaIdentity
+          ? this.identityApi().put(
+              `/internal/v1/users/${encodeURIComponent(id)}`,
+              {
+                name: body.name,
+                isActive: body.isActive,
+                isReporter: body.isReporter,
+                reportMode: body.isReporter ? (body.reportMode ?? null) : null,
+              },
+            )
+          : this.users.updateUser(id, data),
       [id],
       () => diffChanges(userSnapshot(existing), data),
     );
@@ -691,13 +759,18 @@ export class AdminMutationService {
   }
 
   async deleteUser(context: AuditContext, id: string) {
-    const existing = await this.users.getUserById(id);
+    const existing = await this.getUserById(id);
     if (existing === null) throw this.notFound("User", id);
     await this.run(
       context,
       "delete",
       "user",
-      () => this.users.deleteUser(id),
+      () =>
+        this.config.usersViaIdentity
+          ? this.identityApi().delete(
+              `/internal/v1/users/${encodeURIComponent(id)}`,
+            )
+          : this.users.deleteUser(id),
       [id],
       () => deleteChanges(userSnapshot(existing)),
     );
@@ -705,30 +778,45 @@ export class AdminMutationService {
   }
 
   async createReporterToken(context: AuditContext, id: string) {
-    const user = await this.users.getUserById(id);
+    const user = await this.getUserById(id);
     if (user === null) throw this.notFound("User", id);
-    const token = user.isReporter
-      ? createReporterJwt(user.name, this.config.jwtSecretKey)
-      : generateApiToken();
-    await this.run(
+    const result = await this.run(
       context,
       "create_token",
       "user",
-      () => this.users.updateUser(id, { api_key: token }),
+      async () => {
+        if (this.config.usersViaIdentity) {
+          return this.identityApi().post<{ token: string }>(
+            `/internal/v1/users/${encodeURIComponent(id)}/reporter-token`,
+            {},
+          );
+        }
+        const token = user.isReporter
+          ? createReporterJwt(user.name, this.config.jwtSecretKey)
+          : generateApiToken();
+        await this.users.updateUser(id, { api_key: token });
+        return { token };
+      },
       [id],
-      () => diffChanges({ api_key: user.apiKey }, { api_key: token }),
+      (_id, response) =>
+        diffChanges({ api_key: user.apiKey }, { api_key: response.token }),
     );
-    return { token };
+    return { token: result.token };
   }
 
   async deleteReporterToken(context: AuditContext, id: string) {
-    const user = await this.users.getUserById(id);
+    const user = await this.getUserById(id);
     if (user === null) throw this.notFound("User", id);
     await this.run(
       context,
       "delete_token",
       "user",
-      () => this.users.updateUser(id, { api_key: null }),
+      () =>
+        this.config.usersViaIdentity
+          ? this.identityApi().delete(
+              `/internal/v1/users/${encodeURIComponent(id)}/reporter-token`,
+            )
+          : this.users.updateUser(id, { api_key: null }),
       [id],
       () => diffChanges({ api_key: user.apiKey }, { api_key: null }),
     );
@@ -1003,7 +1091,7 @@ export class AdminMutationService {
   // -- Ext data ---------------------------------------------------------------------
 
   async createExtData(context: AuditContext, body: ExtDataCreateRequestDto) {
-    const user = await this.users.getUserById(body.userId);
+    const user = await this.getUserById(body.userId);
     if (user === null) throw this.notFound("User", body.userId);
     const receivedAt = body.receivedAt ? new Date(body.receivedAt) : new Date();
     if (Number.isNaN(receivedAt.getTime())) {

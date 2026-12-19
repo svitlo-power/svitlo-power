@@ -38,6 +38,7 @@ class UsersService(BaseService):
             isActive   = user.is_active,
             isReporter = user.is_reporter,
             apiKey     = user.api_key,
+            hasApiKey  = user.api_key is not None,
             reportMode = user.report_mode
         )
 

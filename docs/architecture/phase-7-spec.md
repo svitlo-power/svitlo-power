@@ -111,10 +111,30 @@ Move `users` and `login_history` from the main database (`svitlo_power`) into th
 
 ### 3. Routing All User Operations to Identity
 After cutover:
-- **`back-end`** routes all user authentication, profile, user management CRUD, token management, and `login_history` reads/writes to the **Identity Service** API.
+- **`back-end`** routes profile, user-management CRUD, reporter-token management, and `login_history` reads/writes to the **Identity Service** API.
 - **`processing`** routes all user and `login_history` reads/writes (including admin user queries/mutations migrated in Phase 6.2) to the **Identity Service** API.
-- Neither `back-end` nor `processing` opens or queries `users` or `login_history` in `svitlo_power`.
+- Neither service queries `users` or `login_history` in `svitlo_power` for operations routed to Identity.
 - Authenticate service-to-service calls from `back-end` and `processing` to Identity Service using client credentials / mTLS on the private network.
+
+The legacy password-login, refresh, and password-change flows remain on the
+back-end until Phase 7.5; their credential reads are outside the Phase 7.4
+route cutover.
+
+Phase 7.4 introduces independent rollout switches: `FEATURE_USERS_VIA_IDENTITY`
+and `FEATURE_LOGIN_HISTORY_VIA_IDENTITY` (both default off). Set
+`IDENTITY_API_URL` and share `INTERNAL_API_TOKEN` with Identity, Processing,
+and the Python back-end before enabling them. User/profile/lookup/token and
+reporter/device user-name operations use the first flag; login-history reads
+and recording use the second. Identity errors are never hidden by a read from
+the retained Mongo collections: 400/404 (and user-conflict 409) remain domain
+responses, an unconfigured or unavailable Identity service returns 502/503.
+Identity user reads expose `hasApiKey` only; the secret token is returned only
+by the explicit token-creation operation.
+
+Rollback is to set the corresponding switch off so each service resumes its
+legacy Mongo path; apply the configuration change by restarting the affected
+service, without rebuilding or redeploying its image. Keep the legacy
+collections intact until Phase 9.
 
 ### 4. Token Exchange Flow
 **Admin BFF → Identity Service**:

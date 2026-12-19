@@ -49,15 +49,46 @@ export class ExtDataRepository {
     private readonly model: Model<ExtDataDocument>,
   ) {}
 
-  async getExtData(query: DataQuery): Promise<PageableResponse<ExtDataRecord>> {
+  async getExtData(
+    query: DataQuery,
+    identityUserNames?: ReadonlyMap<string, string>,
+  ): Promise<PageableResponse<ExtDataRecord>> {
+    const sortWithIdentityUsers =
+      query.sorting?.column === "user_id" && identityUserNames !== undefined;
+    const databaseQuery = sortWithIdentityUsers
+      ? { ...query, sorting: null }
+      : query;
     const pipeline = buildQueryPipeline(
-      query,
+      databaseQuery,
       EXT_DATA_COLUMNS,
-      referenceJoins(query),
+      referenceJoins(databaseQuery),
       // Processing depends on mongoose, so it can build real ObjectIds; the
       // shared builder defaults to the hex string for consumers that cannot.
       (hex) => Types.ObjectId.createFromHexString(hex),
     );
+
+    if (sortWithIdentityUsers && identityUserNames) {
+      const orderedUserIds = [...identityUserNames.entries()]
+        .sort(([, leftName], [, rightName]) =>
+          leftName < rightName ? -1 : leftName > rightName ? 1 : 0,
+        )
+        .map(([id]) => Types.ObjectId.createFromHexString(id));
+      pipeline.push(
+        {
+          $set: {
+            _identityUserSortIndex: {
+              $indexOfArray: [{ $literal: orderedUserIds }, "$user_id"],
+            },
+          },
+        },
+        { $match: { _identityUserSortIndex: { $gte: 0 } } },
+        {
+          $sort: {
+            _identityUserSortIndex: query.sorting?.order === "desc" ? -1 : 1,
+          },
+        },
+      );
+    }
 
     // `$facet` gives the page and the total in one round trip, exactly as
     // `PageableRepository.get_paged_data` does.

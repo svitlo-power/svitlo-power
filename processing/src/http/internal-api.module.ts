@@ -4,6 +4,7 @@ import { MessageDeliveryModule } from "../messages/delivery/message-delivery.mod
 import { MetricsModule } from "../metrics/metrics.module.js";
 import { StationsModule } from "../stations/stations.module.js";
 import { TriggersModule } from "../triggers/triggers.module.js";
+import { IdentityModule } from "../identity/identity.module.js";
 import { AdminMutationController } from "./admin-mutation.controller.js";
 import { AdminMutationService } from "./admin-mutation.service.js";
 import { AdminReadController } from "./admin-read.controller.js";
@@ -31,6 +32,7 @@ import { StationSyncController } from "./station-sync.controller.js";
     MessageDeliveryModule,
     StationsModule,
     TriggersModule,
+    IdentityModule,
   ],
   controllers: [
     InternalReadController,

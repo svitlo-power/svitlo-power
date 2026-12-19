@@ -25,6 +25,8 @@ class Settings(BaseSettings, BaseAppSettings, BaseDeyeAppSettings, BaseJWTSettin
     # Base URL of the NestJS `processing` service. The back-end is the only
     # caller of its `/internal/v1` surface.
     PROCESSING_API_URL: str | None = None
+    # Private Identity Service API used for the Phase 7.4 user/history cutover.
+    IDENTITY_API_URL: str | None = None
 
     # -------------------------
     # Telegram

@@ -270,7 +270,16 @@ export class UserAdminResponseDto {
   @ApiProperty() isActive!: boolean;
   @ApiProperty() isReporter!: boolean;
   @ApiProperty() isAdmin!: boolean;
-  @ApiProperty({ nullable: true, description: "Stored reporter API key." })
+  @ApiProperty({
+    description:
+      "Whether a reporter token is stored; the token itself is omitted from Identity reads.",
+  })
+  hasApiKey!: boolean;
+  @ApiProperty({
+    nullable: true,
+    description:
+      "Available only on the legacy route while Identity routing is off.",
+  })
   apiKey!: string | null;
   @ApiProperty({
     enum: ["ping", "event", null],

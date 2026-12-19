@@ -5048,10 +5048,14 @@
           "isAdmin": {
             "type": "boolean"
           },
+          "hasApiKey": {
+            "type": "boolean",
+            "description": "Whether a reporter token is stored; the token itself is omitted from Identity reads."
+          },
           "apiKey": {
             "type": "object",
             "nullable": true,
-            "description": "Stored reporter API key."
+            "description": "Available only on the legacy route while Identity routing is off."
           },
           "reportMode": {
             "type": "string",
@@ -5066,6 +5070,7 @@
           "isActive",
           "isReporter",
           "isAdmin",
+          "hasApiKey",
           "apiKey",
           "reportMode"
         ]

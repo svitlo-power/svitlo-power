@@ -7,7 +7,8 @@ from app.routes.admin_reads import call_mutation, call_processing, via_processin
 from app.utils.jwt_dependencies import jwt_required
 from app.models.api import UserListResponseModel, LoginHistoryItemResponse
 from beanie import PydanticObjectId
-from shared.features import FeatureFlag
+from app.routes.identity_api import call_identity
+from shared.features import FeatureFlag, feature_flags
 
 def register(app: FastAPI):
 
@@ -18,6 +19,26 @@ def register(app: FastAPI):
         settings=Injected(Settings),
     ) -> List[UserListResponseModel]:
         current_name = current_user["sub"] if isinstance(current_user, dict) else current_user
+
+        if feature_flags.is_enabled(FeatureFlag.USERS_VIA_IDENTITY):
+            all_users = await call_identity(
+                settings,
+                "users.list",
+                lambda client: client.get("/internal/v1/users"),
+            )
+            return [
+                UserListResponseModel(
+                    id=user["id"],
+                    name=user["name"],
+                    isActive=user["isActive"],
+                    isReporter=user["isReporter"],
+                    apiKey=None,
+                    hasApiKey=user["hasApiKey"],
+                    reportMode=user["reportMode"],
+                )
+                for user in all_users
+                if user.get("name") != current_name
+            ]
 
         if via_processing(FeatureFlag.USERS_VIA_PROCESSING):
             # The Processing returns every domain user; the legacy route
@@ -42,6 +63,23 @@ def register(app: FastAPI):
         users=Injected(UsersService),
         settings=Injected(Settings),
     ) -> List[LoginHistoryItemResponse]:
+        if feature_flags.is_enabled(FeatureFlag.LOGIN_HISTORY_VIA_IDENTITY):
+            records = await call_identity(
+                settings,
+                "users.loginHistory",
+                lambda client: client.get(
+                    f"/internal/v1/users/{user_id}/login-history"
+                ),
+            )
+            return [
+                LoginHistoryItemResponse(
+                    id=record["id"],
+                    loginTime=record["loginTime"],
+                    ipAddress=record.get("ipAddress"),
+                )
+                for record in records
+            ]
+
         if via_processing(FeatureFlag.LOGIN_HISTORY_VIA_PROCESSING):
             # The Processing record also carries `userId`; the route's
             # response model strips it, as the legacy serialization does.
@@ -66,6 +104,33 @@ def register(app: FastAPI):
         is_active = body.get("isActive", True)
         is_reporter = body.get("isReporter", False)
         report_mode = body.get("reportMode", 'event')
+
+        if feature_flags.is_enabled(FeatureFlag.USERS_VIA_IDENTITY):
+            payload = {
+                "name": name,
+                "isActive": is_active,
+                "isReporter": is_reporter,
+                "reportMode": report_mode if is_reporter else None,
+            }
+            if id:
+                await call_identity(
+                    settings,
+                    "users.update",
+                    lambda client: client.put(
+                        f"/internal/v1/users/{id}", payload
+                    ),
+                )
+                return {"success": True, "id": id, "resetToken": None}
+            result = await call_identity(
+                settings,
+                "users.create",
+                lambda client: client.post("/internal/v1/users", payload),
+            )
+            return {
+                "success": True,
+                "id": result["id"],
+                "resetToken": result.get("resetToken"),
+            }
 
         if via_processing(FeatureFlag.USERS_VIA_PROCESSING):
             # The legacy save is an upsert; the Processing splits it into
@@ -121,6 +186,14 @@ def register(app: FastAPI):
         users = Injected(UsersService),
         settings = Injected(Settings),
     ):
+        if feature_flags.is_enabled(FeatureFlag.USERS_VIA_IDENTITY):
+            await call_identity(
+                settings,
+                "users.delete",
+                lambda client: client.delete(f"/internal/v1/users/{user_id}"),
+            )
+            return {"success": True}
+
         if via_processing(FeatureFlag.USERS_VIA_PROCESSING):
             await call_mutation(
                 settings,
@@ -146,6 +219,16 @@ def register(app: FastAPI):
         users = Injected(UsersService),
         settings = Injected(Settings),
     ):
+        if feature_flags.is_enabled(FeatureFlag.USERS_VIA_IDENTITY):
+            result = await call_identity(
+                settings,
+                "users.createReporterToken",
+                lambda client: client.post(
+                    f"/internal/v1/users/{user_id}/reporter-token", {}
+                ),
+            )
+            return {"success": True, "token": result["token"]}
+
         if via_processing(FeatureFlag.USERS_VIA_PROCESSING):
             result = await call_mutation(
                 settings,
@@ -173,6 +256,16 @@ def register(app: FastAPI):
         users = Injected(UsersService),
         settings = Injected(Settings),
     ):
+        if feature_flags.is_enabled(FeatureFlag.USERS_VIA_IDENTITY):
+            result = await call_identity(
+                settings,
+                "users.deleteReporterToken",
+                lambda client: client.delete(
+                    f"/internal/v1/users/{user_id}/reporter-token"
+                ),
+            )
+            return {"success": bool(result.get("success", True))}
+
         if via_processing(FeatureFlag.USERS_VIA_PROCESSING):
             await call_mutation(
                 settings,

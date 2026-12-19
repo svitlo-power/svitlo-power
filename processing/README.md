@@ -600,8 +600,9 @@ back-end keeps the admin JWT check and forwards to `/internal/v1` when the
 resource's flag is on; the payloads mirror the legacy admin responses
 (Telegram-resolved bot/chat/channel names with the legacy
 `"Invalid … identifier"` fallbacks, station `connectionName`, ext-device
-`gridState`, push-topic `subscribers`, user `apiKey`), so the admin UI
-cannot observe the cutover.
+`gridState`, push-topic `subscribers`, user `hasApiKey`), so the admin UI
+cannot observe the cutover. The legacy flag-off path may still return the
+stored `apiKey`; Identity-backed reads never return the token itself.
 
 | Resource       | Flag                              | Legacy route(s) served through Processing when on        |
 | -------------- | --------------------------------- | -------------------------------------------------------- |
@@ -763,6 +764,25 @@ production is untouched), and the default Deye connection seeding moved to
 writes stay for rollback, skipped while the flag is on). What still writes
 MongoDB directly in the back-end after 6.2b: only the identity flows
 (login/refresh/password — Phase 7) and the flag-off rollback paths.
+
+### Identity user and login-history routing (Phase 7.4)
+
+Processing reads `IDENTITY_API_URL` and the shared `INTERNAL_API_TOKEN`.
+`FEATURE_USERS_VIA_IDENTITY` routes user list/detail/by-name and dropdown
+lookups, user CRUD and reporter-token lifecycle, reporter grid-power and
+device-ping name resolution, and user existence checks to Identity's private
+`/internal/v1` API. When sorting ext-data by user, Processing obtains names
+from Identity and does not `$lookup` the legacy `users` collection.
+`FEATURE_LOGIN_HISTORY_VIA_IDENTITY` routes login-history reads to Identity;
+the Python back-end uses the same flag for recording successful login events.
+Both flags default off, preserving the legacy Mongo rollback path.
+
+Identity calls fail closed: 400/404 and user-conflict 409 responses pass
+through, service-auth/configuration and upstream 503 errors remain 503, and
+timeouts, transport failures, and other upstream errors become 502. There is
+no fallback to stale `svitlo_power.users` or `svitlo_power.login_history` data.
+Identity-backed user responses include `hasApiKey`, but omit the stored
+reporter token; explicit token creation still returns it once.
 
 ## Development
 

@@ -47,7 +47,6 @@ export class UserResponseDto {
   @ApiProperty() name!: string;
   @ApiProperty() isActive!: boolean;
   @ApiProperty() isReporter!: boolean;
-  @ApiProperty() isAdmin!: boolean;
   @ApiProperty({
     description:
       "Whether a reporter token is stored; the token itself is omitted.",
@@ -85,14 +84,6 @@ export class UserListQueryDto {
   )
   @IsBoolean()
   isReporter?: boolean;
-
-  @ApiPropertyOptional({ enum: ["true", "false"] })
-  @IsOptional()
-  @Transform(({ value }) =>
-    value === "true" ? true : value === "false" ? false : value,
-  )
-  @IsBoolean()
-  isAdmin?: boolean;
 }
 
 export class SaveUserRequestDto {
@@ -116,13 +107,6 @@ export class SaveUserRequestDto {
   @IsOptional()
   @IsIn(["ping", "event"])
   reportMode?: "ping" | "event" | null;
-
-  @ApiPropertyOptional({
-    description: "Whether the user has administrator privileges.",
-  })
-  @IsOptional()
-  @IsBoolean()
-  isAdmin?: boolean;
 }
 
 export class UserIdResponseDto {

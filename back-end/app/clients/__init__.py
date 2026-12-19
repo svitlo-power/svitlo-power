@@ -1,5 +1,14 @@
 """Clients for the internal service-to-service APIs."""
 
+from .identity import (
+    IdentityClient,
+    IdentityClientConfig,
+    IdentityClientError,
+    IdentityNotConfiguredError,
+    IdentityResponseError,
+    IdentityTimeoutError,
+    IdentityTransportError,
+)
 from .processing import (
     ProcessingClient,
     ProcessingClientConfig,
@@ -13,6 +22,13 @@ from .processing import (
 )
 
 __all__ = [
+    "IdentityClient",
+    "IdentityClientConfig",
+    "IdentityClientError",
+    "IdentityNotConfiguredError",
+    "IdentityResponseError",
+    "IdentityTimeoutError",
+    "IdentityTransportError",
     "ProcessingClient",
     "ProcessingClientConfig",
     "ProcessingClientError",

@@ -135,7 +135,7 @@ export class OidcService implements OnModuleInit {
               sub: user.sub,
               name: user.name,
               preferred_username: user.name,
-              is_admin: user.isAdmin,
+              is_admin: !user.isReporter,
               is_reporter: user.isReporter,
             };
           },

@@ -62,6 +62,14 @@ function fakeTelegram(
 }
 
 function makeService(overrides: Record<string, unknown> = {}) {
+  const depOverrides = { ...overrides };
+  const configOverrides = (depOverrides.config ?? {}) as Record<
+    string,
+    unknown
+  >;
+  const identity = depOverrides.identity;
+  delete depOverrides.config;
+  delete depOverrides.identity;
   const deps: Record<string, unknown> = {
     dashboard: {
       getBuildings: async () => [
@@ -280,13 +288,14 @@ function makeService(overrides: Record<string, unknown> = {}) {
       getInt: async (_key: string, fallback: number) => fallback,
     },
     telegram: fakeTelegram(),
-    ...overrides,
+    ...depOverrides,
   };
 
   return new AdminReadService(
     {
       deyeReportIntervalSeconds: 300,
       deyeAssumedOfflineReports: 3,
+      ...configOverrides,
     } as never,
     deps.dashboard as never,
     deps.stations as never,
@@ -304,6 +313,10 @@ function makeService(overrides: Record<string, unknown> = {}) {
     deps.telegram as never,
     deps.settings as never,
     deps.visits as never,
+    undefined,
+    undefined,
+    undefined,
+    identity as never,
   );
 }
 
@@ -314,6 +327,82 @@ test("buildings list mirrors the legacy BuildingResponse shape", async () => {
   assert.equal(buildings[0].hasBoundStation, true);
   assert.equal(buildings[0].enabled, true);
   assert.ok(buildings[0].stationId);
+});
+
+test("user reads and dropdowns use Identity without returning stored tokens", async () => {
+  const calls: string[] = [];
+  const service = makeService({
+    config: { usersViaIdentity: true },
+    identity: {
+      get: async (path: string) => {
+        calls.push(path);
+        if (path === "/internal/v1/users") {
+          return [
+            {
+              id: "user-1",
+              name: "reporter",
+              isActive: true,
+              isReporter: true,
+              hasApiKey: true,
+              reportMode: "event",
+            },
+            {
+              id: "user-2",
+              name: "admin",
+              isActive: true,
+              isReporter: false,
+              hasApiKey: false,
+              reportMode: null,
+            },
+          ];
+        }
+        if (path === "/internal/v1/users/user-1") {
+          return {
+            id: "user-1",
+            name: "reporter",
+            isActive: true,
+            isReporter: true,
+            hasApiKey: true,
+            reportMode: "event",
+          };
+        }
+        return [{ value: "user-1", text: "reporter" }];
+      },
+    },
+    users: {
+      getUsers: async () => {
+        assert.fail(
+          "users must be read from Identity while the flag is enabled",
+        );
+      },
+      getUserById: async () => {
+        assert.fail(
+          "users must be read from Identity while the flag is enabled",
+        );
+      },
+      getUser: async () => {
+        assert.fail(
+          "users must be read from Identity while the flag is enabled",
+        );
+      },
+    },
+  });
+
+  const users = await service.listUsers();
+  const user = await service.getUser("user-1");
+  const lookup = await service.getLookupValues("reporter_user");
+
+  assert.equal(users[0].isAdmin, false);
+  assert.equal(users[1].isAdmin, true);
+  assert.equal(user?.isAdmin, false);
+  assert.equal(users[0].hasApiKey, true);
+  assert.equal(users[0].apiKey, null);
+  assert.deepEqual(lookup, [{ value: "user-1", text: "reporter" }]);
+  assert.deepEqual(calls, [
+    "/internal/v1/users",
+    "/internal/v1/users/user-1",
+    "/internal/v1/lookups/reporter_user",
+  ]);
 });
 
 test("bots resolve the Telegram username and fall back to the placeholder", async () => {

@@ -1,4 +1,5 @@
 """Tests for app/routes/authorization.py."""
+import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -7,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.routes.authorization import register
 from app.utils.jwt_dependencies import jwt_required, jwt_refresh_required
+from shared.features import FeatureFlag
 
 
 class TestAuthorizationRoute:
@@ -99,6 +101,46 @@ class TestAuthorizationRoute:
         assert data["userName"] == "testuser"
         assert data["userId"] == "507f1f77bcf86cd799439011"
 
+        app.dependency_overrides.clear()
+
+    def test_profile_reads_from_identity_when_enabled(self):
+        app = FastAPI()
+        register(app)
+        injector = MagicMock()
+        injector.get = MagicMock(return_value=MagicMock())
+        app.state.injector = injector
+        app.dependency_overrides[jwt_required] = lambda: {"sub": "test/user?#"}
+        identity_client = MagicMock()
+        identity_client.get = AsyncMock(
+            return_value={
+                "id": "507f1f77bcf86cd799439011",
+                "name": "testuser",
+            }
+        )
+
+        with patch(
+            "app.routes.authorization.feature_flags.is_enabled",
+            side_effect=lambda flag: flag == FeatureFlag.USERS_VIA_IDENTITY,
+        ), patch(
+            "app.routes.authorization.call_identity",
+            new_callable=AsyncMock,
+            return_value={
+                "id": "507f1f77bcf86cd799439011",
+                "name": "testuser",
+            },
+        ) as call_identity:
+            response = TestClient(app).get("/api/auth/profile")
+            asyncio.run(call_identity.call_args.args[2](identity_client))
+
+        assert response.status_code == 200
+        assert response.json() == {
+            "success": True,
+            "userName": "testuser",
+            "userId": "507f1f77bcf86cd799439011",
+        }
+        identity_client.get.assert_awaited_once_with(
+            "/internal/v1/users/by-name/test%2Fuser%3F%23"
+        )
         app.dependency_overrides.clear()
 
     def test_profile_user_not_found_returns_400(self):

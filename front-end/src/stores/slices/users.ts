@@ -1,6 +1,12 @@
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 import { UsersState, ServerUserItem, UserReportMode } from "../types";
-import { fetchUsers, saveUsers, generateUserToken, deleteUserToken, createUser } from "../thunks";
+import {
+  fetchUsers,
+  saveUsers,
+  generateUserToken,
+  deleteUserToken,
+  createUser,
+} from "../thunks";
 import { ObjectId } from "../../schemas";
 
 const initialState: UsersState = {
@@ -25,22 +31,26 @@ export type CreateUserPayload = {
 };
 
 export const usersSlice = createSlice({
-  name: 'users',
+  name: "users",
   initialState: initialState,
   reducers: {
     updateUser(state, { payload }: PayloadAction<UpdateUserActionPayload>) {
-      const user = state.users.find(u => u.id === payload.id);
+      const user = state.users.find((u) => u.id === payload.id);
       if (user) {
         user.name = payload.name ?? user.name;
         user.password = payload.password ?? user.password;
         user.isActive = payload.isActive ?? user.isActive;
         user.isReporter = payload.isReporter ?? user.isReporter;
         user.reportMode = payload.reportMode ?? user.reportMode;
+        if (payload.isReporter === false) {
+          user.apiKey = null;
+          user.hasApiKey = false;
+        }
         user.changed = true;
       }
     },
     userSaved(state, { payload: userId }: PayloadAction<ObjectId>) {
-      const user = state.users.find(u => u.id === userId);
+      const user = state.users.find((u) => u.id === userId);
       if (user) {
         user.changed = false;
       }
@@ -58,14 +68,26 @@ export const usersSlice = createSlice({
         state.loading = true;
         state.error = null;
       })
-      .addCase(fetchUsers.fulfilled, (state, action: PayloadAction<Array<ServerUserItem>>) => {
-        state.users = action.payload.map(user => ({ ...user, changed: false, password: '', apiKey: user.apiKey || null }));
-        state.loading = false;
-        state.creating = false;
-      })
+      .addCase(
+        fetchUsers.fulfilled,
+        (state, action: PayloadAction<Array<ServerUserItem>>) => {
+          state.users = action.payload.map((user) => ({
+            ...user,
+            changed: false,
+            password: "",
+            apiKey: user.apiKey || null,
+            hasApiKey: user.hasApiKey ?? Boolean(user.apiKey),
+          }));
+          state.loading = false;
+          state.creating = false;
+        },
+      )
       .addCase(fetchUsers.rejected, (state, action) => {
         state.loading = false;
-        state.error = typeof action.payload === 'string' ? action.payload : action.error?.message || 'Failed to fetch users';
+        state.error =
+          typeof action.payload === "string"
+            ? action.payload
+            : action.error?.message || "Failed to fetch users";
       });
     builder
       .addCase(saveUsers.pending, (state) => {
@@ -78,7 +100,10 @@ export const usersSlice = createSlice({
       })
       .addCase(saveUsers.rejected, (state, action) => {
         state.loading = false;
-        state.error = typeof action.payload === 'string' ? action.payload : action.error?.message || 'Failed to save users';
+        state.error =
+          typeof action.payload === "string"
+            ? action.payload
+            : action.error?.message || "Failed to save users";
       });
     builder
       .addCase(generateUserToken.pending, (state) => {
@@ -88,16 +113,20 @@ export const usersSlice = createSlice({
       .addCase(generateUserToken.fulfilled, (state, action) => {
         state.loading = false;
         if (action.payload.success && action.payload.token) {
-          const userId = action.meta.arg; 
-          const user = state.users.find(u => u.id === userId);
+          const userId = action.meta.arg;
+          const user = state.users.find((u) => u.id === userId);
           if (user) {
             user.apiKey = action.payload.token;
+            user.hasApiKey = true;
           }
         }
       })
       .addCase(generateUserToken.rejected, (state, action) => {
         state.loading = false;
-        state.error = typeof action.payload === 'string' ? action.payload : action.error?.message || 'Failed to generate token';
+        state.error =
+          typeof action.payload === "string"
+            ? action.payload
+            : action.error?.message || "Failed to generate token";
       });
     builder
       .addCase(deleteUserToken.pending, (state) => {
@@ -106,15 +135,19 @@ export const usersSlice = createSlice({
       })
       .addCase(deleteUserToken.fulfilled, (state, action) => {
         state.loading = false;
-        const userId = action.meta.arg; 
-        const user = state.users.find(u => u.id === userId);
+        const userId = action.meta.arg;
+        const user = state.users.find((u) => u.id === userId);
         if (user) {
           user.apiKey = null;
+          user.hasApiKey = false;
         }
       })
       .addCase(deleteUserToken.rejected, (state, action) => {
         state.loading = false;
-        state.error = typeof action.payload === 'string' ? action.payload : action.error?.message || 'Failed to delete token';
+        state.error =
+          typeof action.payload === "string"
+            ? action.payload
+            : action.error?.message || "Failed to delete token";
       });
     builder
       .addCase(createUser.pending, (state) => {
@@ -128,10 +161,14 @@ export const usersSlice = createSlice({
       .addCase(createUser.rejected, (state, action) => {
         state.loading = false;
         state.creating = false;
-        state.error = typeof action.payload === 'string' ? action.payload : action.error?.message || 'Failed to create user';
+        state.error =
+          typeof action.payload === "string"
+            ? action.payload
+            : action.error?.message || "Failed to create user";
       });
   },
 });
 
-export const { updateUser, userSaved, startCreatingUser, cancelCreatingUser } = usersSlice.actions;
+export const { updateUser, userSaved, startCreatingUser, cancelCreatingUser } =
+  usersSlice.actions;
 export const usersReducer = usersSlice.reducer;

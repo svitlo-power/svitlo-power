@@ -63,7 +63,7 @@ export class InternalUsersService {
         password: null,
         is_active: body.isActive,
         is_reporter: body.isReporter,
-        is_admin: body.isAdmin ?? false,
+        is_admin: !body.isReporter,
         api_key: null,
         password_reset_token: reset?.token ?? null,
         reset_token_expiration: reset?.expiresAt ?? null,
@@ -87,7 +87,7 @@ export class InternalUsersService {
         name: body.name,
         is_active: body.isActive,
         is_reporter: body.isReporter,
-        ...(body.isAdmin === undefined ? {} : { is_admin: body.isAdmin }),
+        is_admin: !body.isReporter,
         report_mode: body.isReporter ? (body.reportMode ?? null) : null,
         ...(!body.isReporter
           ? {
@@ -171,7 +171,6 @@ function toSafeUser(user: IdentityUserRecord) {
     name: user.name,
     isActive: user.isActive,
     isReporter: user.isReporter,
-    isAdmin: user.isAdmin,
     hasApiKey: user.apiKey !== null,
     reportMode: user.reportMode,
   };

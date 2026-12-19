@@ -2,6 +2,7 @@ export * from "./domain.js";
 export * from "./dashboard-config.js";
 export * from "./deye-api/index.js";
 export * from "./health.js";
+export * from "./identity/client.js";
 export * from "./internal-api.js";
 export * from "./iso-date.js";
 export * from "./json-float.js";
