@@ -242,6 +242,56 @@ services:
       - web_network
     restart: "no"
 
+  svitlo-power-identity:
+    build:
+      context: .
+      dockerfile: identity/Dockerfile
+    image: ${REGISTRY_URL}/svitlo-power-identity:${TAG:-latest}
+    profiles: ["identity"]
+    restart: always
+    # Docker's json-file driver rotates by size, not days; 10mb x 30 files
+    # (~300MB) covers roughly 30d of local logs per service. Loki (30d
+    # retention) is the durable copy.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "30"
+    env_file: .env
+    environment:
+      # Pin listener ports so values meant for other services in shared .env cannot collide.
+      - PORT=8200
+      - METRICS_PORT=9094
+    expose:
+      - "8200"
+      - "9094"
+    ports:
+      - "127.0.0.1:${IDENTITY_PORT:-8200}:8200"
+      - "127.0.0.1:${IDENTITY_METRICS_PORT:-9094}:9094"
+    networks:
+      - web_network
+    labels:
+      io.hass.type: "addon"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8200/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    stop_signal: SIGINT
+    stop_grace_period: 15s
+
+  svitlo-power-identity-tests:
+    build:
+      context: .
+      dockerfile: identity/Dockerfile
+      target: test
+    image: ${REGISTRY_URL}/svitlo-power-identity-tests:${TAG:-latest}
+    profiles: ["tests"]
+    networks:
+      - web_network
+    restart: "no"
+
   svitlo-power-grid-reporter-tests:
     image: ${REGISTRY_URL}/svitlo-power-grid-reporter:${TAG:-latest}
     profiles: ["tests"]

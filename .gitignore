@@ -33,6 +33,7 @@ apps/static/assets/.temp
 node_modules
 app-back-end/dist/
 processing/dist/
+identity/dist/
 shared/typescript/dist/
 shared/typescript/dist-test/
 yarn.lock

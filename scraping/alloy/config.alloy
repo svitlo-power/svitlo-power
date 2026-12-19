@@ -14,7 +14,7 @@ discovery.relabel "svitlo_power" {
 
 	rule {
 		source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
-		regex         = "(svitlo-power-processing|svitlo-power-app-back-end)"
+		regex         = "(svitlo-power-processing|svitlo-power-app-back-end|svitlo-power-identity)"
 		action        = "keep"
 	}
 
@@ -66,6 +66,12 @@ loki.process "svitlo_power" {
 
 	stage.match {
 		selector = "{service=\"app-back-end\"} |~ \".*/health/(ready|live).*\""
+
+		action = "drop"
+	}
+
+	stage.match {
+		selector = "{service=\"identity\"} |~ \".*/health/(ready|live).*\""
 
 		action = "drop"
 	}

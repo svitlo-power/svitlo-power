@@ -84,7 +84,7 @@ This document supplements `migration-plan.md` with measurable exit criteria and 
 ### Phase 5: Processing Cutover
 | Criterion | Threshold | Window |
 |-----------|-----------|--------|
-| All BFFs on processor snapshots | 100% | Immediate |
+| All BFFs on processing snapshots | 100% | Immediate |
 | Parity vs legacy (pre-cutover) | ≥ 99.99% | 1h post-cutover |
 | Freshness (snapshot age) | < 60s | Continuous |
 | Version monotonicity | No gaps, no decreases | Continuous |
@@ -145,7 +145,7 @@ hold. The same applies to 6.5 until `ping_check` gains a flag check.
 | Legacy MongoDB credentials | Revoked |
 | Legacy SSE service | Scaled to 0, deployment removed |
 | Migration flags | All removed from code |
-| Runbooks updated | Redis failure, stale projection, processor down, job ownership |
+| Runbooks updated | Redis failure, stale projection, processing down, job ownership |
 
 ---
 
@@ -215,8 +215,8 @@ Before **each** production flag/routing cutover, record in a **Cutover Checklist
 
 | Service | Test | Threshold | When |
 |---------|------|-----------|------|
-| Processor (Phase 4) | 3× peak projection rate | p99 < 200ms, 0 errors | Before Phase 5 |
-| Processor (Phase 6) | 3× peak per capability | p99 < 500ms, 0 errors | Before each capability |
+| Processing (Phase 4) | 3× peak projection rate | p99 < 200ms, 0 errors | Before Phase 5 |
+| Processing (Phase 6) | 3× peak per capability | p99 < 500ms, 0 errors | Before each capability |
 | Identity Service | 100 auth req/s | p99 < 200ms | Phase 7a |
 | App Back-end | 10k req/s (public) | p99 < 300ms | Phase 8 |
 | Admin Back-end | 1k req/s | p99 < 500ms | Phase 8 |
@@ -230,7 +230,7 @@ Before **each** production flag/routing cutover, record in a **Cutover Checklist
 1. **Snapshot Health**: Epoch, version, age, write latency, error rate
 2. **Consumer Health**: Version lag, reconciliation status, stale snapshot alert
 3. **SSE Health**: Active connections, event latency, reconnect rate, filtered fields
-4. **Processor Health**: Build duration, trigger latency, lease status, shadow parity
+4. **Processing Health**: Build duration, trigger latency, lease status, shadow parity
 5. **Identity Health**: Auth success rate, token exchange latency, JWKS cache hit rate
 
 ### Alerts (Critical)
@@ -238,7 +238,7 @@ Before **each** production flag/routing cutover, record in a **Cutover Checklist
 |-------|-----------|----------|
 | SnapshotStale | Age > 300s | Critical |
 | VersionLag | Consumer lag > 1 for > 60s | Critical |
-| ProcessorDown | Lease not renewed > 60s | Critical |
+| ProcessingDown | Lease not renewed > 60s | Critical |
 | ParityDegraded | Shadow mismatch rate > 0.1% | Warning |
 | SSEConnectionsDrop | > 10% drop in 5 min | Warning |
 | IdentityServiceDown | Health check failing > 1 min | Critical |
@@ -256,7 +256,7 @@ Phase 0 (Baselines)
     │                                        │
     │                                        └─► Phase 8 (Host Split) ◄── Phase 7 (Identity)
     │
-    └─► Phase 4 (Processor Shadow) ──► Phase 5 (Processor Cutover)
+    └─► Phase 4 (Processing Shadow) ──► Phase 5 (Processing Cutover)
                                              │
                                              └─► Phase 6 (Capabilities, NestJS)
                                                       │

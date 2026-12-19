@@ -11,6 +11,7 @@ on:
       - "app-back-end/**"
       - "processing/**"
       - "app-back-end-legacy/**"
+      - "identity/**"
       - "package.json"
       - "package-lock.json"
       - "docker-compose.yml"
@@ -29,6 +30,7 @@ on:
       - "app-back-end/**"
       - "processing/**"
       - "app-back-end-legacy/**"
+      - "identity/**"
       - "package.json"
       - "package-lock.json"
       - "docker-compose.yml"
@@ -111,6 +113,17 @@ jobs:
 
       - name: Build processing image
         run: docker compose build svitlo-power-processing svitlo-power-processing-tests
+
+      - name: Build identity image
+        run: docker compose build svitlo-power-identity
+
+      - name: Run identity tests in docker
+        id: tests-identity
+        run: |-
+          set -euo pipefail
+          rm -f test_output_identity.txt
+          docker compose --profile tests run --rm --no-TTY svitlo-power-identity-tests \
+            | tee test_output_identity.txt
 
       - name: Build legacy app-back-end rollback image
         run: docker build -f app-back-end-legacy/Dockerfile -t svitlo-power-app-back-end-legacy:test .
@@ -230,6 +243,41 @@ jobs:
               fi
               echo ""
             fi
+            # Process identity tests
+            if [ -s test_output_identity.txt ]; then
+              echo "### Identity Tests"
+              echo ""
+              sed -r "s/\x1B\[[0-9;]*[a-zA-Z]//g" test_output_identity.txt > test_output_identity.clean.txt
+
+              SUMMARY_LINE=$(grep -E "^=+.*(passed|failed|error|no tests ran|skipped).*=+$" \
+                              test_output_identity.clean.txt | tail -1)
+              PASSED=$(grep -oE "[0-9]+ passed"   <<<"$SUMMARY_LINE" | grep -oE "^[0-9]+")
+              FAILED=$(grep -oE "[0-9]+ failed"   <<<"$SUMMARY_LINE" | grep -oE "^[0-9]+")
+              ERRORS=$(grep -oE "[0-9]+ errors?"  <<<"$SUMMARY_LINE" | grep -oE "^[0-9]+")
+              SKIPPED=$(grep -oE "[0-9]+ skipped" <<<"$SUMMARY_LINE" | grep -oE "^[0-9]+")
+              DURATION=$(grep -oE "in [0-9.]+s"   <<<"$SUMMARY_LINE" | tail -1 | sed "s/^in //")
+
+              echo "| Result | Count |"
+              echo "|--------|-------|"
+              echo "| ✅ Passed   | ${PASSED:-0} |"
+              echo "| ❌ Failed   | ${FAILED:-0} |"
+              echo "| 🔥 Errors   | ${ERRORS:-0} |"
+              echo "| ⏭️ Skipped  | ${SKIPPED:-0} |"
+              echo "| ⏱️ Duration | ${DURATION:-n/a} |"
+              echo ""
+
+              if [ "${FAILED:-0}" -gt 0 ] || [ "${ERRORS:-0}" -gt 0 ]; then
+                echo "<details><summary>Failed / errored tests</summary>"
+                echo ""
+                echo "```"
+                grep -E "^(FAILED|ERROR)" test_output_identity.clean.txt | sort -u \
+                  || echo "(not parsed, see full log)"
+                echo "```"
+                echo "</details>"
+              fi
+              echo ""
+            fi
+
             # Process processing tests
             if [ -s test_output_processing.txt ]; then
               echo "### Processing Tests"
@@ -250,7 +298,7 @@ jobs:
               echo ""
             fi
 
-            if [ ! -s test_output.txt ] && [ ! -s test_output_app_backend.txt ] && [ ! -s test_output_processing.txt ]; then
+            if [ ! -s test_output.txt ] && [ ! -s test_output_app_backend.txt ] && [ ! -s test_output_processing.txt ] && [ ! -s test_output_identity.txt ]; then
               echo "⚠️ No test output found."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
@@ -266,6 +314,7 @@ jobs:
             test_output.txt
             test_output_app_backend.txt
             test_output_processing.txt
+            test_output_identity.txt
           if-no-files-found: warn
           retention-days: 7
 

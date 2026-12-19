@@ -45,7 +45,7 @@ Fields:
 **The ADR rejects request/reply over Pub/Sub.** BFFs call an HTTP endpoint on the current producer:
 
 - **Phase 1–3**: `POST http://back-end/internal/v1/snapshots/refresh`
-- **Phase 5+**: `POST http://processor/internal/v1/snapshots/refresh`
+- **Phase 5+**: `POST http://processing/internal/v1/snapshots/refresh`
 
 Request body:
 ```json
@@ -147,7 +147,7 @@ When `epoch > local_epoch`: consumer **must accept** the new snapshot even if `v
 Single-writer enforcement for snapshot generation.
 
 - **Key**: `lock:processing:dashboard:v1`
-- **Value**: Processing instance ID (e.g., `processor-3`)
+- **Value**: Processing instance ID (e.g., `processing-3`)
 - **TTL**: 30 seconds (renewed every 10s)
 - **Acquisition**: `SET lock:processing:dashboard:v1 <instance-id> NX EX 30`
 - **Renewal**: Lua script — only renew if value matches instance ID
