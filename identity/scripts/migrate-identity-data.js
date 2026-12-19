@@ -1,7 +1,15 @@
-const SAMPLE_SIZE = 1000;
-const BATCH_SIZE = 250;
-const NAMESPACE = "6ba7b8119dad11d180b400c04fd430c8";
-const USER_INDEXES = [
+var IDENTITY_MIGRATION_OPTIONS = globalThis.IDENTITY_MIGRATION_OPTIONS || {
+  targetDatabase: "svitlo_power_identity",
+  dryRun: true,
+  mode: "backfill",
+  checksum: "full",
+};
+globalThis.IDENTITY_MIGRATION_OPTIONS = IDENTITY_MIGRATION_OPTIONS;
+
+var SAMPLE_SIZE = 1000;
+var BATCH_SIZE = 250;
+var NAMESPACE = "6ba7b8119dad11d180b400c04fd430c8";
+var USER_INDEXES = [
   [{ name: 1 }, { unique: true, name: "uniq_name" }],
   [{ sub: 1 }, { unique: true, name: "uniq_sub" }],
   [
@@ -17,7 +25,7 @@ const USER_INDEXES = [
     { sparse: true, name: "idx_password_reset_token" },
   ],
 ];
-const LOGIN_HISTORY_INDEX = [
+var LOGIN_HISTORY_INDEX = [
   { user_id: 1, login_time: -1 },
   { name: "idx_user_login_time_desc" },
 ];
@@ -387,20 +395,6 @@ function collectionExists(database, name) {
   return database.getCollectionNames().includes(name);
 }
 
-function assertMongoUri(uri, label) {
-  if (
-    typeof uri !== "string" ||
-    (!uri.startsWith("mongodb://") && !uri.startsWith("mongodb+srv://"))
-  ) {
-    throw new Error(`${label} must be a MongoDB URI`);
-  }
-  const database = uri
-    .replace(/^mongodb(?:\+srv)?:\/\/[^/]*\/?/, "")
-    .split(/[?/#]/, 1)[0];
-  if (!database) throw new Error(`${label} must include a database name`);
-  return decodeURIComponent(database);
-}
-
 async function ensureIndexes(targetDb) {
   for (const [key, options] of USER_INDEXES) {
     await targetDb.users.createIndex(key, options);
@@ -677,40 +671,21 @@ async function runMigration(sourceDb, targetDb, options) {
 }
 
 function parseOptions() {
-  const input = globalThis.IDENTITY_MIGRATION_OPTIONS || {};
-  const targetUri =
-    input.targetUri ||
-    (typeof process !== "undefined" && process.env.IDENTITY_MONGO_URI);
-  const sourceDatabase =
-    input.sourceDatabase ||
-    (typeof process !== "undefined" && process.env.SOURCE_MONGO_DB) ||
-    db.getName();
-  if (!targetUri) {
-    throw new Error(
-      "Set IDENTITY_MONGO_URI or IDENTITY_MIGRATION_OPTIONS.targetUri",
-    );
+  const input = IDENTITY_MIGRATION_OPTIONS;
+  const targetDatabase = String(input.targetDatabase || "").trim();
+  const sourceDatabase = db.getName();
+  if (!targetDatabase) {
+    throw new Error("Set IDENTITY_MIGRATION_OPTIONS.targetDatabase");
   }
-  const targetDatabase = assertMongoUri(targetUri, "Target URI");
   if (sourceDatabase === targetDatabase) {
     throw new Error("Source and target database names must be different");
   }
   return {
-    targetUri,
     targetDatabase,
     sourceDatabase,
-    dryRun:
-      input.dryRun === true ||
-      (typeof process !== "undefined" &&
-        process.env.IDENTITY_MIGRATION_DRY_RUN === "true"),
-    mode:
-      input.mode ||
-      (typeof process !== "undefined" && process.env.IDENTITY_MIGRATION_MODE) ||
-      "backfill",
-    checksum:
-      input.checksum ||
-      (typeof process !== "undefined" &&
-        process.env.IDENTITY_MIGRATION_CHECKSUM) ||
-      "full",
+    dryRun: input.dryRun === true,
+    mode: input.mode || "backfill",
+    checksum: input.checksum || "full",
   };
 }
 
@@ -722,15 +697,10 @@ async function main() {
   if (!["full", "sample"].includes(options.checksum)) {
     throw new Error("IDENTITY_MIGRATION_CHECKSUM must be full or sample");
   }
-  const sourceDb = db.getSiblingDB(options.sourceDatabase);
-  const targetConnection = new Mongo(options.targetUri);
-  const targetDb = targetConnection.getDB(options.targetDatabase);
-  try {
-    const report = await runMigration(sourceDb, targetDb, options);
-    print(JSON.stringify(report, null, 2));
-  } finally {
-    await targetConnection.close();
-  }
+  const sourceDb = db;
+  const targetDb = db.getSiblingDB(options.targetDatabase);
+  const report = await runMigration(sourceDb, targetDb, options);
+  print(JSON.stringify(report, null, 2));
 }
 
 if (typeof db !== "undefined" && typeof Mongo !== "undefined") {
@@ -741,6 +711,5 @@ if (typeof db !== "undefined" && typeof Mongo !== "undefined") {
       "mongodb://[credentials-redacted]@",
     );
     print(`Identity migration failed: ${message}`);
-    quit(1);
   });
 }

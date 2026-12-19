@@ -14,6 +14,13 @@ interface MigrationReport {
 
 interface MigrationScriptContext {
   deterministicSubject(id: unknown): string;
+  parseOptions(): {
+    sourceDatabase: string;
+    targetDatabase: string;
+    dryRun: boolean;
+    mode: string;
+    checksum: string;
+  };
   runMigration(
     source: FakeDatabase,
     target: FakeDatabase,
@@ -145,6 +152,7 @@ function loadMigrationScript(): MigrationScriptContext {
     TextEncoder,
     Uint8Array,
     DataView,
+    db: { getName: () => "svitlo_power" },
   });
   runInContext(script, context);
   return context as MigrationScriptContext;
@@ -178,6 +186,17 @@ function fixture() {
 }
 
 describe("identity mongosh migration script", () => {
+  it("uses the current mongosh database and a target database name", () => {
+    const script = loadMigrationScript();
+    const options = script.parseOptions();
+
+    assert.equal(options.sourceDatabase, "svitlo_power");
+    assert.equal(options.targetDatabase, "svitlo_power_identity");
+    assert.equal(options.dryRun, true);
+    assert.equal(options.mode, "backfill");
+    assert.equal(options.checksum, "full");
+  });
+
   it("derives a stable UUIDv5 subject for each user ID", () => {
     const { deterministicSubject } = loadMigrationScript();
     const first = deterministicSubject("user-1");
