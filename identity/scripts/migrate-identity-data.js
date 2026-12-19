@@ -1,4 +1,5 @@
 var IDENTITY_MIGRATION_OPTIONS = globalThis.IDENTITY_MIGRATION_OPTIONS || {
+  sourceDatabase: "svitlo_power",
   targetDatabase: "svitlo_power_identity",
   dryRun: true,
   mode: "backfill",
@@ -672,8 +673,11 @@ async function runMigration(sourceDb, targetDb, options) {
 
 function parseOptions() {
   const input = IDENTITY_MIGRATION_OPTIONS;
+  const sourceDatabase = String(input.sourceDatabase || "").trim();
   const targetDatabase = String(input.targetDatabase || "").trim();
-  const sourceDatabase = db.getName();
+  if (!sourceDatabase) {
+    throw new Error("Set IDENTITY_MIGRATION_OPTIONS.sourceDatabase");
+  }
   if (!targetDatabase) {
     throw new Error("Set IDENTITY_MIGRATION_OPTIONS.targetDatabase");
   }
@@ -697,7 +701,7 @@ async function main() {
   if (!["full", "sample"].includes(options.checksum)) {
     throw new Error("IDENTITY_MIGRATION_CHECKSUM must be full or sample");
   }
-  const sourceDb = db;
+  const sourceDb = db.getSiblingDB(options.sourceDatabase);
   const targetDb = db.getSiblingDB(options.targetDatabase);
   const report = await runMigration(sourceDb, targetDb, options);
   print(JSON.stringify(report, null, 2));

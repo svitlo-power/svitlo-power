@@ -14,6 +14,7 @@ interface MigrationReport {
 
 interface MigrationScriptContext {
   deterministicSubject(id: unknown): string;
+  main(): Promise<void>;
   parseOptions(): {
     sourceDatabase: string;
     targetDatabase: string;
@@ -142,7 +143,10 @@ class FakeDatabase {
   }
 }
 
-function loadMigrationScript(): MigrationScriptContext {
+function loadMigrationScript(
+  database?: { getSiblingDB(name: string): FakeDatabase },
+  printOutput: string[] = [],
+): MigrationScriptContext {
   const script = readFileSync(
     new URL("../../scripts/migrate-identity-data.js", import.meta.url),
     "utf8",
@@ -152,7 +156,8 @@ function loadMigrationScript(): MigrationScriptContext {
     TextEncoder,
     Uint8Array,
     DataView,
-    db: { getName: () => "svitlo_power" },
+    ...(database ? { db: database } : {}),
+    print: (value: string) => printOutput.push(value),
   });
   runInContext(script, context);
   return context as MigrationScriptContext;
@@ -186,7 +191,7 @@ function fixture() {
 }
 
 describe("identity mongosh migration script", () => {
-  it("uses the current mongosh database and a target database name", () => {
+  it("configures source and target databases by name", () => {
     const script = loadMigrationScript();
     const options = script.parseOptions();
 
@@ -195,6 +200,31 @@ describe("identity mongosh migration script", () => {
     assert.equal(options.dryRun, true);
     assert.equal(options.mode, "backfill");
     assert.equal(options.checksum, "full");
+  });
+
+  it("selects both configured databases on the current mongosh connection", async () => {
+    const { source, target } = fixture();
+    const selectedDatabases: string[] = [];
+    const output: string[] = [];
+    const script = loadMigrationScript(
+      {
+        getSiblingDB(name) {
+          selectedDatabases.push(name);
+          if (name === "svitlo_power") return source;
+          if (name === "svitlo_power_identity") return target;
+          throw new Error(`Unexpected database: ${name}`);
+        },
+      },
+      output,
+    );
+
+    await script.main();
+
+    assert.deepEqual(selectedDatabases, [
+      "svitlo_power",
+      "svitlo_power_identity",
+    ]);
+    assert.match(output[0], /"dryRun": true/);
   });
 
   it("derives a stable UUIDv5 subject for each user ID", () => {

@@ -59,9 +59,9 @@ privileged operator with read access to the source and write access to the
 Identity database. Never run it from application startup, deployment, or CI.
 It never writes to the source. The operator's `mongosh` session must already
 be connected to the MongoDB container with an account that can read the source
-and write the target. No source or target URI is needed: the script uses the
-currently selected source database and switches to the target database by
-name.
+and write the target. No source or target URI is needed: set both database
+names in the script configuration and it selects them on the current
+connection.
 
 ```bash
 # Open mongosh inside the standalone MongoDB container. --password prompts.
@@ -69,15 +69,13 @@ docker exec -it <mongo_container_name> \
   mongosh --username <migration_user> --password --authenticationDatabase admin
 ```
 
-At the mongosh prompt, select the source database, edit the target database name
-in the configuration block at the top of
-[`scripts/migrate-identity-data.js`](./scripts/migrate-identity-data.js), then
-paste the complete script into mongosh. It uses full checksums and runs as a
-dry run by default:
+Edit `sourceDatabase` and `targetDatabase` in the configuration block at the
+top of [`scripts/migrate-identity-data.js`](./scripts/migrate-identity-data.js),
+then paste the complete script into the authenticated mongosh prompt. It uses
+full checksums and runs as a dry run by default:
 
 ```javascript
-use svitlo_power
-// Paste the complete migration script here after setting targetDatabase.
+// Paste the complete migration script here after setting both database names.
 ```
 
 The script prints a report without writing data. Resolve any reported
