@@ -15,6 +15,7 @@ from aiohttp import web
 from app.clients import (
     ProcessingClient,
     ProcessingClientConfig,
+    ProcessingIdentityExchangeError,
     ProcessingIdentityUnavailableError,
     ProcessingNotConfiguredError,
     ProcessingResponseError,
@@ -387,6 +388,35 @@ async def test_identity_outage_without_cached_exchange_fails_as_unavailable():
     finally:
         await processing_runner.cleanup()
         processing_module._EXCHANGED_TOKENS.clear()
+
+
+@pytest.mark.parametrize(
+    ("status", "oauth_error"),
+    [(400, "invalid_grant"), (401, "invalid_client")],
+)
+async def test_identity_exchange_preserves_oauth_error_code(status, oauth_error):
+    async def identity_handler(_request):
+        return web.json_response(
+            {"error": oauth_error, "error_description": "exchange rejected"},
+            status=status,
+        )
+
+    identity_runner, identity_url = await serve(identity_handler)
+    client_config = config(
+        "http://processor:8100",
+        delegated_token="subject-token",
+        identity_api_url=identity_url,
+        identity_client_id="admin-bff",
+        identity_client_secret="test-secret",
+    )
+    try:
+        async with ProcessingClient(client_config) as client:
+            with pytest.raises(ProcessingIdentityExchangeError) as exc_info:
+                await client.get("/internal/v1/buildings")
+        assert exc_info.value.status == status
+        assert exc_info.value.error_code == oauth_error
+    finally:
+        await identity_runner.cleanup()
 
 
 async def test_build_client_carries_request_scoped_oidc_subject_token():

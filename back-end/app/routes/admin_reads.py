@@ -79,9 +79,14 @@ async def call_processing(
             error.status,
             error.detail,
         )
+        is_invalid_subject_token = error.error_code == "invalid_grant"
         raise HTTPException(
-            status_code=401 if error.status in (400, 401, 403) else 502,
-            detail=error.detail,
+            status_code=401 if is_invalid_subject_token else 502,
+            detail=(
+                error.detail
+                if is_invalid_subject_token
+                else "Identity rejected the token exchange"
+            ),
         ) from error
     except ProcessingNotConfiguredError as error:
         logger.warning("Processing %s not configured: %s", operation, error)

@@ -72,10 +72,13 @@ class ProcessingIdentityUnavailableError(ProcessingClientError):
 class ProcessingIdentityExchangeError(ProcessingClientError):
     """Identity rejected a token exchange or returned an invalid response."""
 
-    def __init__(self, status: int, detail: str) -> None:
+    def __init__(
+        self, status: int, detail: str, error_code: str | None = None
+    ) -> None:
         super().__init__(f"Identity token exchange returned {status}: {detail}")
         self.status = status
         self.detail = detail
+        self.error_code = error_code
 
 
 class ProcessingUnavailableError(ProcessingClientError):
@@ -332,15 +335,21 @@ class ProcessingClient:
                             f"Identity token exchange failed ({response.status})"
                         )
                     if response.status >= 400:
+                        error_code = (
+                            body.get("error")
+                            if isinstance(body, Mapping)
+                            and isinstance(body.get("error"), str)
+                            else None
+                        )
                         detail = (
                             body.get("error_description")
-                            or body.get("error")
+                            or error_code
                             or str(body)
                             if isinstance(body, Mapping)
                             else str(body)
                         )
                         raise ProcessingIdentityExchangeError(
-                            response.status, str(detail)[:200]
+                            response.status, str(detail)[:200], error_code
                         )
         except asyncio.TimeoutError as error:
             raise ProcessingIdentityUnavailableError(
