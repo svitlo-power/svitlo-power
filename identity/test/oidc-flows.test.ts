@@ -136,6 +136,7 @@ describe("OIDC integration flows (Discovery, JWKS, PKCE, Client Credentials, Tok
   let config: IdentityConfiguration;
   const loginEvents: Array<{ userId: string; ip: string | null }> = [];
   let userAccessToken = "";
+  let userIdToken = "";
 
   before(async () => {
     const pwHash = await hashPassword(userPassword);
@@ -405,6 +406,7 @@ describe("OIDC integration flows (Discovery, JWKS, PKCE, Client Credentials, Tok
     assert.ok(tokens.access_token);
     assert.ok(tokens.id_token);
     userAccessToken = tokens.access_token;
+    userIdToken = tokens.id_token;
 
     const jwksRes = await fetch(`${baseUrl}/.well-known/jwks.json`);
     const jwks = createLocalJWKSet((await jwksRes.json()) as any);
@@ -465,6 +467,21 @@ describe("OIDC integration flows (Discovery, JWKS, PKCE, Client Credentials, Tok
     });
     assert.equal(badSubject.status, 400);
 
+    const idTokenAsSubject = await fetch(`${baseUrl}/token`, {
+      method: "POST",
+      headers: {
+        Authorization: basicAuth("admin-bff", "bff-test-secret"),
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({
+        grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+        subject_token: userIdToken,
+        subject_token_type: ACCESS_TOKEN_TYPE,
+        audience: "processing",
+      }),
+    });
+    assert.equal(idTokenAsSubject.status, 400);
+
     const badAudience = await fetch(`${baseUrl}/token`, {
       method: "POST",
       headers: {
@@ -494,5 +511,25 @@ describe("OIDC integration flows (Discovery, JWKS, PKCE, Client Credentials, Tok
       }),
     });
     assert.equal(badClient.status, 400);
+
+    testUser.isActive = false;
+    try {
+      const inactiveUser = await fetch(`${baseUrl}/token`, {
+        method: "POST",
+        headers: {
+          Authorization: basicAuth("admin-bff", "bff-test-secret"),
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: new URLSearchParams({
+          grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+          subject_token: userAccessToken,
+          subject_token_type: ACCESS_TOKEN_TYPE,
+          audience: "processing",
+        }),
+      });
+      assert.equal(inactiveUser.status, 400);
+    } finally {
+      testUser.isActive = true;
+    }
   });
 });

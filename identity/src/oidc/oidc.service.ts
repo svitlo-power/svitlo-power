@@ -150,6 +150,8 @@ export class OidcService implements OnModuleInit {
       config,
       metrics: this.metrics,
       getPublicJwks: async () => this.publicJwks,
+      isAccountActive: async (accountId) =>
+        Boolean((await usersRepo.findBySub(accountId))?.isActive),
     });
 
     this.providerInstance = provider;

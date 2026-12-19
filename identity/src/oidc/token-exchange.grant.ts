@@ -22,6 +22,7 @@ export interface TokenExchangeDeps {
   config: IdentityConfiguration;
   metrics: MetricsService;
   getPublicJwks: () => Promise<{ keys: JWK[] }>;
+  isAccountActive: (accountId: string) => Promise<boolean>;
 }
 
 /**
@@ -34,7 +35,7 @@ export function registerTokenExchangeGrant(
   provider: Provider,
   deps: TokenExchangeDeps,
 ): void {
-  const { config, metrics, getPublicJwks } = deps;
+  const { config, metrics, getPublicJwks, isAccountActive } = deps;
 
   provider.registerGrantType(
     TOKEN_EXCHANGE_GRANT_TYPE,
@@ -88,9 +89,14 @@ export function registerTokenExchangeGrant(
           ctx.oidc.provider,
           subjectToken,
           config.issuer,
+          config.processingAudience,
           getPublicJwks,
         );
-        if (!resolved || !resolved.accountId) {
+        if (
+          !resolved ||
+          !resolved.accountId ||
+          !(await isAccountActive(resolved.accountId))
+        ) {
           throw new errors.InvalidGrant("subject_token is invalid or expired");
         }
 
@@ -151,6 +157,7 @@ async function resolveSubjectToken(
   provider: Provider,
   token: string,
   issuer: string,
+  audience: string,
   getPublicJwks: () => Promise<{ keys: JWK[] }>,
 ): Promise<{ accountId: string; scope?: string } | null> {
   // 1. Opaque access token issued by oidc-provider
@@ -168,12 +175,17 @@ async function resolveSubjectToken(
     for (const jwk of jwks.keys) {
       try {
         const key = await importJWK(jwk, (jwk.alg as string) || "RS256");
-        const { payload } = await jwtVerify(token, key, { issuer });
-        if (typeof payload.sub === "string" && payload.sub.length > 0) {
+        const { payload } = await jwtVerify(token, key, { issuer, audience });
+        if (
+          typeof payload.sub === "string" &&
+          payload.sub.length > 0 &&
+          typeof payload.client_id === "string" &&
+          typeof payload.scope === "string" &&
+          typeof payload.exp === "number"
+        ) {
           return {
             accountId: payload.sub,
-            scope:
-              typeof payload.scope === "string" ? payload.scope : undefined,
+            scope: payload.scope,
           };
         }
       } catch {
