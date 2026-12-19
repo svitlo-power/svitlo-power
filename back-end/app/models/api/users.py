@@ -12,6 +12,7 @@ class UserListResponseModel(BaseModel):
     is_reporter: bool = Field(False, alias='isReporter')
     is_admin: bool = Field(False, alias='isAdmin')
     api_key: Optional[str] = Field(None, alias='apiKey')
+    has_api_key: bool = Field(False, alias='hasApiKey')
     report_mode: Optional[ReportMode] = Field(None, alias='reportMode')
 
     model_config = {

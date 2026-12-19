@@ -138,6 +138,22 @@ use the shared `JWT_SECRET_KEY` for compatibility with existing reporter
 clients. Password verification accepts legacy bcrypt hashes and upgrades a
 valid login to Argon2id.
 
+## Phase 7.4 routing
+
+The back-end and Processing call the private API at `IDENTITY_API_URL` and
+authenticate with the shared `INTERNAL_API_TOKEN`. Enable
+`FEATURE_USERS_VIA_IDENTITY` for user CRUD, profile/lookup reads,
+reporter-token operations, and reporter/device user resolution. Enable
+`FEATURE_LOGIN_HISTORY_VIA_IDENTITY` separately for login-history reads and
+recording. Both flags default off so the retained `svitlo_power` collections
+remain a rollback option.
+
+Consumers pass through Identity's 400/404 and user-conflict 409 domain
+responses, preserve 503 for Identity configuration/availability failures, and
+map other upstream or transport failures to 502. They do not silently fall
+back to the legacy collections when Identity fails. To roll back, disable the
+relevant flag and restart the affected service; no image rebuild is required.
+
 ## Local Development
 
 ```bash

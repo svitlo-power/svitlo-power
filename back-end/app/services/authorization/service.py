@@ -6,11 +6,13 @@ from jose import jwt, JWTError
 from passlib.context import CryptContext
 
 from app.settings import Settings
+from app.routes.identity_api import call_identity
 from shared.models import User
 from app.repositories import IUsersRepository, ILoginHistoryRepository
 from shared.services.translation.service import TranslationService
 from shared.utils.jwt_utils import create_access_token, create_refresh_token
 from shared.utils.key_generation import generate_password_reset_token
+from shared.features import FeatureFlag, feature_flags
 
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
@@ -65,10 +67,20 @@ class AuthorizationService:
     async def login(self, user_name: str, password: str, ip_address: str = None):
         user = await self._get_user(user_name, password)
 
-        await self._login_history_repository.add_login_history(
-            user_id=user.id,
-            ip_address=ip_address,
-        )
+        if feature_flags.is_enabled(FeatureFlag.LOGIN_HISTORY_VIA_IDENTITY):
+            await call_identity(
+                self._settings,
+                "loginHistory.record",
+                lambda client: client.post(
+                    "/internal/v1/login-history",
+                    {"userId": str(user.id), "ipAddress": ip_address},
+                ),
+            )
+        else:
+            await self._login_history_repository.add_login_history(
+                user_id=user.id,
+                ip_address=ip_address,
+            )
 
         access = create_access_token(
             identity   = user.name,

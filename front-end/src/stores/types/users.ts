@@ -2,8 +2,8 @@ import { ObjectId } from "../../schemas";
 import { BaseEditableState } from "./base";
 
 export enum UserReportMode {
-  PING = 'ping',
-  EVENT = 'event',
+  PING = "ping",
+  EVENT = "event",
 }
 
 export type BaseServerUserItem = {
@@ -12,6 +12,7 @@ export type BaseServerUserItem = {
   password?: string;
   isActive: boolean;
   isReporter: boolean;
+  hasApiKey?: boolean;
   apiKey?: string | null;
   reportMode?: UserReportMode;
 };
@@ -33,4 +34,3 @@ export type GenerateTokenResponse = {
   token?: string;
   error?: string;
 };
-

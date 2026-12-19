@@ -79,6 +79,12 @@ export interface ProcessingConfiguration {
   redisUrl: string;
   /** Shared bearer token required by the internal refresh trigger. */
   internalApiToken: string;
+  /** Private Identity API base URL. */
+  identityApiUrl: string;
+  /** Routes user operations through Identity instead of the legacy Mongo DB. */
+  usersViaIdentity: boolean;
+  /** Routes login-history operations through Identity instead of the legacy Mongo DB. */
+  loginHistoryViaIdentity: boolean;
   logLevel: string;
   prettyLogs: boolean;
   /** Enables the shadow snapshot flow (build + compare + shadow writes). */
@@ -314,6 +320,11 @@ export const processingConfig = registerAs(
     mongoDatabase: process.env.MONGO_DB ?? "svitlo-power",
     redisUrl: process.env.REDIS_URI ?? "redis://svitlo-power-rds:6379/0",
     internalApiToken: process.env.INTERNAL_API_TOKEN ?? "",
+    identityApiUrl: process.env.IDENTITY_API_URL ?? "http://127.0.0.1:8200",
+    usersViaIdentity: parseBoolEnv(process.env.FEATURE_USERS_VIA_IDENTITY),
+    loginHistoryViaIdentity: parseBoolEnv(
+      process.env.FEATURE_LOGIN_HISTORY_VIA_IDENTITY,
+    ),
     logLevel: resolveLogLevel(
       process.env,
       process.env.PROCESSING_LOG_LEVEL ?? "info",

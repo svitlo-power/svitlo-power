@@ -234,9 +234,10 @@ export const UsersPage: FC = () => {
     (user: UserItem) => {
       modals.openConfirmModal({
         title: t("modal.generateTokenTitle"),
-        children: user.apiKey
-          ? t("modal.generateTokenConfirmExisting", { name: user.name })
-          : t("modal.generateTokenConfirm", { name: user.name }),
+        children:
+          user.hasApiKey || user.apiKey
+            ? t("modal.generateTokenConfirmExisting", { name: user.name })
+            : t("modal.generateTokenConfirm", { name: user.name }),
         labels: { confirm: t("button.generate"), cancel: t("button.cancel") },
         confirmProps: { color: "blue" },
         onConfirm: () => dispatch(generateUserToken(user.id)),

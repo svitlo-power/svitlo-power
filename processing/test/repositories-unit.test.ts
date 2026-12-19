@@ -304,6 +304,57 @@ test("ext-data stores user_id as an ObjectId so the last-observation read finds 
   );
 });
 
+test("ext-data user sorting uses Identity names without a users lookup", async () => {
+  const firstUserId = id();
+  const secondUserId = id();
+  const unknownUserId = id();
+  const documents = [
+    {
+      _id: id(),
+      user_id: secondUserId,
+      grid_state: true,
+      received_at: new Date(),
+    },
+    {
+      _id: id(),
+      user_id: firstUserId,
+      grid_state: false,
+      received_at: new Date(),
+    },
+    {
+      _id: id(),
+      user_id: unknownUserId,
+      grid_state: true,
+      received_at: new Date(),
+    },
+  ];
+  const { model, calls } = fakeModel([], { leanResult: documents });
+  const repository = new ExtDataRepository(model);
+
+  const result = await repository.getExtData(
+    {
+      paging: { page: 1, pageSize: 1 },
+      sorting: { column: "user_id", order: "asc" },
+    },
+    new Map([
+      [oid(firstUserId), "Alice"],
+      [oid(secondUserId), "Bob"],
+    ]),
+  );
+
+  assert.equal(result.paging.total, 2);
+  assert.deepEqual(
+    result.data.map((record) => record.userId),
+    [oid(secondUserId)],
+  );
+  const pipeline = calls[0].options as Record<string, unknown>[];
+  assert.equal(
+    pipeline.some((stage) => "$lookup" in stage),
+    false,
+    "Identity-backed user sorting must not query the legacy users collection",
+  );
+});
+
 test("ext-devices resolve the owner link and are not paginated", async () => {
   const userId = id();
   const { model, calls } = fakeModel([

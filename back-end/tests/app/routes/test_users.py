@@ -1,4 +1,5 @@
 """Tests for app/routes/users.py."""
+import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -7,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.routes.users import register
 from app.utils.jwt_dependencies import jwt_required
+from shared.features import FeatureFlag
 
 
 class TestUsersRoute:
@@ -290,4 +292,120 @@ class TestUsersRoute:
         assert response.status_code == 200
         assert response.json()["success"] is False
 
+        app.dependency_overrides.clear()
+
+    def test_user_mutations_are_forwarded_to_identity_when_enabled(self):
+        app = FastAPI()
+        register(app)
+        users_service = MagicMock()
+        users_service.get_users = AsyncMock()
+        injector = MagicMock()
+        injector.get = MagicMock(return_value=users_service)
+        app.state.injector = injector
+        app.dependency_overrides[jwt_required] = lambda: {"sub": "admin"}
+        client = TestClient(app)
+        identity_client = MagicMock()
+        identity_client.post = AsyncMock(return_value={
+            "id": "507f1f77bcf86cd799439011",
+            "resetToken": "one-time-token",
+        })
+        identity_client.put = AsyncMock(return_value={"success": True})
+        identity_client.delete = AsyncMock(return_value={"success": True})
+
+        with patch(
+            "app.routes.users.feature_flags.is_enabled",
+            side_effect=lambda flag: flag == FeatureFlag.USERS_VIA_IDENTITY,
+        ), patch(
+            "app.routes.users.call_identity", new_callable=AsyncMock
+        ) as call_identity:
+            call_identity.return_value = {
+                "id": "507f1f77bcf86cd799439011",
+                "resetToken": "one-time-token",
+            }
+            created = client.put(
+                "/api/users/save",
+                json={
+                    "name": "reporter",
+                    "isActive": True,
+                    "isReporter": True,
+                    "reportMode": "event",
+                },
+            )
+            callback = call_identity.call_args.args[2]
+            asyncio.run(callback(identity_client))
+            assert created.status_code == 200
+            assert created.json()["resetToken"] == "one-time-token"
+            identity_client.post.assert_awaited_once_with(
+                "/internal/v1/users",
+                {
+                    "name": "reporter",
+                    "isActive": True,
+                    "isReporter": True,
+                    "reportMode": "event",
+                },
+            )
+
+            client.put(
+                "/api/users/save",
+                json={
+                    "id": "507f1f77bcf86cd799439011",
+                    "name": "reporter-renamed",
+                    "isActive": True,
+                    "isReporter": False,
+                },
+            )
+            callback = call_identity.call_args.args[2]
+            asyncio.run(callback(identity_client))
+            identity_client.put.assert_awaited_once_with(
+                "/internal/v1/users/507f1f77bcf86cd799439011",
+                {
+                    "name": "reporter-renamed",
+                    "isActive": True,
+                    "isReporter": False,
+                    "reportMode": None,
+                },
+            )
+
+            client.delete("/api/users/delete/507f1f77bcf86cd799439011")
+            callback = call_identity.call_args.args[2]
+            asyncio.run(callback(identity_client))
+            assert identity_client.delete.await_args.args[0] == (
+                "/internal/v1/users/507f1f77bcf86cd799439011"
+            )
+
+        users_service.get_users.assert_not_awaited()
+        app.dependency_overrides.clear()
+
+    def test_login_history_reads_from_identity_when_enabled(self):
+        app = FastAPI()
+        register(app)
+        injector = MagicMock()
+        injector.get = MagicMock(return_value=MagicMock())
+        app.state.injector = injector
+        app.dependency_overrides[jwt_required] = lambda: {"sub": "admin"}
+
+        with patch(
+            "app.routes.users.feature_flags.is_enabled",
+            side_effect=lambda flag: flag
+            == FeatureFlag.LOGIN_HISTORY_VIA_IDENTITY,
+        ), patch(
+            "app.routes.users.call_identity",
+            new_callable=AsyncMock,
+            return_value=[
+                {
+                    "id": "507f1f77bcf86cd799439012",
+                    "userId": "507f1f77bcf86cd799439011",
+                    "loginTime": "2026-12-19T10:20:30.000Z",
+                    "ipAddress": "192.0.2.1",
+                }
+            ],
+        ) as call_identity:
+            response = TestClient(app).get(
+                "/api/users/login-history/507f1f77bcf86cd799439011"
+            )
+
+        assert response.status_code == 200
+        assert response.json()[0]["loginTime"] == "2026-12-19T10:20:30Z"
+        assert "userId" not in response.json()[0]
+        assert call_identity.await_args.args[1] == "users.loginHistory"
         app.dependency_overrides.clear()

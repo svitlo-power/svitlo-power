@@ -49,15 +49,53 @@ export class ExtDataRepository {
     private readonly model: Model<ExtDataDocument>,
   ) {}
 
-  async getExtData(query: DataQuery): Promise<PageableResponse<ExtDataRecord>> {
+  async getExtData(
+    query: DataQuery,
+    identityUserNames?: ReadonlyMap<string, string>,
+  ): Promise<PageableResponse<ExtDataRecord>> {
+    const sortWithIdentityUsers =
+      query.sorting?.column === "user_id" && identityUserNames !== undefined;
+    const databaseQuery = sortWithIdentityUsers
+      ? { ...query, paging: null, sorting: null }
+      : query;
     const pipeline = buildQueryPipeline(
-      query,
+      databaseQuery,
       EXT_DATA_COLUMNS,
-      referenceJoins(query),
+      sortWithIdentityUsers ? [] : referenceJoins(query),
       // Processing depends on mongoose, so it can build real ObjectIds; the
       // shared builder defaults to the hex string for consumers that cannot.
       (hex) => Types.ObjectId.createFromHexString(hex),
     );
+
+    if (sortWithIdentityUsers && identityUserNames) {
+      const documents = await this.model
+        .aggregate<LeanDocument<ExtDataSchemaClass>>(pipeline)
+        .exec();
+      const sortOrder = query.sorting?.order === "desc" ? -1 : 1;
+      const matched = documents.filter((document) =>
+        identityUserNames.has(String(document.user_id)),
+      );
+      matched.sort((left, right) => {
+        const leftName = identityUserNames.get(String(left.user_id)) ?? "";
+        const rightName = identityUserNames.get(String(right.user_id)) ?? "";
+        return leftName < rightName
+          ? -sortOrder
+          : leftName > rightName
+            ? sortOrder
+            : 0;
+      });
+      const offset = skipFor(query);
+      return {
+        data: matched
+          .slice(offset, offset + limitFor(query))
+          .map(toExtDataRecord),
+        paging: {
+          page: query.paging?.page ?? 0,
+          pageSize: limitFor(query),
+          total: matched.length,
+        },
+      };
+    }
 
     // `$facet` gives the page and the total in one round trip, exactly as
     // `PageableRepository.get_paged_data` does.

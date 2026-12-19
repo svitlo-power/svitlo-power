@@ -93,6 +93,42 @@ class TestAuthorizationServiceLogin:
         mock_login_history_repo.add_login_history.assert_called_once()
 
     @pytest.mark.asyncio
+    async def test_login_records_history_in_identity_when_enabled(self):
+        mock_users_repo = MagicMock()
+        mock_login_history_repo = MagicMock()
+        mock_login_history_repo.add_login_history = AsyncMock()
+        mock_settings = MagicMock()
+        mock_settings.JWT_SECRET_KEY = "test-secret"
+        mock_settings.JWT_ACCESS_TOKEN_EXPIRES = timedelta(minutes=60)
+        mock_settings.JWT_REFRESH_TOKEN_EXPIRES = timedelta(minutes=60 * 24 * 7)
+        user = User(name="testuser", password="hashed_password", is_reporter=False)
+        mock_users_repo.get_user = AsyncMock(return_value=user)
+        service = AuthorizationService(
+            mock_users_repo, mock_login_history_repo, mock_settings
+        )
+        identity_client = MagicMock()
+        identity_client.post = AsyncMock(return_value={})
+
+        with patch(
+            "app.services.authorization.service.feature_flags.is_enabled",
+            return_value=True,
+        ), patch(
+            "app.services.authorization.service.call_identity",
+            new_callable=AsyncMock,
+        ) as call_identity, patch(
+            "app.services.authorization.service.pwd_context.verify",
+            return_value=True,
+        ):
+            await service.login("testuser", "password", "192.0.2.1")
+            await call_identity.call_args.args[2](identity_client)
+
+        identity_client.post.assert_awaited_once_with(
+            "/internal/v1/login-history",
+            {"userId": str(user.id), "ipAddress": "192.0.2.1"},
+        )
+        mock_login_history_repo.add_login_history.assert_not_awaited()
+
+    @pytest.mark.asyncio
     async def test_login_user_not_found(self):
         mock_users_repo = MagicMock()
         mock_login_history_repo = MagicMock()
