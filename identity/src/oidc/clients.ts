@@ -49,7 +49,7 @@ export function buildClients(config: IdentityConfiguration): ClientMetadata[] {
     {
       client_id: APP_BACKEND_OIDC_CLIENT_ID,
       client_name: "Svitlo Power App Back-End",
-      client_secret: config.appBackendClientSecret,
+      client_secret: config.appBffClientSecret,
       token_endpoint_auth_method: "client_secret_basic",
       grant_types: ["client_credentials"],
       response_types: [],

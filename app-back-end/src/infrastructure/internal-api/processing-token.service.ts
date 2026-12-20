@@ -11,7 +11,7 @@ type TokenConfiguration = Pick<
   | "appBackendOidcEnabled"
   | "internalApiToken"
   | "identityApiUrl"
-  | "identityAppBackendClientSecret"
+  | "identityAppBffClientSecret"
   | "identityTokenTimeoutMs"
 >;
 
@@ -86,7 +86,7 @@ export class ProcessingTokenService {
   }
 
   private async acquireToken(): Promise<string> {
-    const secret = this.config.identityAppBackendClientSecret;
+    const secret = this.config.identityAppBffClientSecret;
     if (!secret) {
       throw new ProcessingTokenError(
         "Identity app-back-end client credentials are not configured",

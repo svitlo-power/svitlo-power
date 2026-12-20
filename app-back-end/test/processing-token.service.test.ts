@@ -14,7 +14,7 @@ function config(
     appBackendOidcEnabled: true,
     internalApiToken: "legacy-token",
     identityApiUrl: "http://identity",
-    identityAppBackendClientSecret: "client-secret",
+    identityAppBffClientSecret: "client-secret",
     identityTokenTimeoutMs: 100,
     ...overrides,
   };

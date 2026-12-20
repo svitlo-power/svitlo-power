@@ -38,7 +38,7 @@ and mobile remain anonymous with `X-App-Token`):
 | `app-back-end` | Confidential service client | `client_credentials` | Requests `processing`-audience tokens with only `app-backend:processing` |
 | `processing` | Confidential / Resource | `client_credentials` | Service client & resource audience (`urn:svitlo-power:processing`, JWT `aud: "processing"`) |
 
-Set `IDENTITY_APP_BACKEND_CLIENT_SECRET` in the deployment secret store. It is
+Set `IDENTITY_APP_BFF_CLIENT_SECRET` in the deployment secret store. It is
 required in production and must match the app-back-end's server-side
 configuration. The app-back-end sends it only to `/token`; it is never sent to
 Processing or exposed to public/mobile clients.

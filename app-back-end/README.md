@@ -57,7 +57,7 @@ fallback to the shared token.
 
 For rollout, keep `INTERNAL_API_TOKEN` configured in Identity, Processing, and
 other legacy callers. Deploy the Identity client registration and new app and
-Processing images, set the private `IDENTITY_APP_BACKEND_CLIENT_SECRET` in the
+Processing images, set the private `IDENTITY_APP_BFF_CLIENT_SECRET` in the
 deployment secret store, then enable `APP_BACKEND_OIDC_ENABLED=true` for both
 app-back-end and Processing. Identity is behind Compose's `identity` profile;
 include it when starting the stack. Processing temporarily accepts both the
@@ -85,7 +85,7 @@ npm run start:dev           # tsc --watch for shared + app, node --watch to run
 Set `INTERNAL_API_URL=http://127.0.0.1:5005/internal/v1/app` when the Processing
 service is running on the host. For Identity mode, set
 `IDENTITY_API_URL=http://127.0.0.1:8200`,
-`IDENTITY_APP_BACKEND_CLIENT_SECRET`, and `APP_BACKEND_OIDC_ENABLED=true` in
+`IDENTITY_APP_BFF_CLIENT_SECRET`, and `APP_BACKEND_OIDC_ENABLED=true` in
 both app-back-end and Processing environments. For legacy mode, keep
 `INTERNAL_API_TOKEN` identical to the Processing service's token.
 `APP_ACCESS_TOKEN` remains the mobile client's `X-App-Token`. Redis should be available at `REDIS_URI` (use

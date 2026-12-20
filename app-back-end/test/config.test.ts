@@ -133,20 +133,20 @@ test("OIDC mode requires private app-back-end credentials", () => {
     () =>
       validateEnvironment({
         APP_BACKEND_OIDC_ENABLED: "true",
-        IDENTITY_APP_BACKEND_CLIENT_SECRET: "",
+        IDENTITY_APP_BFF_CLIENT_SECRET: "",
       }),
-    /IDENTITY_APP_BACKEND_CLIENT_SECRET/,
+    /IDENTITY_APP_BFF_CLIENT_SECRET/,
   );
   assert.doesNotThrow(() =>
     validateEnvironment({
       APP_BACKEND_OIDC_ENABLED: "true",
-      IDENTITY_APP_BACKEND_CLIENT_SECRET: "private-secret",
+      IDENTITY_APP_BFF_CLIENT_SECRET: "private-secret",
     }),
   );
   withEnv(
     {
       APP_BACKEND_OIDC_ENABLED: "on",
-      IDENTITY_APP_BACKEND_CLIENT_SECRET: "private-secret",
+      IDENTITY_APP_BFF_CLIENT_SECRET: "private-secret",
     },
     () => assert.equal(appConfig().appBackendOidcEnabled, true),
   );

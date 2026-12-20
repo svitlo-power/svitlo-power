@@ -90,7 +90,7 @@ describe("identity.config", () => {
           IDENTITY_ADMIN_BFF_CLIENT_SECRET: "s1",
           IDENTITY_PROCESSING_CLIENT_SECRET: "s2",
         }),
-      /IDENTITY_APP_BACKEND_CLIENT_SECRET/,
+      /IDENTITY_APP_BFF_CLIENT_SECRET/,
     );
     assert.throws(
       () =>
@@ -101,7 +101,7 @@ describe("identity.config", () => {
           IDENTITY_JWKS_JSON: '{"keys":[]}',
           IDENTITY_ADMIN_BFF_CLIENT_SECRET: "s1",
           IDENTITY_PROCESSING_CLIENT_SECRET: "s2",
-          IDENTITY_APP_BACKEND_CLIENT_SECRET: "s3",
+          IDENTITY_APP_BFF_CLIENT_SECRET: "s3",
         }),
       /INTERNAL_API_TOKEN/,
     );
@@ -114,7 +114,7 @@ describe("identity.config", () => {
           IDENTITY_JWKS_JSON: '{"keys":[]}',
           IDENTITY_ADMIN_BFF_CLIENT_SECRET: "s1",
           IDENTITY_PROCESSING_CLIENT_SECRET: "s2",
-          IDENTITY_APP_BACKEND_CLIENT_SECRET: "s3",
+          IDENTITY_APP_BFF_CLIENT_SECRET: "s3",
           INTERNAL_API_TOKEN: "internal",
         }),
       /JWT_SECRET_KEY/,

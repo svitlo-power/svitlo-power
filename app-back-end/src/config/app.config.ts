@@ -27,7 +27,7 @@ export interface AppConfiguration {
   internalApiToken: string;
   internalApiTimeoutMs: number;
   identityApiUrl: string;
-  identityAppBackendClientSecret: string;
+  identityAppBffClientSecret: string;
   identityTokenTimeoutMs: number;
   redisUrl: string;
   snapshotRefreshUrl: string;
@@ -120,10 +120,10 @@ export function validateEnvironment(
   );
   if (
     appBackendOidcEnabled &&
-    !String(env.IDENTITY_APP_BACKEND_CLIENT_SECRET ?? "").trim()
+    !String(env.IDENTITY_APP_BFF_CLIENT_SECRET ?? "").trim()
   ) {
     throw new Error(
-      "IDENTITY_APP_BACKEND_CLIENT_SECRET is required when APP_BACKEND_OIDC_ENABLED is true",
+      "IDENTITY_APP_BFF_CLIENT_SECRET is required when APP_BACKEND_OIDC_ENABLED is true",
     );
   }
   if (
@@ -194,8 +194,7 @@ export const appConfig = registerAs("app", (): AppConfiguration => ({
     INTERNAL_API_TIMEOUT_MARGIN_MS,
   identityApiUrl:
     process.env.IDENTITY_API_URL ?? "http://svitlo-power-identity:8200",
-  identityAppBackendClientSecret:
-    process.env.IDENTITY_APP_BACKEND_CLIENT_SECRET ?? "",
+  identityAppBffClientSecret: process.env.IDENTITY_APP_BFF_CLIENT_SECRET ?? "",
   identityTokenTimeoutMs:
     Number(process.env.IDENTITY_TOKEN_TIMEOUT_SECONDS ?? 5) * 1000,
   redisUrl: process.env.REDIS_URI ?? "redis://svitlo-power-rds:6379/0",

@@ -185,7 +185,7 @@ describe("OIDC integration flows (Discovery, JWKS, PKCE, Client Credentials, Tok
       adminUiPostLogoutRedirectUris: ["http://localhost:5006/"],
       adminBffClientSecret: "bff-test-secret",
       processingClientSecret: "processing-test-secret",
-      appBackendClientSecret: "app-backend-test-secret",
+      appBffClientSecret: "app-backend-test-secret",
       processingAudience: "processing",
       cookieKeys: ["test-cookie-key-1"],
       accessTokenTtlSeconds: 300,
