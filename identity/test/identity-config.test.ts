@@ -90,6 +90,19 @@ describe("identity.config", () => {
           IDENTITY_ADMIN_BFF_CLIENT_SECRET: "s1",
           IDENTITY_PROCESSING_CLIENT_SECRET: "s2",
         }),
+      /IDENTITY_APP_BFF_CLIENT_SECRET/,
+    );
+    assert.throws(
+      () =>
+        validateEnvironment({
+          NODE_ENV: "production",
+          IDENTITY_MONGO_URI: "mongodb://mongo/svitlo_power_identity",
+          IDENTITY_COOKIE_KEYS: "k1",
+          IDENTITY_JWKS_JSON: '{"keys":[]}',
+          IDENTITY_ADMIN_BFF_CLIENT_SECRET: "s1",
+          IDENTITY_PROCESSING_CLIENT_SECRET: "s2",
+          IDENTITY_APP_BFF_CLIENT_SECRET: "s3",
+        }),
       /INTERNAL_API_TOKEN/,
     );
     assert.throws(
@@ -101,6 +114,7 @@ describe("identity.config", () => {
           IDENTITY_JWKS_JSON: '{"keys":[]}',
           IDENTITY_ADMIN_BFF_CLIENT_SECRET: "s1",
           IDENTITY_PROCESSING_CLIENT_SECRET: "s2",
+          IDENTITY_APP_BFF_CLIENT_SECRET: "s3",
           INTERNAL_API_TOKEN: "internal",
         }),
       /JWT_SECRET_KEY/,

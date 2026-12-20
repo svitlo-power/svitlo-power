@@ -1,16 +1,20 @@
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from "jose";
 
 export const OIDC_JWKS_CACHE_MAX_AGE_MS = 5 * 60 * 1000;
+export const APP_BACKEND_OIDC_CLIENT_ID = "app-back-end";
+export const APP_BACKEND_PROCESSING_SCOPE = "app-backend:processing";
+export const PROCESSING_RESOURCE_URI = "urn:svitlo-power:processing";
 
 export interface OidcAccessTokenVerifierOptions {
   issuer: string;
   audience: string;
   jwksUri: string;
   clientId?: string;
+  requireSubject?: boolean;
 }
 
 export interface OidcAccessTokenClaims extends JWTPayload {
-  sub: string;
+  sub?: string;
   exp: number;
 }
 
@@ -72,15 +76,21 @@ export function createOidcAccessTokenVerifier(
       throw new InvalidOidcAccessTokenError(undefined, { cause: error });
     }
 
+    const hasSubject =
+      typeof payload.sub === "string" && payload.sub.length > 0;
     if (
-      typeof payload.sub !== "string" ||
-      payload.sub.length === 0 ||
+      (options.requireSubject !== false && !hasSubject) ||
+      (payload.sub !== undefined && !hasSubject) ||
       typeof payload.exp !== "number" ||
       (options.clientId !== undefined && payload.client_id !== options.clientId)
     ) {
       throw new InvalidOidcAccessTokenError();
     }
 
-    return { ...payload, sub: payload.sub, exp: payload.exp };
+    return {
+      ...payload,
+      ...(hasSubject ? { sub: payload.sub } : {}),
+      exp: payload.exp,
+    };
   };
 }

@@ -26,15 +26,22 @@ Dedicated NestJS + `oidc-provider` (panva) OIDC provider backed by an **isolated
 | `/health/ready` | Readiness probe (200 when identity DB is connected, **503** otherwise) |
 | `/metrics` | Prometheus metrics on dedicated `METRICS_PORT` (default `9094`) |
 
-## Registered Clients (Phase 7a)
+## Registered Clients
 
-Exactly **three** clients are registered — **no public/mobile clients** (public web and mobile remain anonymous with `X-App-Token`):
+Four clients are registered — **no public/mobile OIDC clients** (public web
+and mobile remain anonymous with `X-App-Token`):
 
 | Client ID | Type | Grants | Notes |
 | --- | --- | --- | --- |
 | `admin-ui` | Public (PKCE required) | `authorization_code`, `refresh_token` | Admin SPA |
 | `admin-bff` | Confidential | `urn:ietf:params:oauth:grant-type:token-exchange`, `client_credentials` | Exchanges user access tokens for `processing` JWTs (300s TTL) |
+| `app-back-end` | Confidential service client | `client_credentials` | Requests `processing`-audience tokens with only `app-backend:processing` |
 | `processing` | Confidential / Resource | `client_credentials` | Service client & resource audience (`urn:svitlo-power:processing`, JWT `aud: "processing"`) |
+
+Set `IDENTITY_APP_BFF_CLIENT_SECRET` in the deployment secret store. It is
+required in production and must match the app-back-end's server-side
+configuration. The app-back-end sends it only to `/token`; it is never sent to
+Processing or exposed to public/mobile clients.
 
 ## Database Provisioning & Isolation
 

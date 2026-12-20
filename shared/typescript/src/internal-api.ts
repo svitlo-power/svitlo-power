@@ -111,6 +111,8 @@ export class InternalApiError extends Error {
   }
 }
 
+export type InternalApiTokenProvider = () => Promise<string>;
+
 /**
  * Client for the Processing `/internal/v1` surface.
  *
@@ -126,7 +128,7 @@ export class InternalApiClient {
 
   constructor(
     baseUrl: string,
-    private readonly serviceToken: string,
+    private readonly serviceToken: string | InternalApiTokenProvider,
     private readonly timeoutMs = 12_000,
     private readonly fetcher: typeof fetch = fetch,
   ) {
@@ -213,7 +215,11 @@ export class InternalApiClient {
     baseUrl: string = this.baseUrl,
     authenticated = true,
   ): Promise<T> {
-    if (authenticated && !this.serviceToken) {
+    const serviceToken =
+      authenticated && typeof this.serviceToken === "function"
+        ? await this.serviceToken()
+        : this.serviceToken;
+    if (authenticated && !serviceToken) {
       throw new InternalApiError(
         "Internal API is not configured",
         503,
@@ -227,9 +233,7 @@ export class InternalApiClient {
         ...init,
         signal: controller.signal,
         headers: {
-          ...(authenticated
-            ? { Authorization: `Bearer ${this.serviceToken}` }
-            : {}),
+          ...(authenticated ? { Authorization: `Bearer ${serviceToken}` } : {}),
           ...(init.body ? { "Content-Type": "application/json" } : {}),
           ...init.headers,
         },

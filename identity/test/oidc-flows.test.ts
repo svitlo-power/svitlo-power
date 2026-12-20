@@ -12,6 +12,10 @@ import {
   identityConfig,
   type IdentityConfiguration,
 } from "../src/config/identity.config.js";
+import {
+  APP_BACKEND_OIDC_CLIENT_ID,
+  APP_BACKEND_PROCESSING_SCOPE,
+} from "@svitlo-power/shared-typescript";
 import { LoginHistoryRepository } from "../src/database/repositories/login-history.repository.js";
 import {
   UsersRepository,
@@ -181,6 +185,7 @@ describe("OIDC integration flows (Discovery, JWKS, PKCE, Client Credentials, Tok
       adminUiPostLogoutRedirectUris: ["http://localhost:5006/"],
       adminBffClientSecret: "bff-test-secret",
       processingClientSecret: "processing-test-secret",
+      appBffClientSecret: "app-backend-test-secret",
       processingAudience: "processing",
       cookieKeys: ["test-cookie-key-1"],
       accessTokenTtlSeconds: 300,
@@ -273,6 +278,98 @@ describe("OIDC integration flows (Discovery, JWKS, PKCE, Client Credentials, Tok
       audience: "processing",
     });
     assert.equal(payload.client_id, "processing");
+  });
+
+  it("issues a Processing-audience token only to the scoped app-back-end client", async () => {
+    const res = await fetch(`${baseUrl}/token`, {
+      method: "POST",
+      headers: {
+        Authorization: basicAuth(
+          APP_BACKEND_OIDC_CLIENT_ID,
+          "app-backend-test-secret",
+        ),
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({
+        grant_type: "client_credentials",
+        resource: PROCESSING_RESOURCE_URI,
+        scope: APP_BACKEND_PROCESSING_SCOPE,
+      }),
+    });
+    assert.equal(res.status, 200);
+    const body = (await res.json()) as Record<string, any>;
+
+    const jwksRes = await fetch(`${baseUrl}/.well-known/jwks.json`);
+    const jwks = createLocalJWKSet((await jwksRes.json()) as any);
+    const { payload } = await jwtVerify(body.access_token, jwks, {
+      issuer: config.issuer,
+      audience: "processing",
+    });
+    assert.equal(payload.client_id, APP_BACKEND_OIDC_CLIENT_ID);
+    assert.equal(payload.scope, APP_BACKEND_PROCESSING_SCOPE);
+  });
+
+  it("rejects invalid app-back-end credentials, grants, and scopes", async () => {
+    const wrongSecret = await fetch(`${baseUrl}/token`, {
+      method: "POST",
+      headers: {
+        Authorization: basicAuth(APP_BACKEND_OIDC_CLIENT_ID, "wrong-secret"),
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({
+        grant_type: "client_credentials",
+        resource: PROCESSING_RESOURCE_URI,
+        scope: APP_BACKEND_PROCESSING_SCOPE,
+      }),
+    });
+    assert.equal(wrongSecret.ok, false);
+
+    const wrongScope = await fetch(`${baseUrl}/token`, {
+      method: "POST",
+      headers: {
+        Authorization: basicAuth(
+          APP_BACKEND_OIDC_CLIENT_ID,
+          "app-backend-test-secret",
+        ),
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({
+        grant_type: "client_credentials",
+        resource: PROCESSING_RESOURCE_URI,
+        scope: "domain:write",
+      }),
+    });
+    assert.equal(wrongScope.ok, false);
+
+    const wrongClient = await fetch(`${baseUrl}/token`, {
+      method: "POST",
+      headers: {
+        Authorization: basicAuth("processing", "processing-test-secret"),
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({
+        grant_type: "client_credentials",
+        resource: PROCESSING_RESOURCE_URI,
+        scope: APP_BACKEND_PROCESSING_SCOPE,
+      }),
+    });
+    assert.equal(wrongClient.ok, false);
+
+    const wrongGrant = await fetch(`${baseUrl}/token`, {
+      method: "POST",
+      headers: {
+        Authorization: basicAuth(
+          APP_BACKEND_OIDC_CLIENT_ID,
+          "app-backend-test-secret",
+        ),
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        code: "not-an-authorized-grant",
+      }),
+    });
+    assert.equal(wrongGrant.ok, false);
   });
 
   it("rejects Authorization Code request without PKCE", async () => {

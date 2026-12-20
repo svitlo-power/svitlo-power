@@ -22,9 +22,13 @@ export interface AppConfiguration {
   metricsPort: number;
   trustProxyHops: number;
   appAccessToken: string;
+  appBackendOidcEnabled: boolean;
   internalApiUrl: string;
   internalApiToken: string;
   internalApiTimeoutMs: number;
+  identityApiUrl: string;
+  identityAppBffClientSecret: string;
+  identityTokenTimeoutMs: number;
   redisUrl: string;
   snapshotRefreshUrl: string;
   snapshotStaleThresholdSeconds: number;
@@ -109,6 +113,27 @@ export function validateEnvironment(
     throw new Error("APP_LOG_LEVEL must be a valid Pino level");
   }
   const logLevel = resolveLogLevel(env, configuredLogLevel);
+  const appBackendOidcEnabled = ["true", "1", "yes", "on"].includes(
+    String(env.APP_BACKEND_OIDC_ENABLED ?? "")
+      .trim()
+      .toLowerCase(),
+  );
+  if (
+    appBackendOidcEnabled &&
+    !String(env.IDENTITY_APP_BFF_CLIENT_SECRET ?? "").trim()
+  ) {
+    throw new Error(
+      "IDENTITY_APP_BFF_CLIENT_SECRET is required when APP_BACKEND_OIDC_ENABLED is true",
+    );
+  }
+  if (
+    appBackendOidcEnabled &&
+    !String(env.IDENTITY_API_URL ?? "http://svitlo-power-identity:8200").trim()
+  ) {
+    throw new Error(
+      "IDENTITY_API_URL is required when APP_BACKEND_OIDC_ENABLED is true",
+    );
+  }
   return {
     ...env,
     PORT: positiveInteger(env, "PORT", 8000),
@@ -118,6 +143,11 @@ export function validateEnvironment(
       env,
       "INTERNAL_API_TIMEOUT_SECONDS",
       10,
+    ),
+    IDENTITY_TOKEN_TIMEOUT_SECONDS: positiveInteger(
+      env,
+      "IDENTITY_TOKEN_TIMEOUT_SECONDS",
+      5,
     ),
     APP_BACKEND_REDIS_DASHBOARD_STALE_THRESHOLD_SECONDS: positiveInteger(
       env,
@@ -150,6 +180,11 @@ export const appConfig = registerAs("app", (): AppConfiguration => ({
   metricsPort: Number(process.env.METRICS_PORT ?? 9097),
   trustProxyHops: Number(process.env.TRUST_PROXY_HOPS ?? 1),
   appAccessToken: process.env.APP_ACCESS_TOKEN ?? "",
+  appBackendOidcEnabled: ["true", "1", "yes", "on"].includes(
+    String(process.env.APP_BACKEND_OIDC_ENABLED ?? "")
+      .trim()
+      .toLowerCase(),
+  ),
   internalApiUrl:
     process.env.INTERNAL_API_URL ??
     "http://svitlo-power-processing:8100/internal/v1",
@@ -157,6 +192,11 @@ export const appConfig = registerAs("app", (): AppConfiguration => ({
   internalApiTimeoutMs:
     Number(process.env.INTERNAL_API_TIMEOUT_SECONDS ?? 10) * 1000 +
     INTERNAL_API_TIMEOUT_MARGIN_MS,
+  identityApiUrl:
+    process.env.IDENTITY_API_URL ?? "http://svitlo-power-identity:8200",
+  identityAppBffClientSecret: process.env.IDENTITY_APP_BFF_CLIENT_SECRET ?? "",
+  identityTokenTimeoutMs:
+    Number(process.env.IDENTITY_TOKEN_TIMEOUT_SECONDS ?? 5) * 1000,
   redisUrl: process.env.REDIS_URI ?? "redis://svitlo-power-rds:6379/0",
   snapshotRefreshUrl:
     process.env.APP_BACKEND_SNAPSHOT_REFRESH_URL ??

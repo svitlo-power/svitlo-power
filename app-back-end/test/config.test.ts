@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { appConfig, resolveLogLevel } from "../src/config/app.config.js";
+import {
+  appConfig,
+  resolveLogLevel,
+  validateEnvironment,
+} from "../src/config/app.config.js";
 
 /**
  * The BFF must keep reading the dashboard from Redis after the Phase 5 cutover,
@@ -104,6 +108,47 @@ test("the reconcile interval defaults to 15s", () => {
 test("the reconcile interval is configurable in seconds", () => {
   withEnv({ APP_BACKEND_SNAPSHOT_RECONCILIATION_INTERVAL_SECONDS: "30" }, () =>
     assert.equal(appConfig().snapshotReconciliationIntervalMs, 30_000),
+  );
+});
+
+test("the Identity client defaults to legacy mode with a bounded token timeout", () => {
+  withEnv(
+    {
+      APP_BACKEND_OIDC_ENABLED: undefined,
+      IDENTITY_API_URL: undefined,
+      IDENTITY_TOKEN_TIMEOUT_SECONDS: undefined,
+    },
+    () => {
+      const config = appConfig();
+      assert.equal(config.appBackendOidcEnabled, false);
+      assert.equal(config.identityApiUrl, "http://svitlo-power-identity:8200");
+      assert.equal(config.identityTokenTimeoutMs, 5_000);
+    },
+  );
+  assert.equal(validateEnvironment({}).IDENTITY_TOKEN_TIMEOUT_SECONDS, "5");
+});
+
+test("OIDC mode requires private app-back-end credentials", () => {
+  assert.throws(
+    () =>
+      validateEnvironment({
+        APP_BACKEND_OIDC_ENABLED: "true",
+        IDENTITY_APP_BFF_CLIENT_SECRET: "",
+      }),
+    /IDENTITY_APP_BFF_CLIENT_SECRET/,
+  );
+  assert.doesNotThrow(() =>
+    validateEnvironment({
+      APP_BACKEND_OIDC_ENABLED: "true",
+      IDENTITY_APP_BFF_CLIENT_SECRET: "private-secret",
+    }),
+  );
+  withEnv(
+    {
+      APP_BACKEND_OIDC_ENABLED: "on",
+      IDENTITY_APP_BFF_CLIENT_SECRET: "private-secret",
+    },
+    () => assert.equal(appConfig().appBackendOidcEnabled, true),
   );
 });
 
