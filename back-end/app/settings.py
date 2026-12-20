@@ -31,7 +31,26 @@ class Settings(BaseSettings, BaseAppSettings, BaseDeyeAppSettings, BaseJWTSettin
     IDENTITY_PROCESSING_AUDIENCE: str = "processing"
     IDENTITY_ADMIN_BFF_CLIENT_ID: str = "admin-bff"
     IDENTITY_ADMIN_BFF_CLIENT_SECRET: str | None = None
+    # Admin UI OIDC (BFF-managed Authorization Code + PKCE). When enabled,
+    # the back-end acts as a confidential OIDC client and manages sessions
+    # server-side; the SPA never sees OAuth tokens.
     ADMIN_UI_OIDC_ENABLED: bool = False
+    # Public origin of the admin host, used for OIDC redirect/issuer
+    # consistency. Defaults to the admin output port.
+    ADMIN_UI_ORIGIN: str = "http://127.0.0.1:5006"
+    # OIDC redirect URI for the admin BFF callback (same-origin).
+    ADMIN_UI_OIDC_REDIRECT_URI: str = "http://127.0.0.1:5006/api/auth/oidc/callback"
+    # OIDC post-logout redirect URI.
+    ADMIN_UI_OIDC_POST_LOGOUT_URI: str = "http://127.0.0.1:5006/"
+    # Host-only admin session cookie settings.
+    ADMIN_SESSION_COOKIE_NAME: str = "admin_session"
+    ADMIN_SESSION_COOKIE_SAMESITE: str = "Lax"
+    ADMIN_SESSION_COOKIE_SECURE: bool = False
+    ADMIN_SESSION_COOKIE_HTTPONLY: bool = True
+    ADMIN_SESSION_TTL_SECONDS: int = 1209600
+    # CSRF protection for cookie-authenticated state-changing requests.
+    ADMIN_CSRF_ENABLED: bool = True
+    ADMIN_CSRF_TOKEN_NAME: str = "X-CSRF-Token"
 
     # -------------------------
     # Telegram
