@@ -12,6 +12,26 @@ export const TOKEN_EXCHANGE_GRANT_TYPE =
 export const ACCESS_TOKEN_TYPE =
   "urn:ietf:params:oauth:token-type:access_token";
 
+const CLIENT_IDS = {
+  ADMIN_UI: "admin-ui",
+  ADMIN_BFF: "admin-bff",
+  APP_BACKEND: APP_BACKEND_OIDC_CLIENT_ID,
+  PROCESSING: "processing",
+} as const;
+
+const GRANT_TYPES = {
+  AUTHORIZATION_CODE: "authorization_code",
+  CLIENT_CREDENTIALS: "client_credentials",
+  REFRESH_TOKEN: "refresh_token",
+} as const;
+
+const CLIENT_SCOPES = {
+  ADMIN_UI: "openid profile email offline_access",
+  ADMIN_BFF: "openid profile email domain:read domain:write",
+  APP_BACKEND: APP_BACKEND_PROCESSING_SCOPE,
+  PROCESSING: "domain:read domain:write",
+} as const;
+
 /**
  * Builds the static OIDC client registry for Phase 7a.
  *
@@ -27,44 +47,44 @@ export const ACCESS_TOKEN_TYPE =
 export function buildClients(config: IdentityConfiguration): ClientMetadata[] {
   return [
     {
-      client_id: "admin-ui",
+      client_id: CLIENT_IDS.ADMIN_UI,
       client_name: "Svitlo Power Admin UI",
       token_endpoint_auth_method: "none",
-      grant_types: ["authorization_code", "refresh_token"],
+      grant_types: [GRANT_TYPES.AUTHORIZATION_CODE, GRANT_TYPES.REFRESH_TOKEN],
       response_types: ["code"],
       redirect_uris: config.adminUiRedirectUris,
       post_logout_redirect_uris: config.adminUiPostLogoutRedirectUris,
-      scope: "openid profile email offline_access",
+      scope: CLIENT_SCOPES.ADMIN_UI,
     },
     {
-      client_id: "admin-bff",
+      client_id: CLIENT_IDS.ADMIN_BFF,
       client_name: "Svitlo Power Admin BFF",
       client_secret: config.adminBffClientSecret,
       token_endpoint_auth_method: "client_secret_basic",
-      grant_types: [TOKEN_EXCHANGE_GRANT_TYPE, "client_credentials"],
+      grant_types: [TOKEN_EXCHANGE_GRANT_TYPE, GRANT_TYPES.CLIENT_CREDENTIALS],
       response_types: [],
       redirect_uris: [],
-      scope: "openid profile email domain:read domain:write",
+      scope: CLIENT_SCOPES.ADMIN_BFF,
     },
     {
-      client_id: APP_BACKEND_OIDC_CLIENT_ID,
+      client_id: CLIENT_IDS.APP_BACKEND,
       client_name: "Svitlo Power App Back-End",
       client_secret: config.appBffClientSecret,
       token_endpoint_auth_method: "client_secret_basic",
-      grant_types: ["client_credentials"],
+      grant_types: [GRANT_TYPES.CLIENT_CREDENTIALS],
       response_types: [],
       redirect_uris: [],
-      scope: APP_BACKEND_PROCESSING_SCOPE,
+      scope: CLIENT_SCOPES.APP_BACKEND,
     },
     {
-      client_id: "processing",
+      client_id: CLIENT_IDS.PROCESSING,
       client_name: "Svitlo Power Processing Service",
       client_secret: config.processingClientSecret,
       token_endpoint_auth_method: "client_secret_basic",
-      grant_types: ["client_credentials"],
+      grant_types: [GRANT_TYPES.CLIENT_CREDENTIALS],
       response_types: [],
       redirect_uris: [],
-      scope: "domain:read domain:write",
+      scope: CLIENT_SCOPES.PROCESSING,
     },
   ];
 }
