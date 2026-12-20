@@ -5,7 +5,7 @@ interface AppState {
   backendVersion: string;
   features: {
     dashboardUpdatedEventEnabled: boolean;
-    adminUiOidcEnabled: boolean;
+    adminUiOidcEnabled?: boolean;
   };
   featuresLoaded: boolean;
 }

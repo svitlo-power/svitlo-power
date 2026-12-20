@@ -141,7 +141,7 @@ export const RootRoutes: MenuItem[] = [
 const Routes: FC = () => {
   const authData = useAppSelector(authDataSelector);
   const adminUiOidcEnabled = useAppSelector(
-    (state) => state.app.features.adminUiOidcEnabled,
+    (state) => state.app.features.adminUiOidcEnabled ?? false,
   );
   const dispatch = useAppDispatch();
 
