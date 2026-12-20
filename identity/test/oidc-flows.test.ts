@@ -183,6 +183,8 @@ describe("OIDC integration flows (Discovery, JWKS, PKCE, Client Credentials, Tok
       issuer: "http://127.0.0.1:0",
       adminUiRedirectUris: ["http://localhost:5006/callback"],
       adminUiPostLogoutRedirectUris: ["http://localhost:5006/"],
+      adminBffRedirectUris: ["http://localhost:5006/api/auth/oidc/callback"],
+      adminBffPostLogoutRedirectUris: ["http://localhost:5006/"],
       adminBffClientSecret: "bff-test-secret",
       processingClientSecret: "processing-test-secret",
       appBffClientSecret: "app-backend-test-secret",

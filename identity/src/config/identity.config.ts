@@ -75,6 +75,10 @@ export interface IdentityConfiguration {
   /** Registered OIDC clients. */
   adminUiRedirectUris: string[];
   adminUiPostLogoutRedirectUris: string[];
+  /** Redirect URIs for the admin BFF OIDC client (authorization code flow). */
+  adminBffRedirectUris: string[];
+  /** Post-logout redirect URIs for the admin BFF OIDC client. */
+  adminBffPostLogoutRedirectUris: string[];
   adminBffClientSecret: string;
   processingClientSecret: string;
   appBffClientSecret: string;
@@ -190,6 +194,14 @@ export const identityConfig = registerAs(
       adminUiPostLogoutRedirectUris: parseCsv(
         process.env.IDENTITY_ADMIN_UI_POST_LOGOUT_REDIRECT_URIS,
         ["http://localhost:5173/", "http://localhost:5006/"],
+      ),
+      adminBffRedirectUris: parseCsv(
+        process.env.IDENTITY_ADMIN_BFF_REDIRECT_URIS,
+        ["http://localhost:5006/api/auth/oidc/callback"],
+      ),
+      adminBffPostLogoutRedirectUris: parseCsv(
+        process.env.IDENTITY_ADMIN_BFF_POST_LOGOUT_REDIRECT_URIS,
+        ["http://localhost:5006/"],
       ),
       adminBffClientSecret:
         process.env.IDENTITY_ADMIN_BFF_CLIENT_SECRET ??

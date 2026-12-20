@@ -34,7 +34,8 @@ import { authDataSelector } from "../stores/selectors";
 import { isPublicFrontendDisabled } from "../config";
 import { useEffect } from "react";
 import { useAppDispatch } from "../stores/store";
-import { checkOidcSession, setOidcEnabled } from "../stores/thunks";
+import { checkOidcSession } from "../stores/thunks";
+import { setOidcEnabled } from "../stores/slices";
 
 export type MenuItem = RouteObject & {
   children?: MenuItem[];
