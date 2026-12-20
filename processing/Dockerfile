@@ -17,6 +17,7 @@ COPY processing/contracts ./processing/contracts
 RUN npm run build -w svitlo-power-processing
 
 FROM build AS test
+COPY .prettierrc.json ./
 WORKDIR /workspace/processing
 COPY processing/eslint.config.js ./
 COPY processing/test ./test

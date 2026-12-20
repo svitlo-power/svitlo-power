@@ -14,6 +14,7 @@ COPY app-back-end/src ./app-back-end/src
 RUN npm run build -w svitlo-power-app-back-end
 
 FROM build AS test
+COPY .prettierrc.json ./
 WORKDIR /workspace/app-back-end
 COPY app-back-end/eslint.config.js ./
 COPY app-back-end/test ./test

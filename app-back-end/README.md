@@ -2,8 +2,10 @@
 
 The mobile BFF is a NestJS service. It has no MongoDB client or database
 credentials; dashboard, power-log, outage-schedule, and push operations use the
-private `INTERNAL_API_URL` with `INTERNAL_API_TOKEN`. Redis is used only for the
-optional dashboard snapshot cache and shared event subscription client.
+private `INTERNAL_API_URL`. With `APP_BACKEND_OIDC_ENABLED=true`, the BFF gets a
+short-lived Processing-audience access token from Identity; the default
+transition mode continues to use `INTERNAL_API_TOKEN`. Redis is used only for
+the optional dashboard snapshot cache and shared event subscription client.
 HTTP logs are structured JSON with request IDs; app/service credentials and
 push-device tokens are redacted. Helmet headers and Redis-backed route limits
 are enabled by default.
@@ -41,6 +43,33 @@ are enabled by default.
   API contracts and Redis clients. It is a separate npm workspace package with its
   own build and tests, imported only through `src/shared.ts`.
 
+## Processing service authentication (Phase 7.8)
+
+The app-back-end authenticates to Identity as the confidential `app-back-end`
+client using client credentials. Identity issues a short-lived token with the
+`processing` audience and the `app-backend:processing` scope. The token provider
+caches each token until shortly before expiry, coalesces concurrent exchanges,
+and bounds the token request with `IDENTITY_TOKEN_TIMEOUT_SECONDS`. Client
+credentials are sent only to Identity; Processing receives only the bearer
+access token. Domain API calls and snapshot-refresh requests use the same
+provider. Token acquisition or refresh errors are surfaced and never trigger a
+fallback to the shared token.
+
+For rollout, keep `INTERNAL_API_TOKEN` configured in Identity, Processing, and
+other legacy callers. Deploy the Identity client registration and new app and
+Processing images, set the private `IDENTITY_APP_BACKEND_CLIENT_SECRET` in the
+deployment secret store, then enable `APP_BACKEND_OIDC_ENABLED=true` for both
+app-back-end and Processing. Identity is behind Compose's `identity` profile;
+include it when starting the stack. Processing temporarily accepts both the
+legacy token and a correctly scoped app-back-end token, while the app-back-end
+uses only the selected mode. Public/mobile `APP_ACCESS_TOKEN` and
+`X-App-Token` behavior is unchanged.
+
+To roll back, set `APP_BACKEND_OIDC_ENABLED=false` for both services and restart
+them. The shared `INTERNAL_API_TOKEN` must remain configured until the legacy
+path is intentionally retired. Never put the client secret in a `VITE_*`
+variable, browser configuration, or public API response.
+
 ## Local development
 
 `app-back-end` and `shared/typescript` are npm workspaces of the repository root,
@@ -54,9 +83,12 @@ npm run start:dev           # tsc --watch for shared + app, node --watch to run
 ```
 
 Set `INTERNAL_API_URL=http://127.0.0.1:5005/internal/v1/app` when the Processing
-service is running on the host. Keep `INTERNAL_API_TOKEN` identical to the
-Processing service's token. `APP_ACCESS_TOKEN` remains the mobile client's
-`X-App-Token`. Redis should be available at `REDIS_URI` (use
+service is running on the host. For Identity mode, set
+`IDENTITY_API_URL=http://127.0.0.1:8200`,
+`IDENTITY_APP_BACKEND_CLIENT_SECRET`, and `APP_BACKEND_OIDC_ENABLED=true` in
+both app-back-end and Processing environments. For legacy mode, keep
+`INTERNAL_API_TOKEN` identical to the Processing service's token.
+`APP_ACCESS_TOKEN` remains the mobile client's `X-App-Token`. Redis should be available at `REDIS_URI` (use
 `redis://127.0.0.1:6379/0` on the host: the Docker hostname does not resolve
 there, and startup waits silently until Redis connects); snapshot reads remain
 disabled unless the existing publisher and consumer feature flags are enabled.
