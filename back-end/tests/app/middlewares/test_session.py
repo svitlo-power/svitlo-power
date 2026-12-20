@@ -62,7 +62,7 @@ class TestSessionMiddleware:
         assert response.status_code == 200
 
     def test_middleware_requires_csrf_on_state_changing_requests(self):
-        """State-changing requests require CSRF token when OIDC is enabled."""
+        """State-changing requests require CSRF token when OIDC is enabled and session exists."""
         settings = Settings(MONGO_URI="mongodb://localhost:27017")
         settings.ADMIN_UI_OIDC_ENABLED = True
         settings.ADMIN_CSRF_ENABLED = True
@@ -72,10 +72,39 @@ class TestSessionMiddleware:
         async def save_endpoint():
             return {"success": True}
 
+        mock_session = MagicMock()
+        mock_session.csrf_token = "valid-token"
+        session_service = MagicMock(spec=SessionService)
+        session_service.get = AsyncMock(return_value=mock_session)
+        app.state.injector = _FakeInjector(settings, session_service)
+
         client = TestClient(app)
-        response = client.post("/api/users/save", json={})
+        response = client.post(
+            "/api/users/save",
+            json={},
+            cookies={settings.ADMIN_SESSION_COOKIE_NAME: "some-session-id"},
+        )
         assert response.status_code == 403
         assert "CSRF" in response.json()["detail"]
+
+    def test_middleware_allows_state_changing_without_session(self):
+        """State-changing requests without a session are not blocked by CSRF (JWT handles auth)."""
+        settings = Settings(MONGO_URI="mongodb://localhost:27017")
+        settings.ADMIN_UI_OIDC_ENABLED = True
+        settings.ADMIN_CSRF_ENABLED = True
+        app = _make_app_with_middleware(settings)
+
+        @app.post("/api/users/save")
+        async def save_endpoint():
+            return {"success": True}
+
+        session_service = MagicMock(spec=SessionService)
+        session_service.get = AsyncMock(return_value=None)
+        app.state.injector = _FakeInjector(settings, session_service)
+
+        client = TestClient(app)
+        response = client.post("/api/users/save", json={})
+        assert response.status_code == 200
 
     def test_middleware_allows_csrf_with_valid_token(self):
         """State-changing requests with valid CSRF token are allowed."""
