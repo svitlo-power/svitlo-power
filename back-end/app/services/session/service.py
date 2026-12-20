@@ -44,7 +44,7 @@ class SessionService:
         self._settings = settings
         self._redis = redis
         self._owns_redis = redis is None
-        self._ttl = settings.ADMIN_SESSION_TTL_SECONDS
+        self._ttl = int(getattr(settings, "ADMIN_SESSION_TTL_SECONDS", 1209600))
 
     async def _get_redis(self) -> Redis:
         if self._redis is None:
