@@ -222,6 +222,144 @@ async def callback(
     return response
 
 
+@router.post("/refresh")
+async def refresh(
+    request: Request,
+    settings: Settings = Injected(Settings),
+    session_service: SessionService = Injected(SessionService),
+):
+    """Refresh the access token using the refresh token stored in the session."""
+    _require_oidc_enabled(settings)
+
+    session_id = request.cookies.get(settings.ADMIN_SESSION_COOKIE_NAME)
+    session = None
+    if session_id:
+        session = await session_service.get(session_id)
+
+    if not session or not session.refresh_token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="No refresh token available",
+        )
+
+    token_url = f"{settings.IDENTITY_API_URL.rstrip('/')}/token"
+    form = {
+        "grant_type": "refresh_token",
+        "client_id": settings.IDENTITY_ADMIN_BFF_CLIENT_ID,
+        "client_secret": settings.IDENTITY_ADMIN_BFF_CLIENT_SECRET or "",
+        "refresh_token": session.refresh_token,
+    }
+
+    async with aiohttp.ClientSession() as http_session:
+        async with http_session.post(
+            token_url,
+            data=form,
+            timeout=aiohttp.ClientTimeout(total=settings.INTERNAL_API_TIMEOUT_SECONDS),
+        ) as resp:
+            if resp.status >= 400:
+                # Refresh failed; invalidate the session.
+                await session_service.delete(session_id or "")
+                response = RedirectResponse(url="/login")
+                response.delete_cookie(settings.ADMIN_SESSION_COOKIE_NAME, path="/")
+                return response
+            tokens = await resp.json()
+
+    access_token = tokens.get("access_token")
+    new_refresh_token = tokens.get("refresh_token", session.refresh_token)
+    if not access_token:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="No access token in refresh response",
+        )
+
+    session.access_token = access_token
+    session.refresh_token = new_refresh_token
+    await session_service.update(session_id or "", session)
+
+    response = RedirectResponse(url="/")
+    response.set_cookie(
+        settings.ADMIN_SESSION_COOKIE_NAME,
+        session_id or "",
+        httponly=settings.ADMIN_SESSION_COOKIE_HTTPONLY,
+        secure=settings.ADMIN_SESSION_COOKIE_SECURE,
+        samesite=settings.ADMIN_SESSION_COOKIE_SAMESITE,
+        path="/",
+        max_age=settings.ADMIN_SESSION_TTL_SECONDS,
+    )
+    return response
+
+
+@router.post("/logout")
+async def logout(
+    request: Request,
+    settings: Settings = Injected(Settings),
+    session_service: SessionService = Injected(SessionService),
+):
+    """Revoke tokens and invalidate the session."""
+    _require_oidc_enabled(settings)
+
+    session_id = request.cookies.get(settings.ADMIN_SESSION_COOKIE_NAME)
+    session = None
+    if session_id:
+        session = await session_service.get(session_id)
+
+    # Revoke the refresh token with Identity if we have one.
+    if session and session.refresh_token:
+        revoke_url = f"{settings.IDENTITY_API_URL.rstrip('/')}/revoke"
+        form = {
+            "token": session.refresh_token,
+            "token_type_hint": "refresh_token",
+            "client_id": settings.IDENTITY_ADMIN_BFF_CLIENT_ID,
+            "client_secret": settings.IDENTITY_ADMIN_BFF_CLIENT_SECRET or "",
+        }
+        try:
+            async with aiohttp.ClientSession() as http_session:
+                async with http_session.post(
+                    revoke_url,
+                    data=form,
+                    timeout=aiohttp.ClientTimeout(
+                        total=settings.INTERNAL_API_TIMEOUT_SECONDS
+                    ),
+                ) as resp:
+                    pass  # Best-effort revocation
+        except Exception:
+            pass
+
+    # Invalidate the session server-side.
+    if session_id:
+        await session_service.delete(session_id)
+
+    response = RedirectResponse(url="/login")
+    response.delete_cookie(settings.ADMIN_SESSION_COOKIE_NAME, path="/")
+    response.delete_cookie("oidc_pkce_state", path="/")
+    response.delete_cookie("oidc_pkce_verifier", path="/")
+    return response
+
+
+@router.get("/session")
+async def session_status(
+    request: Request,
+    settings: Settings = Injected(Settings),
+    session_service: SessionService = Injected(SessionService),
+):
+    """Return whether the user has an active session."""
+    _require_oidc_enabled(settings)
+
+    session_id = request.cookies.get(settings.ADMIN_SESSION_COOKIE_NAME)
+    if not session_id:
+        return {"authenticated": False}
+
+    session = await session_service.get(session_id)
+    if not session or not session.access_token:
+        return {"authenticated": False}
+
+    return {
+        "authenticated": True,
+        "userName": session.user_name,
+        "userId": session.user_id,
+    }
+
+
 def register(app):
     """Register OIDC routes on the FastAPI app."""
     app.include_router(router)
