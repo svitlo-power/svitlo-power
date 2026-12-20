@@ -3,13 +3,12 @@ import { AuthState, ProfileData, UpdateAuthDataPayload } from "../types";
 import { fetchProfile, login, LoginResponse } from "../thunks";
 import { getAccessToken, getRefreshToken } from "../../utils/tokenStorage";
 import { ProfileEdit } from "../../schemas";
-import { isPublicFrontendDisabled } from "../../config";
 
 const initialState: AuthState = {
   accessToken: getAccessToken(),
   refreshToken: getRefreshToken(),
   loading: false,
-  oidcEnabled: isPublicFrontendDisabled(),
+  oidcEnabled: false,
 };
 
 export const authSlice = createSlice({

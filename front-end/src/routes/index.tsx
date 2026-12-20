@@ -140,15 +140,17 @@ export const RootRoutes: MenuItem[] = [
 
 const Routes: FC = () => {
   const authData = useAppSelector(authDataSelector);
-  const oidcEnabled = useAppSelector((state) => state.auth.oidcEnabled);
+  const adminUiOidcEnabled = useAppSelector(
+    (state) => state.app.features.adminUiOidcEnabled,
+  );
   const dispatch = useAppDispatch();
 
   useEffect(() => {
-    dispatch(setOidcEnabled(oidcEnabled));
-    if (oidcEnabled && !authData?.accessToken) {
+    dispatch(setOidcEnabled(adminUiOidcEnabled));
+    if (adminUiOidcEnabled && !authData?.accessToken) {
       dispatch(checkOidcSession());
     }
-  }, [oidcEnabled, authData?.accessToken, dispatch]);
+  }, [adminUiOidcEnabled, authData?.accessToken, dispatch]);
 
   const changePasswordRoute = {
     path: "/changePassword",

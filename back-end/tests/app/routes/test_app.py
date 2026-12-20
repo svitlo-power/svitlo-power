@@ -1,14 +1,22 @@
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 import pytest
+from unittest.mock import MagicMock
 
 from app.routes.app import register
+from app.settings import Settings
 from shared.features import FeatureFlag, feature_flags
 
 
 def create_app() -> FastAPI:
     app = FastAPI()
     register(app)
+    settings = Settings(MONGO_URI="mongodb://localhost:27017")
+    settings.ADMIN_UI_OIDC_ENABLED = False
+    mock_injector = MagicMock()
+    mock_injector.get = MagicMock(return_value=settings)
+    app.state.injector = mock_injector
+    app.state.settings = settings
     return app
 
 
@@ -54,6 +62,7 @@ def test_get_backend_features_only_exposes_dashboard_read_mode():
             assert response.status_code == 200
             assert response.json() == {
                 "dashboardUpdatedEventEnabled": expected,
+                "adminUiOidcEnabled": False,
             }
     finally:
         for flag, enabled in previous_values.items():

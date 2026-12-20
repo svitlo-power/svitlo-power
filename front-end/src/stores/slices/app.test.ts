@@ -6,6 +6,7 @@ describe("app slice", () => {
     backendVersion: "0000.00.00",
     features: {
       dashboardUpdatedEventEnabled: false,
+      adminUiOidcEnabled: false,
     },
     featuresLoaded: false,
   };
