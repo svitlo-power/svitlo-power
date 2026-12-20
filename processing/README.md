@@ -19,29 +19,33 @@ Python producer, which stays authoritative.
 
 ## Configuration
 
-| Variable                                     | Default                           | Purpose                                                                                                                                                                                                                  |
-| -------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `PORT`                                       | `8100`                            | HTTP port (health + refresh trigger)                                                                                                                                                                                     |
-| `METRICS_PORT`                               | `9095`                            | Prometheus scrape port                                                                                                                                                                                                   |
-| `MONGO_URI`                                  | `mongodb://127.0.0.1:27017`       | MongoDB connection string                                                                                                                                                                                                |
-| `MONGO_DB`                                   | `svitlo-power`                    | MongoDB database name                                                                                                                                                                                                    |
-| `REDIS_URI`                                  | `redis://svitlo-power-rds:6379/0` | Redis connection string                                                                                                                                                                                                  |
-| `INTERNAL_API_TOKEN`                         | _(unset)_                         | Shared bearer token required on every `/internal/**` route. **Unset fails closed with `401`, never open.** The same value is used by `app-back-end` and, from Phase 6, by the Python back-end's Processing proxy client. |
-| `FEATURE_PROCESSING_SHADOW_MODE`             | `false`                           | Enables the shadow snapshot flow                                                                                                                                                                                         |
-| `FEATURE_PROCESSING_PUBLISH_ENABLED`         | `false`                           | Phase 5 cutover: publish to the production snapshot keys instead of `shadow:` keys (requires shadow mode)                                                                                                                |
-| `PROCESSING_RECONCILIATION_INTERVAL_SECONDS` | `300`                             | Safety-net reconciliation cadence                                                                                                                                                                                        |
-| `PROCESSING_REFRESH_COALESCE_MS`             | `500`                             | Refresh debounce window                                                                                                                                                                                                  |
-| `PROCESSING_COMPARISON_MAX_SKEW_SECONDS`     | `120`                             | Maximum tolerated age gap between the compared snapshots                                                                                                                                                                 |
-| `PROCESSING_LEASE_TTL_SECONDS`               | `30`                              | Snapshot lease TTL (the delivery lease uses the same value)                                                                                                                                                              |
-| `PROCESSING_LEASE_RENEW_INTERVAL_SECONDS`    | `10`                              | Lease renewal cadence                                                                                                                                                                                                    |
-| `TELEGRAM_TIMEOUT_MS`                        | `10000`                           | Bound on one Telegram `sendMessage` call while the Processor owns delivery                                                                                                                                               |
-| `DEYE_REPORT_INTERVAL`                       | `300`                             | Reporter cadence used for the assumed-offline threshold                                                                                                                                                                  |
-| `DEYE_ASSUMED_OFFLINE_REPORTS`               | `2`                               | Missed reports before a station counts as offline                                                                                                                                                                        |
-| `PROCESSING_LOG_LEVEL`                       | `info`                            | Pino log level                                                                                                                                                                                                           |
-| `BOT_TIMEZONE`                               | `utc`                             | Timezone the message templates render in, mirroring the back-end's `BOT_TIMEZONE`. An unknown value falls back to UTC.                                                                                                   |
-| `TG_HOOK_BASE_URL`                           | _(unset)_                         | Public base URL of the back-end used to (un)register Telegram bot webhooks on bot mutations (Phase 6.2b). Unset disables webhook sync.                                                                                 |
-| `JWT_SECRET_KEY`                             | _(unset)_                         | HS256 signing key for reporter tokens minted on user mutations (Phase 6.2b). Must match the back-end's `JWT_SECRET_KEY` so the Python verifier accepts them.                                                              |
-| `DEYE_BASE_URL`, `DEYE_APP_ID`, `DEYE_APP_SECRET`, `DEYE_EMAIL`, `DEYE_PASSWORD`, `DEYE_SYNC_STATIONS_ON_POLL` | _(unset)_ | Legacy env-configured Deye connection, used only to seed the default `station_connections` row when the collection is empty (Phase 6.2b follow-up). Same shared `.env` as the back-end. |
+| Variable                                                                                                       | Default                           | Purpose                                                                                                                                                                                                                                                                                                                 |
+| -------------------------------------------------------------------------------------------------------------- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PORT`                                                                                                         | `8100`                            | HTTP port (health + refresh trigger)                                                                                                                                                                                                                                                                                    |
+| `METRICS_PORT`                                                                                                 | `9095`                            | Prometheus scrape port                                                                                                                                                                                                                                                                                                  |
+| `MONGO_URI`                                                                                                    | `mongodb://127.0.0.1:27017`       | MongoDB connection string                                                                                                                                                                                                                                                                                               |
+| `MONGO_DB`                                                                                                     | `svitlo-power`                    | MongoDB database name                                                                                                                                                                                                                                                                                                   |
+| `REDIS_URI`                                                                                                    | `redis://svitlo-power-rds:6379/0` | Redis connection string                                                                                                                                                                                                                                                                                                 |
+| `INTERNAL_API_TOKEN`                                                                                           | _(unset)_                         | Shared service credential required on every `/internal/**` route. **Unset fails closed with `401`, never open.** Legacy clients send it as a bearer token; OIDC-enabled Admin BFF calls send it in `X-Internal-Token` alongside the delegated user token.                                                               |
+| `ADMIN_UI_OIDC_ENABLED`                                                                                        | `false`                           | Enables delegated administrator token validation. The Python Admin BFF exchanges Identity user tokens for `processing`-audience tokens and sends them with `X-Internal-Token`; Processing validates issuer, audience, expiry, signature, and the `admin-bff` client. Disabling restores legacy shared-token validation. |
+| `IDENTITY_ISSUER`                                                                                              | `http://127.0.0.1:8200`           | Exact OIDC issuer claim expected in delegated administrator tokens.                                                                                                                                                                                                                                                     |
+| `IDENTITY_API_URL`                                                                                             | `IDENTITY_ISSUER`                 | Internal Identity Service URL used to retrieve the public JWKS.                                                                                                                                                                                                                                                         |
+| `IDENTITY_PROCESSING_AUDIENCE`                                                                                 | `processing`                      | Required audience for delegated tokens.                                                                                                                                                                                                                                                                                 |
+| `FEATURE_PROCESSING_SHADOW_MODE`                                                                               | `false`                           | Enables the shadow snapshot flow                                                                                                                                                                                                                                                                                        |
+| `FEATURE_PROCESSING_PUBLISH_ENABLED`                                                                           | `false`                           | Phase 5 cutover: publish to the production snapshot keys instead of `shadow:` keys (requires shadow mode)                                                                                                                                                                                                               |
+| `PROCESSING_RECONCILIATION_INTERVAL_SECONDS`                                                                   | `300`                             | Safety-net reconciliation cadence                                                                                                                                                                                                                                                                                       |
+| `PROCESSING_REFRESH_COALESCE_MS`                                                                               | `500`                             | Refresh debounce window                                                                                                                                                                                                                                                                                                 |
+| `PROCESSING_COMPARISON_MAX_SKEW_SECONDS`                                                                       | `120`                             | Maximum tolerated age gap between the compared snapshots                                                                                                                                                                                                                                                                |
+| `PROCESSING_LEASE_TTL_SECONDS`                                                                                 | `30`                              | Snapshot lease TTL (the delivery lease uses the same value)                                                                                                                                                                                                                                                             |
+| `PROCESSING_LEASE_RENEW_INTERVAL_SECONDS`                                                                      | `10`                              | Lease renewal cadence                                                                                                                                                                                                                                                                                                   |
+| `TELEGRAM_TIMEOUT_MS`                                                                                          | `10000`                           | Bound on one Telegram `sendMessage` call while the Processor owns delivery                                                                                                                                                                                                                                              |
+| `DEYE_REPORT_INTERVAL`                                                                                         | `300`                             | Reporter cadence used for the assumed-offline threshold                                                                                                                                                                                                                                                                 |
+| `DEYE_ASSUMED_OFFLINE_REPORTS`                                                                                 | `2`                               | Missed reports before a station counts as offline                                                                                                                                                                                                                                                                       |
+| `PROCESSING_LOG_LEVEL`                                                                                         | `info`                            | Pino log level                                                                                                                                                                                                                                                                                                          |
+| `BOT_TIMEZONE`                                                                                                 | `utc`                             | Timezone the message templates render in, mirroring the back-end's `BOT_TIMEZONE`. An unknown value falls back to UTC.                                                                                                                                                                                                  |
+| `TG_HOOK_BASE_URL`                                                                                             | _(unset)_                         | Public base URL of the back-end used to (un)register Telegram bot webhooks on bot mutations (Phase 6.2b). Unset disables webhook sync.                                                                                                                                                                                  |
+| `JWT_SECRET_KEY`                                                                                               | _(unset)_                         | HS256 signing key for reporter tokens minted on user mutations (Phase 6.2b). Must match the back-end's `JWT_SECRET_KEY` so the Python verifier accepts them.                                                                                                                                                            |
+| `DEYE_BASE_URL`, `DEYE_APP_ID`, `DEYE_APP_SECRET`, `DEYE_EMAIL`, `DEYE_PASSWORD`, `DEYE_SYNC_STATIONS_ON_POLL` | _(unset)_                         | Legacy env-configured Deye connection, used only to seed the default `station_connections` row when the collection is empty (Phase 6.2b follow-up). Same shared `.env` as the back-end.                                                                                                                                 |
 
 ## Message templates (Phase 6.1)
 
@@ -170,57 +174,57 @@ handling and the Deye `station_id` vs. `StationData.station_id` asymmetry in
 
 ## Endpoints
 
-| Route                                                        | Purpose                                                                             |
-| ------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
-| `GET /health/live`                                           | Liveness probe                                                                      |
-| `GET /health/ready`                                          | Readiness probe (Redis + last build)                                                |
-| `GET /health`                                                | Detailed health report                                                              |
-| `POST /internal/v1/snapshots/refresh`                        | Coalesced refresh trigger                                                           |
-| `GET /internal/v1/bots[/{id}]`                               | Bots with Telegram-resolved names (Phase 6.2a admin reads)                          |
-| `GET /internal/v1/allowed-chats[/{id}]`, `/chat-requests[/{id}]`, `/chats/{id}` | Chats with Telegram-resolved names (Phase 6.2a)                        |
-| `GET /internal/v1/messages[/{id}]`                           | Messages with Telegram-resolved names (Phase 6.2a)                                  |
-| `POST /internal/v1/messages/preview`                         | Render a message preview with QuickJS (Phase 6.1). Never sends, queues or persists. |
-| `POST /internal/v1/messages/deliver`                         | Send an already-rendered message once (Phase 6.6). Idempotent per `deliveryId`.     |
-| `GET /internal/v1/buildings[/{id}]`                          | Buildings for the admin UI (Phase 6.2a)                                             |
-| `POST /internal/v1/buildings/{id}/power-logs`                | Date-range power-logs query (Phase 6.2a). Cannot be served from a snapshot.         |
-| `GET /internal/v1/stations[/{id}]`                           | Stations for the admin UI, with `connectionName` (Phase 6.2a)                       |
-| `GET /internal/v1/outage-schedules/regions`                  | Yasno regions with providers. Live fetch (Phase 6.2a)                               |
-| `GET /internal/v1/outage-schedules/providers/{region}`       | Yasno providers for a region. Live fetch (Phase 6.2a)                               |
-| `GET /internal/v1/outage-schedules/queues/{regionId}/{dsoId}` | Yasno queue names. Live fetch (Phase 6.2a)                                         |
-| `GET /internal/v1/outage-schedules/schedule/{queue}`         | Cached schedule for a queue, from the Redis hash (Phase 6.2a)                       |
-| `POST /internal/v1/ext-data/query`, `GET /internal/v1/ext-data/{id}` | Paginated ext-data query + single record (Phase 6.2a)                    |
-| `GET /internal/v1/ext-devices[/{id}]`                        | Reporting devices with latest grid state (Phase 6.2a)                               |
-| `GET /internal/v1/users[/{id}]`, `/users/{id}/login-history` | Domain users (Phase 6.2a admin shape; login history stays Phase 6.0)                |
-| `GET /internal/v1/push-topics[/{key}]`                       | Push topics with subscriber counts (Phase 6.2a)                                     |
-| `GET /internal/v1/station-connections[/{id}]`                | Deye connections (Phase 6.0)                                                        |
-| `POST /internal/v1/stations/{id}/sync`                       | Sync one station's Deye connection now (Phase 6.3b). `{id}` is the Mongo `_id`.     |
-| `POST /internal/v1/buildings/summary`, `GET /internal/v1/buildings/with-summary` | Live building summaries (6.2a follow-up)                          |
-| `POST /internal/v1/stations-data/query`, `GET /internal/v1/stations-data/{id}` | Downsampled series + station details (6.2a follow-up)               |
-| `POST /internal/v1/messages/get-channel`                     | Live channel-title resolution for the message editor (6.2a follow-up)               |
-| `GET /internal/v1/push-topics/enabled`                       | Enabled topics in the public shape (public route + app-back-end)                    |
-| `POST /internal/v1/push-devices/register\|current\|subscriptions\|unregister` | Push-device registration surface for the app-back-end (replaces back-end `/internal/v1/app/push/*`) |
-| `GET /internal/v1/lookups/{name}`                            | Admin dropdown value/text pairs (6.2a follow-up)                                    |
-| `GET /internal/v1/push-devices`                              | Registered push devices for the admin UI (6.2a follow-up)                           |
-| `GET /internal/v1/visits/stats`                              | Today's visit counters (6.2a follow-up)                                             |
-| `GET /internal/v1/users/by-name/{name}`                      | Active user by name for the auth profile read (6.2a follow-up)                      |
-| `POST\|PUT\|DELETE /internal/v1/buildings[/{id}]`            | Building mutations with audit diffs (Phase 6.2b)                                    |
-| `PATCH /internal/v1/stations/{id}`                           | Station save with SOC-override normalization (Phase 6.2b)                           |
-| `PUT /internal/v1/settings/{key}`, `POST /internal/v1/settings/bulk` | Setting writes; read-only keys answer 409 (Phase 6.2b)                    |
-| `PUT /internal/v1/dashboard-config`                          | Dashboard config save over its backing settings (Phase 6.2b)                        |
-| `POST\|PUT\|DELETE /internal/v1/bots[/{id}]`                  | Bot mutations incl. Telegram webhook sync (Phase 6.2b)                              |
-| `POST\|PUT\|DELETE /internal/v1/users[/{id}]`, `POST\|DELETE /internal/v1/users/{id}/reporter-token` | User mutations; reporter JWTs minted here (Phase 6.2b) |
-| `POST\|DELETE /internal/v1/allowed-chats[/{id}]`, `PATCH\|DELETE /internal/v1/chat-requests/{id}` | Chat approve/reject/disallow surface (Phase 6.2b) |
-| `POST\|PUT\|DELETE /internal/v1/messages[/{id}]`, `PATCH /internal/v1/messages/{id}/state` | Message mutations; `migrated` recomputed via preview (Phase 6.2b) |
-| `PATCH /internal/v1/push-topics/{key}`                       | Push-topic state toggle (Phase 6.2b)                                                |
-| `POST\|DELETE /internal/v1/ext-data[/{id}]`                  | Admin ext-data create/delete (Phase 6.2b)                                           |
-| `POST /internal/v1/ext-data/grid-power`                      | Reporter grid-power insert (Phase 6.2b follow-up; back-end keeps the JWT check)     |
-| `POST /internal/v1/ext-devices/ping`                         | ESP32 ping: device upsert + grid-state transition (Phase 6.2b follow-up)            |
-| `POST /internal/v1/chats/incoming`                           | Telegram callback outcome + chat-request insert (Phase 6.2b follow-up)              |
-| `PATCH /internal/v1/messages/{id}/last-sent`                 | Delivery `last_sent_time` stamp (Phase 6.2b follow-up)                              |
-| `POST /internal/v1/visits/add`                               | Visit counter increment (Phase 6.2b follow-up)                                      |
-| `POST /internal/v1/push-devices/invalid-tokens`              | Purge FCM-rejected devices (Phase 6.2b follow-up)                                   |
-| `POST\|PUT\|DELETE /internal/v1/station-connections[/{id}]`  | Deye connection CRUD; secrets Fernet-encrypted (Phase 6.2b)                         |
-| `DELETE /internal/v1/push-devices/{id}`                      | Admin push-device delete (Phase 6.2b)                                               |
+| Route                                                                                                | Purpose                                                                                             |
+| ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `GET /health/live`                                                                                   | Liveness probe                                                                                      |
+| `GET /health/ready`                                                                                  | Readiness probe (Redis + last build)                                                                |
+| `GET /health`                                                                                        | Detailed health report                                                                              |
+| `POST /internal/v1/snapshots/refresh`                                                                | Coalesced refresh trigger                                                                           |
+| `GET /internal/v1/bots[/{id}]`                                                                       | Bots with Telegram-resolved names (Phase 6.2a admin reads)                                          |
+| `GET /internal/v1/allowed-chats[/{id}]`, `/chat-requests[/{id}]`, `/chats/{id}`                      | Chats with Telegram-resolved names (Phase 6.2a)                                                     |
+| `GET /internal/v1/messages[/{id}]`                                                                   | Messages with Telegram-resolved names (Phase 6.2a)                                                  |
+| `POST /internal/v1/messages/preview`                                                                 | Render a message preview with QuickJS (Phase 6.1). Never sends, queues or persists.                 |
+| `POST /internal/v1/messages/deliver`                                                                 | Send an already-rendered message once (Phase 6.6). Idempotent per `deliveryId`.                     |
+| `GET /internal/v1/buildings[/{id}]`                                                                  | Buildings for the admin UI (Phase 6.2a)                                                             |
+| `POST /internal/v1/buildings/{id}/power-logs`                                                        | Date-range power-logs query (Phase 6.2a). Cannot be served from a snapshot.                         |
+| `GET /internal/v1/stations[/{id}]`                                                                   | Stations for the admin UI, with `connectionName` (Phase 6.2a)                                       |
+| `GET /internal/v1/outage-schedules/regions`                                                          | Yasno regions with providers. Live fetch (Phase 6.2a)                                               |
+| `GET /internal/v1/outage-schedules/providers/{region}`                                               | Yasno providers for a region. Live fetch (Phase 6.2a)                                               |
+| `GET /internal/v1/outage-schedules/queues/{regionId}/{dsoId}`                                        | Yasno queue names. Live fetch (Phase 6.2a)                                                          |
+| `GET /internal/v1/outage-schedules/schedule/{queue}`                                                 | Cached schedule for a queue, from the Redis hash (Phase 6.2a)                                       |
+| `POST /internal/v1/ext-data/query`, `GET /internal/v1/ext-data/{id}`                                 | Paginated ext-data query + single record (Phase 6.2a)                                               |
+| `GET /internal/v1/ext-devices[/{id}]`                                                                | Reporting devices with latest grid state (Phase 6.2a)                                               |
+| `GET /internal/v1/users[/{id}]`, `/users/{id}/login-history`                                         | Domain users (Phase 6.2a admin shape; login history stays Phase 6.0)                                |
+| `GET /internal/v1/push-topics[/{key}]`                                                               | Push topics with subscriber counts (Phase 6.2a)                                                     |
+| `GET /internal/v1/station-connections[/{id}]`                                                        | Deye connections (Phase 6.0)                                                                        |
+| `POST /internal/v1/stations/{id}/sync`                                                               | Sync one station's Deye connection now (Phase 6.3b). `{id}` is the Mongo `_id`.                     |
+| `POST /internal/v1/buildings/summary`, `GET /internal/v1/buildings/with-summary`                     | Live building summaries (6.2a follow-up)                                                            |
+| `POST /internal/v1/stations-data/query`, `GET /internal/v1/stations-data/{id}`                       | Downsampled series + station details (6.2a follow-up)                                               |
+| `POST /internal/v1/messages/get-channel`                                                             | Live channel-title resolution for the message editor (6.2a follow-up)                               |
+| `GET /internal/v1/push-topics/enabled`                                                               | Enabled topics in the public shape (public route + app-back-end)                                    |
+| `POST /internal/v1/push-devices/register\|current\|subscriptions\|unregister`                        | Push-device registration surface for the app-back-end (replaces back-end `/internal/v1/app/push/*`) |
+| `GET /internal/v1/lookups/{name}`                                                                    | Admin dropdown value/text pairs (6.2a follow-up)                                                    |
+| `GET /internal/v1/push-devices`                                                                      | Registered push devices for the admin UI (6.2a follow-up)                                           |
+| `GET /internal/v1/visits/stats`                                                                      | Today's visit counters (6.2a follow-up)                                                             |
+| `GET /internal/v1/users/by-name/{name}`                                                              | Active user by name for the auth profile read (6.2a follow-up)                                      |
+| `POST\|PUT\|DELETE /internal/v1/buildings[/{id}]`                                                    | Building mutations with audit diffs (Phase 6.2b)                                                    |
+| `PATCH /internal/v1/stations/{id}`                                                                   | Station save with SOC-override normalization (Phase 6.2b)                                           |
+| `PUT /internal/v1/settings/{key}`, `POST /internal/v1/settings/bulk`                                 | Setting writes; read-only keys answer 409 (Phase 6.2b)                                              |
+| `PUT /internal/v1/dashboard-config`                                                                  | Dashboard config save over its backing settings (Phase 6.2b)                                        |
+| `POST\|PUT\|DELETE /internal/v1/bots[/{id}]`                                                         | Bot mutations incl. Telegram webhook sync (Phase 6.2b)                                              |
+| `POST\|PUT\|DELETE /internal/v1/users[/{id}]`, `POST\|DELETE /internal/v1/users/{id}/reporter-token` | User mutations; reporter JWTs minted here (Phase 6.2b)                                              |
+| `POST\|DELETE /internal/v1/allowed-chats[/{id}]`, `PATCH\|DELETE /internal/v1/chat-requests/{id}`    | Chat approve/reject/disallow surface (Phase 6.2b)                                                   |
+| `POST\|PUT\|DELETE /internal/v1/messages[/{id}]`, `PATCH /internal/v1/messages/{id}/state`           | Message mutations; `migrated` recomputed via preview (Phase 6.2b)                                   |
+| `PATCH /internal/v1/push-topics/{key}`                                                               | Push-topic state toggle (Phase 6.2b)                                                                |
+| `POST\|DELETE /internal/v1/ext-data[/{id}]`                                                          | Admin ext-data create/delete (Phase 6.2b)                                                           |
+| `POST /internal/v1/ext-data/grid-power`                                                              | Reporter grid-power insert (Phase 6.2b follow-up; back-end keeps the JWT check)                     |
+| `POST /internal/v1/ext-devices/ping`                                                                 | ESP32 ping: device upsert + grid-state transition (Phase 6.2b follow-up)                            |
+| `POST /internal/v1/chats/incoming`                                                                   | Telegram callback outcome + chat-request insert (Phase 6.2b follow-up)                              |
+| `PATCH /internal/v1/messages/{id}/last-sent`                                                         | Delivery `last_sent_time` stamp (Phase 6.2b follow-up)                                              |
+| `POST /internal/v1/visits/add`                                                                       | Visit counter increment (Phase 6.2b follow-up)                                                      |
+| `POST /internal/v1/push-devices/invalid-tokens`                                                      | Purge FCM-rejected devices (Phase 6.2b follow-up)                                                   |
+| `POST\|PUT\|DELETE /internal/v1/station-connections[/{id}]`                                          | Deye connection CRUD; secrets Fernet-encrypted (Phase 6.2b)                                         |
+| `DELETE /internal/v1/push-devices/{id}`                                                              | Admin push-device delete (Phase 6.2b)                                                               |
 
 The full surface is published in
 [`contracts/processing-api.v1.openapi.json`](./contracts/processing-api.v1.openapi.json).
@@ -291,45 +295,45 @@ with the legacy Python producer, so every panel and alert must filter on
 `job="svitlo-power-processing"` until the cutover. The shadow-only metrics carry
 a `processing_shadow_` prefix and never collide:
 
-| Metric                                                   | Type      | Purpose                                                                                 |
-| -------------------------------------------------------- | --------- | --------------------------------------------------------------------------------------- |
-| `processing_shadow_parity_rate`                          | Gauge     | Field-level parity vs production                                                        |
-| `processing_shadow_mismatch_total`                       | Counter   | Mismatches by `section`/`field`                                                         |
-| `processing_shadow_comparisons_total`                    | Counter   | Comparisons by outcome                                                                  |
-| `processing_shadow_comparison_skew_seconds`              | Gauge     | Age gap between the compared snapshots                                                  |
-| `processing_shadow_last_comparison_timestamp_seconds`    | Gauge     | Unix time of the last completed comparison, or of process start while shadow mode is on |
-| `processing_shadow_mode_enabled`                         | Gauge     | 1 when shadow mode is on for this instance                                              |
-| `processing_shadow_lease_held`                           | Gauge     | 1 while this instance holds the shadow lease                                            |
-| `processing_publish_enabled`                             | Gauge     | 1 when this instance publishes to the production snapshot keys                          |
-| `processing_refresh_notifications_total`                 | Counter   | "Data changed" notifications received, by `reason`                                      |
-| `processing_refresh_notification_errors_total`           | Counter   | Notifications whose rebuild failed, by `reason`                                         |
-| `processing_refresh_acknowledged_version`                | Gauge     | Snapshot version that acknowledged the last notification                                |
-| `processing_refresh_acknowledged_timestamp_seconds`      | Gauge     | Unix time of the last acknowledged notification                                         |
-| `processing_lease_acquired_total`                        | Counter   | Lease acquisitions                                                                      |
-| `processing_lease_lost_total`                            | Counter   | Lease losses                                                                            |
-| `processing_job_executions_total`                        | Counter   | Scheduled job outcomes                                                                  |
-| `processor_capability_message_delivery_total`            | Counter   | Deliveries by `sent`/`failed`/`duplicate`                                               |
-| `processor_capability_message_delivery_duration_seconds` | Histogram | Time spent handling one delivery request                                                |
-| `processor_capability_message_delivery_cutover_status`   | Gauge     | 1 when the Processor owns delivery, 0 while the back-end does                           |
-| `processor_capability_message_delivery_lease_held`       | Gauge     | 1 while this instance holds the delivery lease                                          |
-| `processor_capability_ping_check_duration_seconds`       | Histogram | Time spent running one ext-device ping check tick                                       |
-| `processor_capability_ping_check_errors_total`           | Counter   | Ping check ticks that failed, by `error_type`                                           |
-| `processor_capability_ping_check_cutover_status`         | Gauge     | 1 when the Processor owns the ping check, 0 while the back-end does                     |
-| `processor_capability_ping_check_lease_held`             | Gauge     | 1 while this instance holds the ping check lease                                        |
-| `processor_capability_ping_check_broadcasts_total`       | Counter   | `ext_data_updated` events published by the ping check                                   |
-| `processor_capability_ping_check_shadow_total`           | Counter   | Shadow ping check comparisons by outcome                                                |
-| `processor_capability_ping_check_shadow_mismatches_total`| Counter   | Users whose derived state disagreed with the legacy `ext_data` row                      |
-| `processor_capability_ping_check_shadow_comparable`      | Gauge     | 1 when the last shadow tick compared at least one user against a stored baseline, else 0 |
-| `processor_capability_ping_check_shadow_last_timestamp_seconds` | Gauge | Unix time of the last completed shadow comparison, absent until the first one        |
-| `processor_capability_station_sync_duration_seconds`       | Histogram | Time spent running one station sync                                                   |
-| `processor_capability_station_sync_errors_total`           | Counter   | Station sync runs that failed, by `error_type`                                        |
-| `processor_capability_station_sync_cutover_status`         | Gauge     | 1 when the Processor owns station sync, 0 while the back-end does                     |
-| `processor_capability_station_sync_stations_total`         | Counter   | Stations written by station sync, by `inserted`/`updated`/`failed`                    |
-| `processor_capability_outage_schedule_fetch_duration_seconds` | Histogram | Time spent running one outage schedule fetch tick                                  |
-| `processor_capability_outage_schedule_fetch_errors_total`  | Counter   | Outage schedule fetch ticks that failed, by `error_type`                              |
-| `processor_capability_outage_schedule_fetch_cutover_status` | Gauge    | 1 when the Processor owns the outage schedule fetch, 0 while the back-end does        |
-| `processor_capability_outage_schedule_fetch_runs_total`    | Counter   | Outage schedule fetch ticks by `updated`/`disabled`/`unconfigured`/`unavailable`/`failed` |
-| `processor_capability_outage_schedule_fetch_lease_held`    | Gauge     | 1 while this instance holds the outage schedule fetch lease                           |
+| Metric                                                          | Type      | Purpose                                                                                   |
+| --------------------------------------------------------------- | --------- | ----------------------------------------------------------------------------------------- |
+| `processing_shadow_parity_rate`                                 | Gauge     | Field-level parity vs production                                                          |
+| `processing_shadow_mismatch_total`                              | Counter   | Mismatches by `section`/`field`                                                           |
+| `processing_shadow_comparisons_total`                           | Counter   | Comparisons by outcome                                                                    |
+| `processing_shadow_comparison_skew_seconds`                     | Gauge     | Age gap between the compared snapshots                                                    |
+| `processing_shadow_last_comparison_timestamp_seconds`           | Gauge     | Unix time of the last completed comparison, or of process start while shadow mode is on   |
+| `processing_shadow_mode_enabled`                                | Gauge     | 1 when shadow mode is on for this instance                                                |
+| `processing_shadow_lease_held`                                  | Gauge     | 1 while this instance holds the shadow lease                                              |
+| `processing_publish_enabled`                                    | Gauge     | 1 when this instance publishes to the production snapshot keys                            |
+| `processing_refresh_notifications_total`                        | Counter   | "Data changed" notifications received, by `reason`                                        |
+| `processing_refresh_notification_errors_total`                  | Counter   | Notifications whose rebuild failed, by `reason`                                           |
+| `processing_refresh_acknowledged_version`                       | Gauge     | Snapshot version that acknowledged the last notification                                  |
+| `processing_refresh_acknowledged_timestamp_seconds`             | Gauge     | Unix time of the last acknowledged notification                                           |
+| `processing_lease_acquired_total`                               | Counter   | Lease acquisitions                                                                        |
+| `processing_lease_lost_total`                                   | Counter   | Lease losses                                                                              |
+| `processing_job_executions_total`                               | Counter   | Scheduled job outcomes                                                                    |
+| `processor_capability_message_delivery_total`                   | Counter   | Deliveries by `sent`/`failed`/`duplicate`                                                 |
+| `processor_capability_message_delivery_duration_seconds`        | Histogram | Time spent handling one delivery request                                                  |
+| `processor_capability_message_delivery_cutover_status`          | Gauge     | 1 when the Processor owns delivery, 0 while the back-end does                             |
+| `processor_capability_message_delivery_lease_held`              | Gauge     | 1 while this instance holds the delivery lease                                            |
+| `processor_capability_ping_check_duration_seconds`              | Histogram | Time spent running one ext-device ping check tick                                         |
+| `processor_capability_ping_check_errors_total`                  | Counter   | Ping check ticks that failed, by `error_type`                                             |
+| `processor_capability_ping_check_cutover_status`                | Gauge     | 1 when the Processor owns the ping check, 0 while the back-end does                       |
+| `processor_capability_ping_check_lease_held`                    | Gauge     | 1 while this instance holds the ping check lease                                          |
+| `processor_capability_ping_check_broadcasts_total`              | Counter   | `ext_data_updated` events published by the ping check                                     |
+| `processor_capability_ping_check_shadow_total`                  | Counter   | Shadow ping check comparisons by outcome                                                  |
+| `processor_capability_ping_check_shadow_mismatches_total`       | Counter   | Users whose derived state disagreed with the legacy `ext_data` row                        |
+| `processor_capability_ping_check_shadow_comparable`             | Gauge     | 1 when the last shadow tick compared at least one user against a stored baseline, else 0  |
+| `processor_capability_ping_check_shadow_last_timestamp_seconds` | Gauge     | Unix time of the last completed shadow comparison, absent until the first one             |
+| `processor_capability_station_sync_duration_seconds`            | Histogram | Time spent running one station sync                                                       |
+| `processor_capability_station_sync_errors_total`                | Counter   | Station sync runs that failed, by `error_type`                                            |
+| `processor_capability_station_sync_cutover_status`              | Gauge     | 1 when the Processor owns station sync, 0 while the back-end does                         |
+| `processor_capability_station_sync_stations_total`              | Counter   | Stations written by station sync, by `inserted`/`updated`/`failed`                        |
+| `processor_capability_outage_schedule_fetch_duration_seconds`   | Histogram | Time spent running one outage schedule fetch tick                                         |
+| `processor_capability_outage_schedule_fetch_errors_total`       | Counter   | Outage schedule fetch ticks that failed, by `error_type`                                  |
+| `processor_capability_outage_schedule_fetch_cutover_status`     | Gauge     | 1 when the Processor owns the outage schedule fetch, 0 while the back-end does            |
+| `processor_capability_outage_schedule_fetch_runs_total`         | Counter   | Outage schedule fetch ticks by `updated`/`disabled`/`unconfigured`/`unavailable`/`failed` |
+| `processor_capability_outage_schedule_fetch_lease_held`         | Gauge     | 1 while this instance holds the outage schedule fetch lease                               |
 
 `processing_shadow_parity_rate` has no numeric value until the first comparison
 completes, and is set back to `NaN` whenever a comparison is skipped (no
@@ -388,15 +392,15 @@ deployment-wide value with no per-service override. Polarity is deliberately
 **not** uniform, and `readCapabilityFlags` encodes it rather than assuming one
 convention:
 
-| Flag                                  | Processor takes ownership when          |
-| ------------------------------------- | --------------------------------------- |
-| `FEATURE_MESSAGE_PREVIEW_PROCESSING`  | on (preview is request-driven)          |
-| `FEATURE_ADMIN_CRUD_PROCESSING`       | on                                      |
-| `FEATURE_OUTAGE_SCHEDULE_FETCH_PROCESSING` | on                                 |
-| `FEATURE_DEYE_POLLING_PROCESSING`     | on                                      |
-| `FEATURE_PING_CHECK_PROCESSING`       | on                                      |
-| `FEATURE_CLEANUP_PROCESSING`          | **off** (the legacy job is inverted)    |
-| `FEATURE_MESSAGE_DELIVERY_PROCESSING` | on (the back-end hands over)            |
+| Flag                                       | Processor takes ownership when       |
+| ------------------------------------------ | ------------------------------------ |
+| `FEATURE_MESSAGE_PREVIEW_PROCESSING`       | on (preview is request-driven)       |
+| `FEATURE_ADMIN_CRUD_PROCESSING`            | on                                   |
+| `FEATURE_OUTAGE_SCHEDULE_FETCH_PROCESSING` | on                                   |
+| `FEATURE_DEYE_POLLING_PROCESSING`          | on                                   |
+| `FEATURE_PING_CHECK_PROCESSING`            | on                                   |
+| `FEATURE_CLEANUP_PROCESSING`               | **off** (the legacy job is inverted) |
+| `FEATURE_MESSAGE_DELIVERY_PROCESSING`      | on (the back-end hands over)         |
 
 The cleanup gate is corrected in the Python job by 6.4. Until then "flag off"
 does **not** restore the legacy cleanup job, so the rollback for that capability
@@ -441,11 +445,11 @@ lease transfer mid-tick cannot double-send.
 check. The device-facing `POST /api/ext-device/ping` route never moves: it is a
 reporter/client contract, not an admin capability.
 
-| `FEATURE_PING_CHECK_PROCESSING` | `FEATURE_PROCESSING_SHADOW_MODE` | Behaviour                                       |
-| ------------------------------- | -------------------------------- | ----------------------------------------------- |
-| off                             | off                              | the back-end writes; this tick is inert         |
+| `FEATURE_PING_CHECK_PROCESSING` | `FEATURE_PROCESSING_SHADOW_MODE` | Behaviour                                         |
+| ------------------------------- | -------------------------------- | ------------------------------------------------- |
+| off                             | off                              | the back-end writes; this tick is inert           |
 | on                              | off                              | the Processor writes; the legacy job is gated off |
-| on                              | on                               | **shadow**: derives and compares, writes nothing |
+| on                              | on                               | **shadow**: derives and compares, writes nothing  |
 
 The port keeps the legacy rules exactly, including the ones that look
 surprising, because a "fixed" comparison would show up as a shadow mismatch and
@@ -473,10 +477,10 @@ mode for either: the flag flip is the cutover, and flipping it back hands
 the job to the legacy back-end on its next tick. Unset means `false`, so the
 back-end owns both jobs until each flag is explicitly handed over.
 
-| Job                          | Flag                              | Cadence        | Lease                  |
-| ---------------------------- | --------------------------------- | -------------- | ---------------------- |
-| Station sync                 | `FEATURE_DEYE_POLLING_PROCESSING` | every 3 hours  | Deye polling lease     |
-| Outage schedule fetch        | `FEATURE_OUTAGE_SCHEDULE_FETCH_PROCESSING` | every 5 minutes | outage schedule lease |
+| Job                   | Flag                                       | Cadence         | Lease                 |
+| --------------------- | ------------------------------------------ | --------------- | --------------------- |
+| Station sync          | `FEATURE_DEYE_POLLING_PROCESSING`          | every 3 hours   | Deye polling lease    |
+| Outage schedule fetch | `FEATURE_OUTAGE_SCHEDULE_FETCH_PROCESSING` | every 5 minutes | outage schedule lease |
 
 **Station sync** ports `StationsService.sync_stations` +
 `StationsRepository.add_station`: for each connection **not** flagged
@@ -604,35 +608,35 @@ resource's flag is on; the payloads mirror the legacy admin responses
 cannot observe the cutover. The legacy flag-off path may still return the
 stored `apiKey`; Identity-backed reads never return the token itself.
 
-| Resource       | Flag                              | Legacy route(s) served through Processing when on        |
-| -------------- | --------------------------------- | -------------------------------------------------------- |
-| Buildings      | `FEATURE_BUILDINGS_VIA_PROCESSING` | `GET /api/dashboard/buildings[/{id}]`                    |
-| Power logs     | `FEATURE_POWER_LOGS_VIA_PROCESSING` | `POST /api/dashboard/buildings/{id}/power-logs` (and alias) |
-| Stations       | `FEATURE_STATIONS_VIA_PROCESSING` | `POST /api/stations/stations`                            |
-| Outage schedules | `FEATURE_OUTAGE_SCHEDULES_VIA_PROCESSING` | `GET /api/outagesSchedule/regions|providers/{region}|queues/{region}/{dso}|outagesSchedule/{queue}` |
-| Users          | `FEATURE_USERS_VIA_PROCESSING`    | `POST /api/users/users` (acting admin still filtered out) |
-| Bots           | `FEATURE_BOTS_VIA_PROCESSING`     | `GET /api/bots`                                          |
-| Chats          | `FEATURE_CHATS_VIA_PROCESSING`    | `POST /api/chats/allowedChats`, `POST /api/chats/chatRequests` |
-| Messages       | `FEATURE_MESSAGES_VIA_PROCESSING` | `GET /api/messages/messages`, `GET /api/messages/message/{id}`, `POST /api/messages/getChannel` |
-| Ext data       | `FEATURE_EXT_DATA_VIA_PROCESSING` | `POST /api/ext-data/list`, `GET /api/ext-data/{id}` (reads only) |
-| Ext devices    | `FEATURE_EXT_DEVICES_VIA_PROCESSING` | `GET /api/ext-device`                                 |
-| Push topics    | `FEATURE_PUSH_TOPICS_VIA_PROCESSING` | `GET /api/push/topics/all` (admin list only)          |
-| Settings       | `FEATURE_SETTINGS_VIA_PROCESSING` | `GET /api/settings`, `GET /api/settings/{key}` (reads only) |
-| Dashboard config | `FEATURE_DASHBOARD_CONFIG_VIA_PROCESSING` | `GET /api/dashboard/config`, `GET /api/buildings/dashboardConfig` |
-| Building summaries | `FEATURE_BUILDING_SUMMARIES_VIA_PROCESSING` | `POST /api/dashboard/buildings/summary`, `GET /api/buildings/buildings` |
-| Stations data  | `FEATURE_STATIONS_DATA_VIA_PROCESSING` | `POST /api/stationsData/stationsData`, `POST /api/stationsData/stationDetails/{id}` |
-| Station connections | `FEATURE_STATION_CONNECTIONS_VIA_PROCESSING` | `GET /api/station-connections` (secrets stripped by the route response model) |
-| Lookups        | `FEATURE_LOOKUPS_VIA_PROCESSING`  | `GET /api/lookup/{name}` (legacy 500s on building/message/unknown names; Processing answers correctly) |
-| Push devices   | `FEATURE_PUSH_DEVICES_VIA_PROCESSING` | `GET /api/push/devices` (admin list only)              |
-| Login history  | `FEATURE_LOGIN_HISTORY_VIA_PROCESSING` | `GET /api/users/login-history/{id}`                 |
-| Visit stats    | `FEATURE_VISIT_STATS_VIA_PROCESSING` | `GET /api/visit/stats` (the `POST /api/visit/add` write stays) |
-| Auth profile   | `FEATURE_AUTH_PROFILE_VIA_PROCESSING` | `GET /api/auth/profile` (read only; identity itself is Phase 7) |
+| Resource            | Flag                                         | Legacy route(s) served through Processing when on                                                      |
+| ------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Buildings           | `FEATURE_BUILDINGS_VIA_PROCESSING`           | `GET /api/dashboard/buildings[/{id}]`                                                                  |
+| Power logs          | `FEATURE_POWER_LOGS_VIA_PROCESSING`          | `POST /api/dashboard/buildings/{id}/power-logs` (and alias)                                            |
+| Stations            | `FEATURE_STATIONS_VIA_PROCESSING`            | `POST /api/stations/stations`                                                                          |
+| Outage schedules    | `FEATURE_OUTAGE_SCHEDULES_VIA_PROCESSING`    | `GET /api/outagesSchedule/regions                                                                      | providers/{region} | queues/{region}/{dso} | outagesSchedule/{queue}` |
+| Users               | `FEATURE_USERS_VIA_PROCESSING`               | `POST /api/users/users` (acting admin still filtered out)                                              |
+| Bots                | `FEATURE_BOTS_VIA_PROCESSING`                | `GET /api/bots`                                                                                        |
+| Chats               | `FEATURE_CHATS_VIA_PROCESSING`               | `POST /api/chats/allowedChats`, `POST /api/chats/chatRequests`                                         |
+| Messages            | `FEATURE_MESSAGES_VIA_PROCESSING`            | `GET /api/messages/messages`, `GET /api/messages/message/{id}`, `POST /api/messages/getChannel`        |
+| Ext data            | `FEATURE_EXT_DATA_VIA_PROCESSING`            | `POST /api/ext-data/list`, `GET /api/ext-data/{id}` (reads only)                                       |
+| Ext devices         | `FEATURE_EXT_DEVICES_VIA_PROCESSING`         | `GET /api/ext-device`                                                                                  |
+| Push topics         | `FEATURE_PUSH_TOPICS_VIA_PROCESSING`         | `GET /api/push/topics/all` (admin list only)                                                           |
+| Settings            | `FEATURE_SETTINGS_VIA_PROCESSING`            | `GET /api/settings`, `GET /api/settings/{key}` (reads only)                                            |
+| Dashboard config    | `FEATURE_DASHBOARD_CONFIG_VIA_PROCESSING`    | `GET /api/dashboard/config`, `GET /api/buildings/dashboardConfig`                                      |
+| Building summaries  | `FEATURE_BUILDING_SUMMARIES_VIA_PROCESSING`  | `POST /api/dashboard/buildings/summary`, `GET /api/buildings/buildings`                                |
+| Stations data       | `FEATURE_STATIONS_DATA_VIA_PROCESSING`       | `POST /api/stationsData/stationsData`, `POST /api/stationsData/stationDetails/{id}`                    |
+| Station connections | `FEATURE_STATION_CONNECTIONS_VIA_PROCESSING` | `GET /api/station-connections` (secrets stripped by the route response model)                          |
+| Lookups             | `FEATURE_LOOKUPS_VIA_PROCESSING`             | `GET /api/lookup/{name}` (legacy 500s on building/message/unknown names; Processing answers correctly) |
+| Push devices        | `FEATURE_PUSH_DEVICES_VIA_PROCESSING`        | `GET /api/push/devices` (admin list only)                                                              |
+| Login history       | `FEATURE_LOGIN_HISTORY_VIA_PROCESSING`       | `GET /api/users/login-history/{id}`                                                                    |
+| Visit stats         | `FEATURE_VISIT_STATS_VIA_PROCESSING`         | `GET /api/visit/stats` (the `POST /api/visit/add` write stays)                                         |
+| Auth profile        | `FEATURE_AUTH_PROFILE_VIA_PROCESSING`        | `GET /api/auth/profile` (read only; identity itself is Phase 7)                                        |
 
 All flags default off: the back-end reads MongoDB directly, exactly as
-before 6.2a. **Rollback is a flag flip** (`FEATURE_<RESOURCE>_VIA_PROCESSING=false`
-+ back-end restart) — no deploy, well under the 2-minute budget. A Processing
-failure surfaces as `502`/`503` from the proxy; it never silently falls back
-to MongoDB, so a broken cutover stays visible.
+before 6.2a. **Rollback is a flag flip** (`FEATURE_<RESOURCE>_VIA_PROCESSING=false` +
+back-end restart) — no deploy, well under the 2-minute budget. A Processing
+  failure surfaces as `502`/`503` from the proxy; it never silently falls back
+  to MongoDB, so a broken cutover stays visible.
 
 Writes moved in 6.2b (see the next section), including the reporter
 contracts (`POST /api/ext-data/grid-power`, `POST /api/ext-device/ping` —
@@ -665,20 +669,20 @@ flip as for reads** — the legacy write code is deliberately retained until
 the 6.2b exit condition (deleting it is a later cleanup, not part of this
 issue).
 
-| Resource       | Flag                              | Legacy route(s) served through Processing when on        |
-| -------------- | --------------------------------- | -------------------------------------------------------- |
-| Buildings      | `FEATURE_BUILDINGS_VIA_PROCESSING` | `POST/PUT/DELETE /api/dashboard/buildings[/{id}]`       |
-| Stations       | `FEATURE_STATIONS_VIA_PROCESSING` | `PUT /api/stations/save`                                 |
-| Settings       | `FEATURE_SETTINGS_VIA_PROCESSING` | `PUT /api/settings/{key}`, `POST /api/settings/bulk`     |
-| Dashboard config | `FEATURE_DASHBOARD_CONFIG_VIA_PROCESSING` | `PUT /api/dashboard/config`                 |
-| Bots           | `FEATURE_BOTS_VIA_PROCESSING`     | `POST/PUT /api/bots[/save]`, `DELETE /api/bots/{id}` (new) |
-| Users          | `FEATURE_USERS_VIA_PROCESSING`    | `PUT /api/users/save` (upsert split into POST/PUT), `DELETE /api/users/{id}`, token generate/delete |
-| Chats          | `FEATURE_CHATS_VIA_PROCESSING`    | approve/reject/disallow under `/api/chats`               |
-| Messages       | `FEATURE_MESSAGES_VIA_PROCESSING` | `POST/PUT /api/messages`, state patch, `DELETE /api/messages/{id}` (new) |
-| Push topics    | `FEATURE_PUSH_TOPICS_VIA_PROCESSING` | `PATCH /api/push/topics/{key}/state`                  |
-| Ext data       | `FEATURE_EXT_DATA_VIA_PROCESSING` | `POST /api/ext-data/create`, `DELETE /api/ext-data/delete/{id}`, reporter `POST /api/ext-data/grid-power` |
-| Station connections | `FEATURE_STATION_CONNECTIONS_VIA_PROCESSING` | `POST/PUT/DELETE /api/station-connections[/{id}]` |
-| Push devices   | `FEATURE_PUSH_DEVICES_VIA_PROCESSING` | `DELETE /api/push/devices/{id}` (admin delete) **and** the public app routes `POST /api/push/devices[/current\|/subscriptions\|/unregister]` — one flag moves both surfaces, so a Processing register bug breaks app registration, not just admin deletes |
+| Resource            | Flag                                         | Legacy route(s) served through Processing when on                                                                                                                                                                                                         |
+| ------------------- | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Buildings           | `FEATURE_BUILDINGS_VIA_PROCESSING`           | `POST/PUT/DELETE /api/dashboard/buildings[/{id}]`                                                                                                                                                                                                         |
+| Stations            | `FEATURE_STATIONS_VIA_PROCESSING`            | `PUT /api/stations/save`                                                                                                                                                                                                                                  |
+| Settings            | `FEATURE_SETTINGS_VIA_PROCESSING`            | `PUT /api/settings/{key}`, `POST /api/settings/bulk`                                                                                                                                                                                                      |
+| Dashboard config    | `FEATURE_DASHBOARD_CONFIG_VIA_PROCESSING`    | `PUT /api/dashboard/config`                                                                                                                                                                                                                               |
+| Bots                | `FEATURE_BOTS_VIA_PROCESSING`                | `POST/PUT /api/bots[/save]`, `DELETE /api/bots/{id}` (new)                                                                                                                                                                                                |
+| Users               | `FEATURE_USERS_VIA_PROCESSING`               | `PUT /api/users/save` (upsert split into POST/PUT), `DELETE /api/users/{id}`, token generate/delete                                                                                                                                                       |
+| Chats               | `FEATURE_CHATS_VIA_PROCESSING`               | approve/reject/disallow under `/api/chats`                                                                                                                                                                                                                |
+| Messages            | `FEATURE_MESSAGES_VIA_PROCESSING`            | `POST/PUT /api/messages`, state patch, `DELETE /api/messages/{id}` (new)                                                                                                                                                                                  |
+| Push topics         | `FEATURE_PUSH_TOPICS_VIA_PROCESSING`         | `PATCH /api/push/topics/{key}/state`                                                                                                                                                                                                                      |
+| Ext data            | `FEATURE_EXT_DATA_VIA_PROCESSING`            | `POST /api/ext-data/create`, `DELETE /api/ext-data/delete/{id}`, reporter `POST /api/ext-data/grid-power`                                                                                                                                                 |
+| Station connections | `FEATURE_STATION_CONNECTIONS_VIA_PROCESSING` | `POST/PUT/DELETE /api/station-connections[/{id}]`                                                                                                                                                                                                         |
+| Push devices        | `FEATURE_PUSH_DEVICES_VIA_PROCESSING`        | `DELETE /api/push/devices/{id}` (admin delete) **and** the public app routes `POST /api/push/devices[/current\|/subscriptions\|/unregister]` — one flag moves both surfaces, so a Processing register bug breaks app registration, not just admin deletes |
 
 **Audit log.** Every proxied mutation appends one row to the `audit_log`
 MongoDB **timeseries** collection (`timestamp` time field, `resource` meta
@@ -716,7 +720,7 @@ entries and 500'd in Beanie's encoder; an empty list stores `[]` instead of
 legacy's read-breaking `None`), and a message whose bot does not exist
 stores `bot: null` exactly like legacy (a missing station still answers
 404 instead of legacy's 500). One intentional divergence from legacy
-success: creating a user whose name an *inactive* user holds answers 409
+success: creating a user whose name an _inactive_ user holds answers 409
 (legacy's active-only duplicate check silently created a second account).
 Reporter-token generate/delete for an unknown user answer a clean `404`
 where legacy raised `ValueError` → `500`.
@@ -730,8 +734,8 @@ The back-end forwards the acting admin as `X-Actor-Sub` (the JWT `sub`) and
 the correlation id as `X-Request-Id` (inbound header or a fresh UUID); the
 Processing guard attributes the audit row from those headers. Trust model:
 the headers are taken verbatim — anyone holding the shared
-`INTERNAL_API_TOKEN` can forge any actor, so the audit log proves *which
-token* acted, with the back-end trusted to forward the real `sub` from its
+`INTERNAL_API_TOKEN` can forge any actor, so the audit log proves _which
+token_ acted, with the back-end trusted to forward the real `sub` from its
 verified JWT. Per-admin attribution is only as strong as that trust. Error policy
 is clean rather than legacy-compatible: unknown ids answer `404`, read-only
 settings / duplicate user names / in-use station connections answer `409`,

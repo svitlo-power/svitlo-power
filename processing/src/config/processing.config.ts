@@ -77,10 +77,16 @@ export interface ProcessingConfiguration {
   mongoUri: string;
   mongoDatabase: string;
   redisUrl: string;
+  /** OIDC issuer expected for delegated administrator access tokens. */
+  identityIssuer: string;
+  /** Internal URL used to fetch Identity's public JWKS. */
+  identityApiUrl: string;
+  /** Enables delegated administrator token validation during Phase 7 cutover. */
+  adminUiOidcEnabled: boolean;
+  /** Audience required for delegated administrator access tokens. */
+  processingAudience: string;
   /** Shared bearer token required by the internal refresh trigger. */
   internalApiToken: string;
-  /** Private Identity API base URL. */
-  identityApiUrl: string;
   /** Routes user operations through Identity instead of the legacy Mongo DB. */
   usersViaIdentity: boolean;
   /** Routes login-history operations through Identity instead of the legacy Mongo DB. */
@@ -269,6 +275,9 @@ export function validateEnvironment(
     ),
     PROCESSING_LOG_LEVEL: logLevel,
     INTERNAL_API_TOKEN: String(env.INTERNAL_API_TOKEN ?? ""),
+    ADMIN_UI_OIDC_ENABLED: parseBoolEnv(
+      String(env.ADMIN_UI_OIDC_ENABLED ?? ""),
+    ),
     BOT_TIMEZONE: String(env.BOT_TIMEZONE ?? "utc"),
     STATISTIC_KEEP_DAYS: positiveInteger(env, "STATISTIC_KEEP_DAYS", 3),
     SECRET_KEY: String(env.SECRET_KEY ?? ""),
@@ -319,8 +328,15 @@ export const processingConfig = registerAs(
     mongoUri: process.env.MONGO_URI ?? "mongodb://127.0.0.1:27017",
     mongoDatabase: process.env.MONGO_DB ?? "svitlo-power",
     redisUrl: process.env.REDIS_URI ?? "redis://svitlo-power-rds:6379/0",
+    identityIssuer: process.env.IDENTITY_ISSUER ?? "http://127.0.0.1:8200",
+    identityApiUrl:
+      process.env.IDENTITY_API_URL ??
+      process.env.IDENTITY_ISSUER ??
+      "http://127.0.0.1:8200",
+    adminUiOidcEnabled: parseBoolEnv(process.env.ADMIN_UI_OIDC_ENABLED),
+    processingAudience:
+      process.env.IDENTITY_PROCESSING_AUDIENCE ?? "processing",
     internalApiToken: process.env.INTERNAL_API_TOKEN ?? "",
-    identityApiUrl: process.env.IDENTITY_API_URL ?? "http://127.0.0.1:8200",
     usersViaIdentity: parseBoolEnv(process.env.FEATURE_USERS_VIA_IDENTITY),
     loginHistoryViaIdentity: parseBoolEnv(
       process.env.FEATURE_LOGIN_HISTORY_VIA_IDENTITY,

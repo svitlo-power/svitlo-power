@@ -2,10 +2,12 @@ import { createParamDecorator, ExecutionContext } from "@nestjs/common";
 import { Request } from "express";
 
 /**
- * Who performed a mutation, as forwarded by the back-end proxy (#218).
+ * Who performed a mutation, as forwarded by the back-end proxy (#218) or
+ * derived from an OIDC token by the internal auth guard.
  *
- * The back-end keeps the admin JWT check and forwards the acting admin's
- * `sub` plus the request correlation id on every mutation call:
+ * The back-end keeps the legacy JWT check and forwards the acting admin's
+ * `sub`; OIDC requests have that header replaced by the guard with the
+ * verified delegated token's `sub`:
  *
  * - `X-Actor-Sub` — the JWT `sub` claim of the acting admin;
  * - `X-Request-Id` — the back-end request id (the Processing already echoes

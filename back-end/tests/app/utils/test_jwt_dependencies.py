@@ -1,11 +1,22 @@
 """Tests for app/utils/jwt_dependencies.py."""
-from datetime import timedelta
-from unittest.mock import MagicMock, AsyncMock, patch
+from datetime import datetime, timedelta, timezone
+import json
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
+from aiohttp import web
+import jwt
 import pytest
 from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
-from starlette.status import HTTP_401_UNAUTHORIZED, HTTP_403_FORBIDDEN
+from jwt.exceptions import PyJWKClientConnectionError
+from jwt.algorithms import RSAAlgorithm
+from cryptography.hazmat.primitives.asymmetric import rsa
+from starlette.status import (
+    HTTP_401_UNAUTHORIZED,
+    HTTP_403_FORBIDDEN,
+    HTTP_503_SERVICE_UNAVAILABLE,
+)
 
 from app.utils.jwt_dependencies import (
     get_current_jwt,
@@ -17,6 +28,52 @@ from app.utils.jwt_dependencies import (
     get_identity,
     get_current_jwt_optional,
 )
+from app.utils.delegation_context import oidc_subject_token
+
+
+async def dependency_result(dependency):
+    try:
+        return await anext(dependency)
+    finally:
+        await dependency.aclose()
+
+
+def oidc_settings(settings):
+    settings.ADMIN_UI_OIDC_ENABLED = True
+    settings.IDENTITY_ISSUER = "https://identity.example.test"
+    settings.IDENTITY_API_URL = "http://identity.internal"
+    settings.IDENTITY_PROCESSING_AUDIENCE = "processing"
+    return settings
+
+
+def oidc_token(private_key, **claims):
+    return jwt.encode(
+        {
+            "iss": "https://identity.example.test",
+            "sub": "identity-user",
+            "aud": "processing",
+            "iat": datetime.now(timezone.utc),
+            "exp": datetime.now(timezone.utc) + timedelta(minutes=5),
+            **claims,
+        },
+        private_key,
+        algorithm="RS256",
+        headers={"kid": "test-key"},
+    )
+
+
+async def serve_jwks(jwk):
+    async def get_jwks(_request):
+        return web.json_response({"keys": [jwk]})
+
+    app = web.Application()
+    app.router.add_get("/.well-known/jwks.json", get_jwks)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "127.0.0.1", 0)
+    await site.start()
+    port = site._server.sockets[0].getsockname()[1]
+    return runner, f"http://127.0.0.1:{port}"
 
 
 class TestGetCurrentJwt:
@@ -32,7 +89,9 @@ class TestGetCurrentJwt:
         credentials = HTTPAuthorizationCredentials(scheme="Bearer", credentials=token)
 
         with patch("app.utils.jwt_dependencies.Injected", return_value=mock_settings):
-            result = get_current_jwt(credentials, mock_settings)
+            result = await dependency_result(
+                get_current_jwt(credentials, mock_settings)
+            )
             assert result["sub"] == "testuser"
             assert result["type"] == "access"
 
@@ -41,10 +100,138 @@ class TestGetCurrentJwt:
         credentials = HTTPAuthorizationCredentials(scheme="Bearer", credentials="invalid-token")
 
         with pytest.raises(HTTPException) as exc_info:
-            await get_current_jwt(credentials, mock_settings)
+            await dependency_result(get_current_jwt(credentials, mock_settings))
 
         assert exc_info.value.status_code == HTTP_401_UNAUTHORIZED
         assert "Invalid or expired JWT token" in exc_info.value.detail
+
+    @pytest.mark.asyncio
+    async def test_oidc_token_is_verified_and_available_for_token_exchange(
+        self, mock_settings
+    ):
+        settings = oidc_settings(mock_settings)
+        private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        token = oidc_token(private_key, client_id="admin-ui")
+        jwks_client = MagicMock()
+        jwks_client.get_signing_key_from_jwt.return_value = SimpleNamespace(
+            key=private_key.public_key()
+        )
+        credentials = HTTPAuthorizationCredentials(
+            scheme="Bearer", credentials=token
+        )
+
+        with patch("app.utils.jwt_dependencies._jwks_client", return_value=jwks_client):
+            dependency = get_current_jwt(credentials, settings)
+            claims = await anext(dependency)
+            try:
+                assert claims["sub"] == "identity-user"
+                assert oidc_subject_token.get() == token
+            finally:
+                await dependency.aclose()
+
+        assert oidc_subject_token.get() is None
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "claims",
+        [
+            {"iss": "https://wrong.example.test"},
+            {"aud": "wrong-audience"},
+            {"exp": datetime.now(timezone.utc) - timedelta(seconds=1)},
+        ],
+    )
+    async def test_invalid_oidc_token_is_rejected(self, mock_settings, claims):
+        settings = oidc_settings(mock_settings)
+        private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        token = oidc_token(private_key, **claims)
+        jwks_client = MagicMock()
+        jwks_client.get_signing_key_from_jwt.return_value = SimpleNamespace(
+            key=private_key.public_key()
+        )
+        credentials = HTTPAuthorizationCredentials(
+            scheme="Bearer", credentials=token
+        )
+
+        with patch("app.utils.jwt_dependencies._jwks_client", return_value=jwks_client):
+            with pytest.raises(HTTPException) as exc_info:
+                await dependency_result(get_current_jwt(credentials, settings))
+        assert exc_info.value.status_code == HTTP_401_UNAUTHORIZED
+
+    @pytest.mark.asyncio
+    async def test_oidc_jwks_outage_is_service_unavailable(self, mock_settings):
+        settings = oidc_settings(mock_settings)
+        private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        token = oidc_token(private_key)
+        jwks_client = MagicMock()
+        jwks_client.get_signing_key_from_jwt.side_effect = (
+            PyJWKClientConnectionError("Identity unavailable")
+        )
+        credentials = HTTPAuthorizationCredentials(
+            scheme="Bearer", credentials=token
+        )
+
+        with patch("app.utils.jwt_dependencies._jwks_client", return_value=jwks_client):
+            with pytest.raises(HTTPException) as exc_info:
+                await dependency_result(get_current_jwt(credentials, settings))
+        assert exc_info.value.status_code == HTTP_503_SERVICE_UNAVAILABLE
+
+    def test_jwks_cache_lifetime_is_five_minutes(self):
+        from app.utils.jwt_dependencies import _jwks_client
+
+        _jwks_client.cache_clear()
+        with patch("app.utils.jwt_dependencies.PyJWKClient") as client_factory:
+            _jwks_client("http://identity.internal/.well-known/jwks.json")
+        client_factory.assert_called_once_with(
+            "http://identity.internal/.well-known/jwks.json",
+            cache_jwk_set=True,
+            lifespan=300,
+            timeout=10.0,
+        )
+        _jwks_client.cache_clear()
+
+    @pytest.mark.asyncio
+    async def test_cached_jwks_verifies_existing_oidc_token_during_identity_outage(
+        self, mock_settings
+    ):
+        from app.utils.jwt_dependencies import _jwks_client
+
+        private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        jwk = json.loads(RSAAlgorithm.to_jwk(private_key.public_key()))
+        jwk["kid"] = "test-key"
+        runner, identity_url = await serve_jwks(jwk)
+        settings = oidc_settings(mock_settings)
+        settings.IDENTITY_API_URL = identity_url
+        token = jwt.encode(
+            {
+                "iss": settings.IDENTITY_ISSUER,
+                "sub": "identity-user",
+                "aud": "processing",
+                "iat": datetime.now(timezone.utc),
+                "exp": datetime.now(timezone.utc) + timedelta(minutes=5),
+            },
+            private_key,
+            algorithm="RS256",
+            headers={"kid": "test-key"},
+        )
+        credentials = HTTPAuthorizationCredentials(
+            scheme="Bearer", credentials=token
+        )
+        _jwks_client.cache_clear()
+        runner_active = True
+
+        try:
+            assert (
+                await dependency_result(get_current_jwt(credentials, settings))
+            )["sub"] == "identity-user"
+            await runner.cleanup()
+            runner_active = False
+            assert (
+                await dependency_result(get_current_jwt(credentials, settings))
+            )["sub"] == "identity-user"
+        finally:
+            if runner_active:
+                await runner.cleanup()
+            _jwks_client.cache_clear()
 
 
 class TestJwtRequired:

@@ -15,6 +15,8 @@ from fastapi.testclient import TestClient
 from app.routes import admin_reads
 from app.routes.admin_reads import call_processing, get_or_404, via_processing
 from app.clients import (
+    ProcessingIdentityExchangeError,
+    ProcessingIdentityUnavailableError,
     ProcessingNotConfiguredError,
     ProcessingResponseError,
     ProcessingTimeoutError,
@@ -163,6 +165,63 @@ class TestCallProcessing:
                         _settings(), "bots.list", lambda c: c.get("/internal/v1/bots")
                     )
             assert exc.value.status_code == 502
+
+        import asyncio
+
+        asyncio.run(run())
+
+    def test_identity_exchange_outage_is_503(self):
+        async def run():
+            stub = _client_stub()
+            stub.get = AsyncMock(
+                side_effect=ProcessingIdentityUnavailableError("offline")
+            )
+            with patch.object(admin_reads, "build_client", return_value=stub):
+                with pytest.raises(Exception) as exc:
+                    await call_processing(
+                        _settings(), "bots.list", lambda c: c.get("/internal/v1/bots")
+                    )
+            assert exc.value.status_code == 503
+
+        import asyncio
+
+        asyncio.run(run())
+
+    def test_invalid_subject_token_is_401(self):
+        async def run():
+            stub = _client_stub()
+            stub.get = AsyncMock(
+                side_effect=ProcessingIdentityExchangeError(
+                    400, "subject token is invalid", "invalid_grant"
+                )
+            )
+            with patch.object(admin_reads, "build_client", return_value=stub):
+                with pytest.raises(Exception) as exc:
+                    await call_processing(
+                        _settings(), "bots.list", lambda c: c.get("/internal/v1/bots")
+                    )
+            assert exc.value.status_code == 401
+            assert exc.value.detail == "subject token is invalid"
+
+        import asyncio
+
+        asyncio.run(run())
+
+    def test_invalid_bff_client_is_upstream_error(self):
+        async def run():
+            stub = _client_stub()
+            stub.get = AsyncMock(
+                side_effect=ProcessingIdentityExchangeError(
+                    401, "client authentication failed", "invalid_client"
+                )
+            )
+            with patch.object(admin_reads, "build_client", return_value=stub):
+                with pytest.raises(Exception) as exc:
+                    await call_processing(
+                        _settings(), "bots.list", lambda c: c.get("/internal/v1/bots")
+                    )
+            assert exc.value.status_code == 502
+            assert exc.value.detail == "Identity rejected the token exchange"
 
         import asyncio
 
