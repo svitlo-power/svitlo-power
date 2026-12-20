@@ -7,6 +7,7 @@ from app.settings import Settings
 from .repositories import RepositoryContainer
 from .services import ServicesContainer
 from .services.authorization import AuthorizationService
+from .services.session import SessionService
 
 
 class AppContainer(Module):
@@ -16,6 +17,7 @@ class AppContainer(Module):
     def configure(self, binder: Binder):
         binder.bind(Settings, to=self._settings, scope=singleton)
         binder.bind(AuthorizationService, scope=singleton)
+        binder.bind(SessionService, to=SessionService(self._settings), scope=singleton)
         binder.bind(ClientSession, to=None)
 
 

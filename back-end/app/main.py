@@ -5,7 +5,7 @@ from uvicorn.logging import DefaultFormatter
 from fastapi import FastAPI
 
 from app.settings import Settings
-from app.middlewares import LanguageMiddleware
+from app.middlewares import LanguageMiddleware, SessionMiddleware
 from .lifespan import lifespan
 
 
@@ -27,6 +27,7 @@ def create_app(settings: Settings) -> FastAPI:
     )
 
     app.add_middleware(LanguageMiddleware)
+    app.add_middleware(SessionMiddleware, settings=settings)
     app.state.settings = settings
 
     # Set apscheduler loggers to WARNING level in production to reduce noise
