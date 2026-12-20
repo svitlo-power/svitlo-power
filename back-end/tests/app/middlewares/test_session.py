@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from app.middlewares.session import SessionMiddleware
 from app.services.session import SessionService
 from app.settings import Settings
+from shared.features import FeatureFlag, feature_flags
 
 
 class _FakeInjector:
@@ -49,7 +50,7 @@ class TestSessionMiddleware:
     def test_middleware_excludes_auth_paths_from_csrf(self):
         """Auth paths are excluded from CSRF protection even when OIDC is enabled."""
         settings = Settings(MONGO_URI="mongodb://localhost:27017")
-        settings.ADMIN_UI_OIDC_ENABLED = True
+        feature_flags.set_enabled(FeatureFlag.ADMIN_UI_OIDC_ENABLED, True)
         settings.ADMIN_CSRF_ENABLED = True
         app = _make_app_with_middleware(settings)
 
@@ -64,7 +65,7 @@ class TestSessionMiddleware:
     def test_middleware_requires_csrf_on_state_changing_requests(self):
         """State-changing requests require CSRF token when OIDC is enabled and session exists."""
         settings = Settings(MONGO_URI="mongodb://localhost:27017")
-        settings.ADMIN_UI_OIDC_ENABLED = True
+        feature_flags.set_enabled(FeatureFlag.ADMIN_UI_OIDC_ENABLED, True)
         settings.ADMIN_CSRF_ENABLED = True
         app = _make_app_with_middleware(settings)
 
@@ -90,7 +91,7 @@ class TestSessionMiddleware:
     def test_middleware_allows_state_changing_without_session(self):
         """State-changing requests without a session are not blocked by CSRF (JWT handles auth)."""
         settings = Settings(MONGO_URI="mongodb://localhost:27017")
-        settings.ADMIN_UI_OIDC_ENABLED = True
+        feature_flags.set_enabled(FeatureFlag.ADMIN_UI_OIDC_ENABLED, True)
         settings.ADMIN_CSRF_ENABLED = True
         app = _make_app_with_middleware(settings)
 
@@ -109,7 +110,7 @@ class TestSessionMiddleware:
     def test_middleware_allows_csrf_with_valid_token(self):
         """State-changing requests with valid CSRF token are allowed."""
         settings = Settings(MONGO_URI="mongodb://localhost:27017")
-        settings.ADMIN_UI_OIDC_ENABLED = True
+        feature_flags.set_enabled(FeatureFlag.ADMIN_UI_OIDC_ENABLED, True)
         settings.ADMIN_CSRF_ENABLED = True
         app = _make_app_with_middleware(settings)
 

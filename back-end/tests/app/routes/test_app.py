@@ -12,7 +12,7 @@ def create_app() -> FastAPI:
     app = FastAPI()
     register(app)
     settings = Settings(MONGO_URI="mongodb://localhost:27017")
-    settings.ADMIN_UI_OIDC_ENABLED = False
+    feature_flags.set_enabled(FeatureFlag.ADMIN_UI_OIDC_ENABLED, False)
     mock_injector = MagicMock()
     mock_injector.get = MagicMock(return_value=settings)
     app.state.injector = mock_injector

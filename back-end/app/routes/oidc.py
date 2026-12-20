@@ -27,6 +27,7 @@ from app.clients.identity import build_client
 from app.services.session import SessionData, SessionService
 from app.settings import Settings
 from app.utils.jwt_dependencies import jwt_required
+from shared.features import FeatureFlag, feature_flags
 
 router = APIRouter(prefix="/api/auth/oidc")
 
@@ -41,7 +42,7 @@ _IDENTITY_PROXY_PATHS = ("/auth", "/interaction")
 
 
 def _require_oidc_enabled(settings: Settings = Injected(Settings)) -> None:
-    if not settings.ADMIN_UI_OIDC_ENABLED:
+    if not feature_flags.is_enabled(FeatureFlag.ADMIN_UI_OIDC_ENABLED):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="OIDC is not enabled",

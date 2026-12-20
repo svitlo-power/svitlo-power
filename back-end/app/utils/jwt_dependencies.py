@@ -17,6 +17,7 @@ from starlette.status import (
 from app.settings import Settings
 from app.utils.delegation_context import oidc_subject_token
 from shared.utils.jwt_utils import decode_jwt, InvalidTokenError
+from shared.features import FeatureFlag, feature_flags
 
 
 security = HTTPBearer()
@@ -110,7 +111,7 @@ async def get_current_jwt(
     issuer = unverified_claims.get("iss")
     if issuer:
         expected_issuer = (settings.IDENTITY_ISSUER or "").rstrip("/")
-        if not settings.ADMIN_UI_OIDC_ENABLED:
+        if not feature_flags.is_enabled(FeatureFlag.ADMIN_UI_OIDC_ENABLED):
             raise _invalid_token()
         if not expected_issuer:
             raise HTTPException(

@@ -101,7 +101,6 @@ def mock_settings():
     settings.IDENTITY_PROCESSING_AUDIENCE = "processing"
     settings.IDENTITY_ADMIN_BFF_CLIENT_ID = "admin-bff"
     settings.IDENTITY_ADMIN_BFF_CLIENT_SECRET = None
-    settings.ADMIN_UI_OIDC_ENABLED = False
     settings.INTERNAL_API_TIMEOUT_SECONDS = 10.0
     settings.I18N_PATH = "../shared/i18n"
     return settings

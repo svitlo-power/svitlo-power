@@ -12,6 +12,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from app.settings import Settings
+from shared.features import FeatureFlag, feature_flags
 
 # State-changing HTTP methods that require CSRF validation.
 _STATE_CHANGING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
@@ -57,7 +58,7 @@ class SessionMiddleware(BaseHTTPMiddleware):
         if (
             self._settings.ADMIN_CSRF_ENABLED
             and request.method in _STATE_CHANGING_METHODS
-            and self._settings.ADMIN_UI_OIDC_ENABLED
+            and feature_flags.is_enabled(FeatureFlag.ADMIN_UI_OIDC_ENABLED)
             and not request.url.path.startswith(_AUTH_PATH_PREFIXES)
         ):
             session = request.state.session

@@ -29,6 +29,7 @@ from app.utils.jwt_dependencies import (
     get_current_jwt_optional,
 )
 from app.utils.delegation_context import oidc_subject_token
+from shared.features import FeatureFlag, feature_flags
 
 
 async def dependency_result(dependency):
@@ -39,7 +40,7 @@ async def dependency_result(dependency):
 
 
 def oidc_settings(settings):
-    settings.ADMIN_UI_OIDC_ENABLED = True
+    feature_flags.set_enabled(FeatureFlag.ADMIN_UI_OIDC_ENABLED, True)
     settings.IDENTITY_ISSUER = "https://identity.example.test"
     settings.IDENTITY_API_URL = "http://identity.internal"
     settings.IDENTITY_PROCESSING_AUDIENCE = "processing"

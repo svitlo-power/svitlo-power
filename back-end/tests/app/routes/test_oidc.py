@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.routes.oidc import register
 from app.settings import Settings
+from shared.features import FeatureFlag, feature_flags
 
 
 class _FakeInjector:
@@ -41,7 +42,7 @@ class TestOIDCRoutes:
 
     def test_authorize_returns_404_when_oidc_disabled(self):
         settings = Settings(MONGO_URI="mongodb://localhost:27017")
-        settings.ADMIN_UI_OIDC_ENABLED = False
+        feature_flags.set_enabled(FeatureFlag.ADMIN_UI_OIDC_ENABLED, False)
         app = _make_app_with_oidc(settings)
         client = TestClient(app)
         response = client.get("/api/auth/oidc/authorize")
@@ -49,7 +50,7 @@ class TestOIDCRoutes:
 
     def test_proxy_returns_404_for_non_oidc_paths(self):
         settings = Settings(MONGO_URI="mongodb://localhost:27017")
-        settings.ADMIN_UI_OIDC_ENABLED = True
+        feature_flags.set_enabled(FeatureFlag.ADMIN_UI_OIDC_ENABLED, True)
         app = _make_app_with_oidc(settings)
         client = TestClient(app)
         response = client.get("/api/auth/oidc/proxy/internal/v1/users")
@@ -57,7 +58,7 @@ class TestOIDCRoutes:
 
     def test_session_returns_false_without_cookie(self):
         settings = Settings(MONGO_URI="mongodb://localhost:27017")
-        settings.ADMIN_UI_OIDC_ENABLED = True
+        feature_flags.set_enabled(FeatureFlag.ADMIN_UI_OIDC_ENABLED, True)
         app = _make_app_with_oidc(settings)
         client = TestClient(app)
         response = client.get("/api/auth/oidc/session")

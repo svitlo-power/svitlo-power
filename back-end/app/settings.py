@@ -31,10 +31,6 @@ class Settings(BaseSettings, BaseAppSettings, BaseDeyeAppSettings, BaseJWTSettin
     IDENTITY_PROCESSING_AUDIENCE: str = "processing"
     IDENTITY_ADMIN_BFF_CLIENT_ID: str = "admin-bff"
     IDENTITY_ADMIN_BFF_CLIENT_SECRET: str | None = None
-    # Admin UI OIDC (BFF-managed Authorization Code + PKCE). When enabled,
-    # the back-end acts as a confidential OIDC client and manages sessions
-    # server-side; the SPA never sees OAuth tokens.
-    ADMIN_UI_OIDC_ENABLED: bool = False
     # Public origin of the admin host, used for OIDC redirect/issuer
     # consistency. Defaults to the admin output port.
     ADMIN_UI_ORIGIN: str = "http://127.0.0.1:5006"
