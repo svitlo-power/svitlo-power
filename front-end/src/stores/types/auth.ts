@@ -18,4 +18,5 @@ export type AuthState = {
   error?: string;
   profile?: ProfileData;
   editingProfile?: ProfileEdit;
+  oidcEnabled: boolean;
 };

@@ -3,24 +3,32 @@ import { AuthState, ProfileData, UpdateAuthDataPayload } from "../types";
 import { fetchProfile, login, LoginResponse } from "../thunks";
 import { getAccessToken, getRefreshToken } from "../../utils/tokenStorage";
 import { ProfileEdit } from "../../schemas";
+import { isPublicFrontendDisabled } from "../../config";
 
 const initialState: AuthState = {
   accessToken: getAccessToken(),
   refreshToken: getRefreshToken(),
   loading: false,
+  oidcEnabled: isPublicFrontendDisabled(),
 };
 
 export const authSlice = createSlice({
-  name: 'auth',
+  name: "auth",
   initialState,
   reducers: {
-    updateAuthData: (state, { payload }: PayloadAction<UpdateAuthDataPayload>) => {
+    updateAuthData: (
+      state,
+      { payload }: PayloadAction<UpdateAuthDataPayload>,
+    ) => {
       state.accessToken = payload.authData.accessToken;
       state.refreshToken = payload.authData.refreshToken;
     },
     resetAuthData: (state) => {
       state.accessToken = null;
       state.refreshToken = null;
+    },
+    setOidcEnabled: (state, { payload }: PayloadAction<boolean>) => {
+      state.oidcEnabled = payload;
     },
     startEditingProfile: (state) => {
       state.editingProfile = {
@@ -45,11 +53,14 @@ export const authSlice = createSlice({
       .addCase(login.pending, (state) => {
         state.loading = true;
       })
-      .addCase(login.fulfilled, (state, { payload }: PayloadAction<LoginResponse>) => {
-        state.accessToken = payload!.accessToken;
-        state.refreshToken = payload!.refreshToken;
-        state.loading = false;
-      })
+      .addCase(
+        login.fulfilled,
+        (state, { payload }: PayloadAction<LoginResponse>) => {
+          state.accessToken = payload!.accessToken;
+          state.refreshToken = payload!.refreshToken;
+          state.loading = false;
+        },
+      )
       .addCase(login.rejected, (state, action: PayloadAction<unknown>) => {
         state.loading = false;
         state.error = action.payload as string;
@@ -58,10 +69,13 @@ export const authSlice = createSlice({
       .addCase(fetchProfile.pending, (state) => {
         state.loading = true;
       })
-      .addCase(fetchProfile.fulfilled, (state, action: PayloadAction<ProfileData>) => {
-        state.profile = action.payload;
-        state.loading = false;
-      })
+      .addCase(
+        fetchProfile.fulfilled,
+        (state, action: PayloadAction<ProfileData>) => {
+          state.profile = action.payload;
+          state.loading = false;
+        },
+      )
       .addCase(fetchProfile.rejected, (state) => {
         state.loading = false;
         delete state.profile;
@@ -70,11 +84,11 @@ export const authSlice = createSlice({
   },
 });
 
-
 export const {
   editProfile,
   updateAuthData,
   resetAuthData,
+  setOidcEnabled,
   startEditingProfile,
   finishEditingProfile,
   logout,

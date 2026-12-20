@@ -1,8 +1,19 @@
 import { createListenerMiddleware, PayloadAction } from "@reduxjs/toolkit";
 import { AppDispatch, RootState } from "../store";
-import { removeTokens, setAuthorizationHeader, setTokens } from "../../utils";
+import {
+  removeTokens,
+  setAuthorizationHeader,
+  setTokens,
+  getSessionMarker,
+  removeSessionMarker,
+} from "../../utils";
 import { login } from "../thunks";
-import { resetAuthData, updateAuthData, logout } from "../slices";
+import {
+  resetAuthData,
+  updateAuthData,
+  logout,
+  setOidcEnabled,
+} from "../slices";
 import { AuthData } from "../../types";
 import { eventsService } from "../../services";
 import { UpdateAuthDataPayload } from "../types";
@@ -27,6 +38,7 @@ startListening({
   actionCreator: logout,
   effect: async () => {
     removeTokens();
+    removeSessionMarker();
     setAuthorizationHeader(null);
     eventsService.disconnect();
     eventsService.connect();
@@ -41,14 +53,34 @@ startListening({
       eventsService.disconnect();
       eventsService.connect(payload.authData.accessToken!);
     }
-  }
+  },
 });
 
 startListening({
   actionCreator: resetAuthData,
   effect: async () => {
     removeTokens();
+    removeSessionMarker();
     setAuthorizationHeader(null);
+  },
+});
+
+startListening({
+  actionCreator: setOidcEnabled,
+  effect: async ({ payload }: PayloadAction<boolean>, api) => {
+    if (payload) {
+      // In OIDC mode, hydrate auth state from the session marker.
+      const marker = getSessionMarker();
+      if (marker) {
+        const state = api.getState() as RootState;
+        if (!state.auth.accessToken) {
+          api.dispatch({
+            type: "auth/oidcSessionChecked",
+            payload: { authenticated: true },
+          });
+        }
+      }
+    }
   },
 });
 

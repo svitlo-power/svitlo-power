@@ -1,5 +1,5 @@
 import { FC, useEffect } from "react";
-import { login } from "../stores/thunks";
+import { login, oidcLogin } from "../stores/thunks";
 import { useAppDispatch, useAppSelector } from "../stores/store";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Button, PasswordInput, TextInput } from "@mantine/core";
@@ -15,6 +15,7 @@ export const LoginPage: FC = () => {
   const loading = useAppSelector((state) => state.auth.loading);
   const error = useAppSelector((state) => state.auth.error);
   const authData = useAppSelector(authDataSelector);
+  const oidcEnabled = useAppSelector((state) => state.auth.oidcEnabled);
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const location = useLocation();
@@ -41,6 +42,13 @@ export const LoginPage: FC = () => {
   useEffect(() => {
     setLoading(loading);
   }, [loading, setLoading]);
+
+  // In OIDC mode, immediately redirect to the BFF authorization endpoint.
+  useEffect(() => {
+    if (oidcEnabled) {
+      dispatch(oidcLogin({ returnUrl }));
+    }
+  }, [oidcEnabled, dispatch, returnUrl]);
 
   const changePassword = async (data: LoginType) => {
     dispatch(
@@ -81,7 +89,13 @@ export const LoginPage: FC = () => {
       />
       <ErrorMessage content={error} ta="center" size="sm" />
 
-      <Button type="submit" fullWidth mt="xl" radius="md" disabled={!isValid}>
+      <Button
+        type="submit"
+        fullWidth
+        mt="xl"
+        radius="md"
+        disabled={!isValid || oidcEnabled}
+      >
         {t("logIn")}
       </Button>
     </form>
