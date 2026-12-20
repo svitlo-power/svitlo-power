@@ -90,6 +90,27 @@ test("validates the issuer, audience, expiry, subject, and client", async () => 
   }
 });
 
+test("supports a client-credentials token without an end-user subject", async () => {
+  const keys = createSigningKeys();
+  const jwks = await serveJwks(keys.publicJwk);
+  try {
+    const verify = createOidcAccessTokenVerifier({
+      issuer: ISSUER,
+      audience: AUDIENCE,
+      jwksUri: jwks.uri,
+      clientId: CLIENT_ID,
+      requireSubject: false,
+    });
+    const claims = await verify(
+      createToken(keys.privateKey, { sub: undefined }),
+    );
+    assert.equal(claims.sub, undefined);
+    assert.equal(claims.client_id, CLIENT_ID);
+  } finally {
+    await jwks.close();
+  }
+});
+
 test("rejects wrong issuer, audience, expired tokens, and non-BFF clients", async () => {
   const keys = createSigningKeys();
   const jwks = await serveJwks(keys.publicJwk);

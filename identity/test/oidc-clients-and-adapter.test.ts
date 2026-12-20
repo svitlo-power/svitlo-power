@@ -4,6 +4,10 @@ import { describe, it } from "node:test";
 import type { AdapterPayload } from "oidc-provider";
 import { identityConfig } from "../src/config/identity.config.js";
 import {
+  APP_BACKEND_OIDC_CLIENT_ID,
+  APP_BACKEND_PROCESSING_SCOPE,
+} from "@svitlo-power/shared-typescript";
+import {
   buildClients,
   TOKEN_EXCHANGE_GRANT_TYPE,
 } from "../src/oidc/clients.js";
@@ -92,10 +96,15 @@ function createInMemoryStore(): OidcPayloadStore {
 }
 
 describe("OIDC client registry", () => {
-  it("registers exactly admin-ui, admin-bff, and processing (no mobile/public anonymous clients)", () => {
+  it("registers a confidential app-back-end service client without public/mobile clients", () => {
     const clients = buildClients(identityConfig());
     const ids = clients.map((c) => c.client_id);
-    assert.deepEqual(ids, ["admin-ui", "admin-bff", "processing"]);
+    assert.deepEqual(ids, [
+      "admin-ui",
+      "admin-bff",
+      APP_BACKEND_OIDC_CLIENT_ID,
+      "processing",
+    ]);
 
     const adminUi = clients.find((c) => c.client_id === "admin-ui")!;
     assert.equal(adminUi.token_endpoint_auth_method, "none");
@@ -108,6 +117,14 @@ describe("OIDC client registry", () => {
     const adminBff = clients.find((c) => c.client_id === "admin-bff")!;
     assert.equal(adminBff.token_endpoint_auth_method, "client_secret_basic");
     assert.ok(adminBff.grant_types?.includes(TOKEN_EXCHANGE_GRANT_TYPE));
+
+    const appBackend = clients.find(
+      (c) => c.client_id === APP_BACKEND_OIDC_CLIENT_ID,
+    )!;
+    assert.equal(appBackend.token_endpoint_auth_method, "client_secret_basic");
+    assert.deepEqual(appBackend.grant_types, ["client_credentials"]);
+    assert.equal(appBackend.scope, APP_BACKEND_PROCESSING_SCOPE);
+    assert.deepEqual(appBackend.redirect_uris, []);
 
     const processing = clients.find((c) => c.client_id === "processing")!;
     assert.equal(processing.token_endpoint_auth_method, "client_secret_basic");

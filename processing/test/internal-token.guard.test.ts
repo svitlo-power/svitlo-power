@@ -7,6 +7,10 @@ import {
   ServiceUnavailableException,
   UnauthorizedException,
 } from "@nestjs/common";
+import {
+  APP_BACKEND_OIDC_CLIENT_ID,
+  APP_BACKEND_PROCESSING_SCOPE,
+} from "@svitlo-power/shared-typescript";
 import { test } from "node:test";
 import { InternalTokenGuard } from "../src/http/internal-token.guard.js";
 
@@ -64,6 +68,7 @@ function createOidcToken(
       aud: "processing",
       sub: "admin-user-1",
       client_id: "admin-bff",
+      scope: "domain:read domain:write",
       iat: Math.floor(Date.now() / 1000),
       exp: Math.floor(Date.now() / 1000) + 300,
       ...claims,
@@ -221,6 +226,77 @@ test("a delegated token without the service credential is rejected", async () =>
     ),
     UnauthorizedException,
   );
+});
+
+test("a valid app-back-end service token needs no user subject or legacy token", async () => {
+  const { privateKey, publicKey } = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+  });
+  const jwks = await serveJwks(publicKey);
+  const request = contextFor(
+    "/internal/v1/snapshots/refresh",
+    `Bearer ${createOidcToken(privateKey, {
+      sub: undefined,
+      client_id: APP_BACKEND_OIDC_CLIENT_ID,
+      scope: APP_BACKEND_PROCESSING_SCOPE,
+    })}`,
+  );
+  const instance = guard("", {
+    appBackendOidcEnabled: true,
+    identityIssuer: ISSUER,
+    identityApiUrl: jwks.baseUrl,
+    processingAudience: "processing",
+  });
+
+  try {
+    assert.equal(await instance.canActivate(request.context), true);
+    assert.equal(request.request.headers["x-actor-sub"], undefined);
+  } finally {
+    await jwks.close();
+  }
+});
+
+test("app-back-end service tokens reject wrong client and missing scope", async () => {
+  const { privateKey, publicKey } = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+  });
+  const jwks = await serveJwks(publicKey);
+  const instance = guard(TOKEN, {
+    appBackendOidcEnabled: true,
+    identityIssuer: ISSUER,
+    identityApiUrl: jwks.baseUrl,
+    processingAudience: "processing",
+  });
+
+  try {
+    for (const claims of [
+      { client_id: "admin-bff", sub: undefined },
+      { scope: "domain:read", sub: undefined },
+      {
+        scope: `${APP_BACKEND_PROCESSING_SCOPE} domain:write`,
+        sub: undefined,
+      },
+      { exp: Math.floor(Date.now() / 1000) - 1, sub: undefined },
+      { iss: "https://other.example.test", sub: undefined },
+      { aud: "another-service", sub: undefined },
+    ]) {
+      await assert.rejects(
+        instance.canActivate(
+          contextFor(
+            "/internal/v1/snapshots/refresh",
+            `Bearer ${createOidcToken(privateKey, {
+              client_id: APP_BACKEND_OIDC_CLIENT_ID,
+              scope: APP_BACKEND_PROCESSING_SCOPE,
+              ...claims,
+            })}`,
+          ).context,
+        ),
+        UnauthorizedException,
+      );
+    }
+  } finally {
+    await jwks.close();
+  }
 });
 
 test("Identity JWKS outage is reported as unavailable", async () => {

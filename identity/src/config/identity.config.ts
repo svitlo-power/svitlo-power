@@ -77,6 +77,7 @@ export interface IdentityConfiguration {
   adminUiPostLogoutRedirectUris: string[];
   adminBffClientSecret: string;
   processingClientSecret: string;
+  appBackendClientSecret: string;
   processingAudience: string;
   /** Shared secret required by internal service-to-service routes. */
   internalApiToken: string;
@@ -120,6 +121,11 @@ export function validateEnvironment(
     if (!String(env.IDENTITY_PROCESSING_CLIENT_SECRET ?? "").trim()) {
       throw new Error(
         "IDENTITY_PROCESSING_CLIENT_SECRET is required in production",
+      );
+    }
+    if (!String(env.IDENTITY_APP_BACKEND_CLIENT_SECRET ?? "").trim()) {
+      throw new Error(
+        "IDENTITY_APP_BACKEND_CLIENT_SECRET is required in production",
       );
     }
     if (!String(env.INTERNAL_API_TOKEN ?? "").trim()) {
@@ -191,6 +197,9 @@ export const identityConfig = registerAs(
       processingClientSecret:
         process.env.IDENTITY_PROCESSING_CLIENT_SECRET ??
         "dev-processing-secret-change-me",
+      appBackendClientSecret:
+        process.env.IDENTITY_APP_BACKEND_CLIENT_SECRET ??
+        "dev-app-backend-secret-change-me",
       processingAudience:
         process.env.IDENTITY_PROCESSING_AUDIENCE ?? "processing",
       internalApiToken: process.env.INTERNAL_API_TOKEN ?? "",

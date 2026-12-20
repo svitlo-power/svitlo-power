@@ -1,5 +1,6 @@
 import { Inject, Injectable, OnModuleInit } from "@nestjs/common";
 import { ConfigType } from "@nestjs/config";
+import { APP_BACKEND_PROCESSING_SCOPE } from "@svitlo-power/shared-typescript";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import Provider, { type Account, type Configuration } from "oidc-provider";
 import type { JWK } from "jose";
@@ -85,6 +86,7 @@ export class OidcService implements OnModuleInit {
         "offline_access",
         "domain:read",
         "domain:write",
+        APP_BACKEND_PROCESSING_SCOPE,
       ],
       ttl: {
         AccessToken: config.accessTokenTtlSeconds,
@@ -111,7 +113,7 @@ export class OidcService implements OnModuleInit {
               throw new Error(`Unknown resource server: ${resourceIndicator}`);
             }
             return {
-              scope: "domain:read domain:write openid profile email",
+              scope: `domain:read domain:write openid profile email ${APP_BACKEND_PROCESSING_SCOPE}`,
               audience: config.processingAudience,
               accessTokenTTL: config.accessTokenTtlSeconds,
               accessTokenFormat: "jwt",

@@ -37,6 +37,17 @@ test("the environment validation applies the documented defaults", () => {
   assert.equal(validated.DEYE_REPORT_INTERVAL, "300");
   assert.equal(validated.DEYE_ASSUMED_OFFLINE_REPORTS, "2");
   assert.equal(validated.PROCESSING_LOG_LEVEL, "info");
+  assert.equal(validated.APP_BACKEND_OIDC_ENABLED, false);
+});
+
+test("the app-back-end OIDC rollout flag accepts the shared boolean values", () => {
+  for (const enabled of ["true", "1", "yes", "on"]) {
+    assert.equal(
+      validateEnvironment({ APP_BACKEND_OIDC_ENABLED: enabled })
+        .APP_BACKEND_OIDC_ENABLED,
+      true,
+    );
+  }
 });
 
 test("the environment validation rejects invalid values", () => {
