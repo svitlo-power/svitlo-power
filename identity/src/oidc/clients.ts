@@ -61,9 +61,15 @@ export function buildClients(config: IdentityConfiguration): ClientMetadata[] {
       client_name: "Svitlo Power Admin BFF",
       client_secret: config.adminBffClientSecret,
       token_endpoint_auth_method: "client_secret_basic",
-      grant_types: [TOKEN_EXCHANGE_GRANT_TYPE, GRANT_TYPES.CLIENT_CREDENTIALS],
-      response_types: [],
-      redirect_uris: [],
+      grant_types: [
+        GRANT_TYPES.AUTHORIZATION_CODE,
+        GRANT_TYPES.REFRESH_TOKEN,
+        TOKEN_EXCHANGE_GRANT_TYPE,
+        GRANT_TYPES.CLIENT_CREDENTIALS,
+      ],
+      response_types: ["code"],
+      redirect_uris: config.adminBffRedirectUris,
+      post_logout_redirect_uris: config.adminBffPostLogoutRedirectUris,
       scope: CLIENT_SCOPES.ADMIN_BFF,
     },
     {
