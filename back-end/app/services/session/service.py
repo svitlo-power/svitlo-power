@@ -28,6 +28,7 @@ class SessionData:
     refresh_token: str | None = None
     user_name: str | None = None
     user_id: str | None = None
+    csrf_token: str | None = None
     created_at: float = field(default_factory=time.time)
     last_accessed: float = field(default_factory=time.time)
 
@@ -112,6 +113,7 @@ class SessionService:
                 "refresh_token": data.refresh_token,
                 "user_name": data.user_name,
                 "user_id": data.user_id,
+                "csrf_token": data.csrf_token,
                 "created_at": data.created_at,
                 "last_accessed": data.last_accessed,
             }
@@ -127,6 +129,7 @@ class SessionService:
             refresh_token=payload.get("refresh_token"),
             user_name=payload.get("user_name"),
             user_id=payload.get("user_id"),
+            csrf_token=payload.get("csrf_token"),
             created_at=payload.get("created_at", time.time()),
             last_accessed=payload.get("last_accessed", time.time()),
         )

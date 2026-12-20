@@ -360,6 +360,44 @@ async def session_status(
     }
 
 
+@router.get("/csrf-token")
+async def csrf_token(
+    request: Request,
+    settings: Settings = Injected(Settings),
+    session_service: SessionService = Injected(SessionService),
+):
+    """Return a CSRF token for the current session."""
+    _require_oidc_enabled(settings)
+
+    session_id = request.cookies.get(settings.ADMIN_SESSION_COOKIE_NAME)
+    session = None
+    if session_id:
+        session = await session_service.get(session_id)
+
+    if not session or not session.access_token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="No active session",
+        )
+
+    token = secrets.token_urlsafe(24)
+    # Store the CSRF token in the session for validation.
+    session.csrf_token = token
+    await session_service.update(session_id or "", session)
+
+    response = RedirectResponse(url="/")
+    response.set_cookie(
+        settings.ADMIN_SESSION_COOKIE_NAME,
+        session_id or "",
+        httponly=settings.ADMIN_SESSION_COOKIE_HTTPONLY,
+        secure=settings.ADMIN_SESSION_COOKIE_SECURE,
+        samesite=settings.ADMIN_SESSION_COOKIE_SAMESITE,
+        path="/",
+        max_age=settings.ADMIN_SESSION_TTL_SECONDS,
+    )
+    return {"csrfToken": token}
+
+
 def register(app):
     """Register OIDC routes on the FastAPI app."""
     app.include_router(router)

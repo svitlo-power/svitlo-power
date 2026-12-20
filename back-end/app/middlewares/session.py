@@ -38,9 +38,10 @@ class SessionMiddleware(BaseHTTPMiddleware):
             and self._settings.ADMIN_UI_OIDC_ENABLED
         ):
             csrf_token = request.headers.get(self._settings.ADMIN_CSRF_TOKEN_NAME)
-            if not csrf_token:
+            session = request.state.session
+            if not session or not session.csrf_token or csrf_token != session.csrf_token:
                 return Response(
-                    content='{"detail":"CSRF token missing"}',
+                    content='{"detail":"CSRF token missing or invalid"}',
                     status_code=403,
                     media_type="application/json",
                 )
