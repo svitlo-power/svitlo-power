@@ -41,6 +41,30 @@ test("internal API client sends bearer auth and camelCase body", async () => {
   });
 });
 
+test("internal API client obtains a fresh service token for each request", async () => {
+  const tokens = ["short-lived-1", "short-lived-2"];
+  const authorizations: string[] = [];
+  const client = new InternalApiClient(
+    "http://internal/internal/v1",
+    async () => tokens.shift() ?? "",
+    1000,
+    async (_url, init) => {
+      authorizations.push(
+        new Headers(init?.headers).get("authorization") ?? "",
+      );
+      return Response.json({ accepted: true });
+    },
+  );
+
+  await client.getBuildings();
+  await client.getBuildings();
+
+  assert.deepEqual(authorizations, [
+    "Bearer short-lived-1",
+    "Bearer short-lived-2",
+  ]);
+});
+
 test("internal API client exposes upstream status and detail without hiding failures", async () => {
   const client = new InternalApiClient(
     "http://internal",
@@ -218,6 +242,30 @@ test("snapshot cache miss requests refresh and waits for invalidation", async ()
       );
       return Response.json({ accepted: true });
     },
+  });
+
+  test("snapshot refresh obtains a service token and reports upstream failures", async () => {
+    const observed: string[] = [];
+    const errors: Error[] = [];
+    const client = new DashboardSnapshotClient({
+      reader: { get: async () => null },
+      subscriber: {
+        subscribe: async () => undefined,
+        unsubscribe: async () => undefined,
+      },
+      refreshUrl: "http://refresh",
+      refreshTokenProvider: async () => "short-lived-token",
+      onRefreshError: (error) => errors.push(error),
+      fetcher: async (_url, init) => {
+        observed.push(new Headers(init?.headers).get("authorization") ?? "");
+        return Response.json({ message: "unauthorized" }, { status: 401 });
+      },
+    });
+
+    await client.start();
+    assert.deepEqual(observed, ["Bearer short-lived-token"]);
+    assert.match(errors[0].message, /status 401/);
+    await client.stop();
   });
 
   await client.start();

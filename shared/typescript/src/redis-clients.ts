@@ -47,6 +47,10 @@ export interface DashboardSnapshotClientOptions {
    * at Processing must supply it.
    */
   refreshToken?: string;
+  /** Fetches a current bearer token for each refresh request. */
+  refreshTokenProvider?: () => Promise<string>;
+  /** Reports refresh failures that would otherwise be retried after cooldown. */
+  onRefreshError?(error: Error): void;
   staleThresholdSeconds?: number;
   requestedBy?: string;
   reconciliationIntervalMs?: number;
@@ -102,6 +106,8 @@ export class DashboardSnapshotClient {
   private readonly subscriber: RedisSubscription;
   private readonly refreshUrl: string;
   private readonly refreshToken?: string;
+  private readonly refreshTokenProvider?: () => Promise<string>;
+  private readonly onRefreshError?: (error: Error) => void;
   private readonly staleThresholdSeconds: number;
   private readonly requestedBy: string;
   private readonly reconciliationIntervalMs: number;
@@ -127,6 +133,8 @@ export class DashboardSnapshotClient {
     this.subscriber = options.subscriber;
     this.refreshUrl = options.refreshUrl;
     this.refreshToken = options.refreshToken;
+    this.refreshTokenProvider = options.refreshTokenProvider;
+    this.onRefreshError = options.onRefreshError;
     this.staleThresholdSeconds = options.staleThresholdSeconds ?? 300;
     this.requestedBy = options.requestedBy ?? "app-back-end";
     this.reconciliationIntervalMs = options.reconciliationIntervalMs ?? 60_000;
@@ -340,13 +348,14 @@ export class DashboardSnapshotClient {
     });
     let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
+      const refreshToken = this.refreshTokenProvider
+        ? await this.refreshTokenProvider()
+        : this.refreshToken;
       const response = await this.fetcher(this.refreshUrl, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(this.refreshToken
-            ? { Authorization: `Bearer ${this.refreshToken}` }
-            : {}),
+          ...(refreshToken ? { Authorization: `Bearer ${refreshToken}` } : {}),
         },
         body: JSON.stringify({
           reason: "cache-miss",
@@ -354,15 +363,22 @@ export class DashboardSnapshotClient {
         }),
         signal: AbortSignal.timeout(this.refreshWaitMs),
       });
-      if (!response.ok) return;
+      if (!response.ok) {
+        this.onRefreshError?.(
+          new Error(`Snapshot refresh failed with status ${response.status}`),
+        );
+        return;
+      }
       await Promise.race([
         notified,
         new Promise<void>((resolve) => {
           timeout = setTimeout(resolve, this.refreshWaitMs);
         }),
       ]);
-    } catch {
-      // The next reconciliation retries after the cooldown; domain requests use the internal API.
+    } catch (error) {
+      this.onRefreshError?.(
+        error instanceof Error ? error : new Error("Snapshot refresh failed"),
+      );
       return;
     } finally {
       if (timeout) clearTimeout(timeout);
