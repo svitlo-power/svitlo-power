@@ -11,7 +11,6 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
 
-from app.services.session import SessionService
 from app.settings import Settings
 
 # State-changing HTTP methods that require CSRF validation.
@@ -19,16 +18,25 @@ _STATE_CHANGING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
 
 class SessionMiddleware(BaseHTTPMiddleware):
-    def __init__(self, app, settings: Settings, session_service: SessionService):
+    def __init__(self, app, settings: Settings):
         super().__init__(app)
         self._settings = settings
-        self._session_service = session_service
+
+    async def _get_session_service(self, request: Request):
+        injector = getattr(request.app.state, "injector", None)
+        if injector is None:
+            return None
+        from app.services.session import SessionService
+
+        return injector.get(SessionService)
 
     async def dispatch(self, request: Request, call_next):
-        session_id = request.cookies.get(self._settings.ADMIN_SESSION_COOKIE_NAME)
+        session_service = await self._get_session_service(request)
         session = None
-        if session_id:
-            session = await self._session_service.get(session_id)
+        if session_service is not None:
+            session_id = request.cookies.get(self._settings.ADMIN_SESSION_COOKIE_NAME)
+            if session_id:
+                session = await session_service.get(session_id)
         request.state.session = session
 
         # CSRF protection for state-changing requests.
