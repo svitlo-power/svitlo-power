@@ -20,9 +20,10 @@ from typing import Any
 
 import aiohttp
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, StreamingResponse
 from fastapi_injector import Injected
 
+from app.clients.identity import build_client
 from app.services.session import SessionData, SessionService
 from app.settings import Settings
 from app.utils.jwt_dependencies import jwt_required
@@ -33,6 +34,10 @@ router = APIRouter(prefix="/api/auth/oidc")
 # In production this should be Redis-backed; kept in-memory for simplicity
 # since the authorization code flow completes within seconds.
 _pkce_store: dict[str, dict[str, Any]] = {}
+
+# Identity paths that must be proxied through the BFF so the browser never
+# talks to Identity directly.
+_IDENTITY_PROXY_PATHS = ("/auth", "/interaction")
 
 
 def _require_oidc_enabled(settings: Settings = Injected(Settings)) -> None:
@@ -53,13 +58,73 @@ def _pkce_pair() -> tuple[str, str]:
     return verifier, challenge
 
 
+async def _proxy_identity(
+    request: Request,
+    settings: Settings,
+    path: str,
+):
+    """Proxy a browser-facing Identity request through the BFF.
+
+    Identity is kept off public host ports; the BFF mediates the
+    browser-facing authorization/login interaction.
+    """
+    client = build_client(settings)
+    try:
+        # Forward query string and body.
+        query = str(request.url.query)
+        url = f"{settings.IDENTITY_API_URL.rstrip('/')}/{path.lstrip('/')}"
+        if query:
+            url = f"{url}?{query}"
+
+        body = await request.body()
+        headers = {k: v for k, v in request.headers.items() if k.lower() != "host"}
+
+        async with aiohttp.ClientSession() as http_session:
+            async with http_session.request(
+                request.method,
+                url,
+                data=body if body else None,
+                headers=headers,
+                timeout=aiohttp.ClientTimeout(total=settings.INTERNAL_API_TIMEOUT_SECONDS),
+                allow_redirects=False,
+            ) as resp:
+                response_headers = {}
+                for key, value in resp.headers.items():
+                    if key.lower() in ("content-length", "transfer-encoding", "connection"):
+                        continue
+                    response_headers[key] = value
+
+                # Rewrite Location headers to go through the BFF proxy.
+                location = resp.headers.get("location")
+                if location and settings.IDENTITY_API_URL in location:
+                    location = location.replace(
+                        settings.IDENTITY_API_URL.rstrip("/"),
+                        f"{settings.ADMIN_UI_ORIGIN.rstrip('/')}/api/auth/oidc/proxy",
+                    )
+                    response_headers["location"] = location
+
+                content = await resp.read()
+                return StreamingResponse(
+                    iter([content]),
+                    status_code=resp.status,
+                    headers=response_headers,
+                    media_type=resp.headers.get("content-type"),
+                )
+    finally:
+        await client.close()
+
+
 @router.get("/authorize")
 async def authorize(
     request: Request,
     settings: Settings = Injected(Settings),
     session_service: SessionService = Injected(SessionService),
 ):
-    """Initiate Authorization Code + PKCE flow to Identity."""
+    """Initiate Authorization Code + PKCE flow to Identity.
+
+    The browser is redirected to a BFF-proxied Identity authorization
+    endpoint so Identity is never contacted directly from the browser.
+    """
     _require_oidc_enabled(settings)
 
     session_id = request.cookies.get(settings.ADMIN_SESSION_COOKIE_NAME)
@@ -79,6 +144,7 @@ async def authorize(
         "created_at": time.time(),
     }
 
+    # Build the proxied authorize URL on the admin host.
     params = {
         "client_id": settings.IDENTITY_ADMIN_BFF_CLIENT_ID,
         "redirect_uri": settings.ADMIN_UI_OIDC_REDIRECT_URI,
@@ -90,9 +156,11 @@ async def authorize(
         "nonce": nonce,
     }
     query = "&".join(f"{k}={v}" for k, v in params.items())
-    authorize_url = f"{settings.IDENTITY_API_URL.rstrip('/')}/auth?{query}"
+    proxy_url = (
+        f"{settings.ADMIN_UI_ORIGIN.rstrip('/')}/api/auth/oidc/proxy/auth?{query}"
+    )
 
-    response = RedirectResponse(url=authorize_url)
+    response = RedirectResponse(url=proxy_url)
     response.set_cookie(
         "oidc_pkce_state",
         state,
@@ -112,6 +180,29 @@ async def authorize(
         max_age=600,
     )
     return response
+
+
+@router.api_route("/proxy/{path:path}", methods=["GET", "POST"])
+async def proxy_identity(
+    request: Request,
+    path: str,
+    settings: Settings = Injected(Settings),
+):
+    """Proxy Identity OIDC endpoints through the BFF.
+
+    Only `/auth` and `/interaction/*` are allowed — Identity's internal
+    user API, token exchange, JWKS, etc. remain server-to-server only.
+    """
+    _require_oidc_enabled(settings)
+
+    # Only allow browser-facing OIDC endpoints through the proxy.
+    if not any(path.startswith(p) for p in _IDENTITY_PROXY_PATHS):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Not found",
+        )
+
+    return await _proxy_identity(request, settings, path)
 
 
 @router.get("/callback")

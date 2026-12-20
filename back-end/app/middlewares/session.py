@@ -16,6 +16,18 @@ from app.settings import Settings
 # State-changing HTTP methods that require CSRF validation.
 _STATE_CHANGING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
+# Paths that are part of the auth flow and must not require a CSRF token
+# (the client has no session yet when logging in).
+_AUTH_PATH_PREFIXES = (
+    "/api/auth/login",
+    "/api/auth/oidc",
+    "/api/auth/refresh",
+    "/api/auth/saveProfile",
+    "/api/auth/startPasswordChange",
+    "/api/auth/cancelPasswordChange",
+    "/api/auth/changePassword",
+)
+
 
 class SessionMiddleware(BaseHTTPMiddleware):
     def __init__(self, app, settings: Settings):
@@ -44,6 +56,7 @@ class SessionMiddleware(BaseHTTPMiddleware):
             self._settings.ADMIN_CSRF_ENABLED
             and request.method in _STATE_CHANGING_METHODS
             and self._settings.ADMIN_UI_OIDC_ENABLED
+            and not request.url.path.startswith(_AUTH_PATH_PREFIXES)
         ):
             csrf_token = request.headers.get(self._settings.ADMIN_CSRF_TOKEN_NAME)
             session = request.state.session
