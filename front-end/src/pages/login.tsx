@@ -8,13 +8,17 @@ import { loginSchema, LoginType } from "../schemas";
 import { useLoading } from "../providers";
 import { ErrorMessage } from "../components";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { authDataSelector } from "../stores/selectors";
+import {
+  selectAdminUiOidcEnabled,
+  selectIsAuthenticated,
+} from "../stores/selectors";
 import { useTranslation } from "react-i18next";
 
 export const LoginPage: FC = () => {
   const loading = useAppSelector((state) => state.auth.loading);
   const error = useAppSelector((state) => state.auth.error);
-  const authData = useAppSelector(authDataSelector);
+  const isAuthenticated = useAppSelector(selectIsAuthenticated);
+  const oidcEnabled = useAppSelector(selectAdminUiOidcEnabled);
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const location = useLocation();
@@ -25,18 +29,18 @@ export const LoginPage: FC = () => {
     new URLSearchParams(location.search).get("returnUrl") || "/";
 
   useEffect(() => {
-    if (authData?.accessToken) {
+    if (isAuthenticated) {
       navigate("/");
     }
-  }, [authData, navigate]);
+  }, [isAuthenticated, navigate]);
 
   useEffect(() => {
-    if (authData?.accessToken) {
+    if (isAuthenticated) {
       navigate(returnUrl.endsWith("notAllowed") ? "/" : returnUrl, {
         replace: true,
       });
     }
-  }, [authData, returnUrl, navigate]);
+  }, [isAuthenticated, returnUrl, navigate]);
 
   useEffect(() => {
     setLoading(loading);
@@ -61,6 +65,24 @@ export const LoginPage: FC = () => {
       validationSchema: loginSchema,
       errorFormatter: (error) => t(error),
     });
+
+  if (oidcEnabled) {
+    const startOidcLogin = () => {
+      const encoded = encodeURIComponent(returnUrl);
+      window.location.assign(`/api/auth/oidc/login?returnUrl=${encoded}`);
+    };
+    return (
+      <Button
+        type="button"
+        fullWidth
+        mt="xl"
+        radius="md"
+        onClick={startOidcLogin}
+      >
+        {t("logIn")}
+      </Button>
+    );
+  }
 
   return (
     <form onSubmit={handleFormSubmit}>

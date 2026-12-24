@@ -1,26 +1,41 @@
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 import { AuthState, ProfileData, UpdateAuthDataPayload } from "../types";
-import { fetchProfile, login, LoginResponse } from "../thunks";
+import {
+  fetchOidcSession,
+  fetchProfile,
+  login,
+  LoginResponse,
+} from "../thunks";
 import { getAccessToken, getRefreshToken } from "../../utils/tokenStorage";
 import { ProfileEdit } from "../../schemas";
 
+const initialAccessToken = getAccessToken();
+
 const initialState: AuthState = {
-  accessToken: getAccessToken(),
+  accessToken: initialAccessToken,
   refreshToken: getRefreshToken(),
+  authenticated: Boolean(initialAccessToken),
+  oidcChecked: false,
   loading: false,
 };
 
 export const authSlice = createSlice({
-  name: 'auth',
+  name: "auth",
   initialState,
   reducers: {
-    updateAuthData: (state, { payload }: PayloadAction<UpdateAuthDataPayload>) => {
+    updateAuthData: (
+      state,
+      { payload }: PayloadAction<UpdateAuthDataPayload>,
+    ) => {
       state.accessToken = payload.authData.accessToken;
       state.refreshToken = payload.authData.refreshToken;
+      state.authenticated = Boolean(payload.authData.accessToken);
     },
     resetAuthData: (state) => {
       state.accessToken = null;
       state.refreshToken = null;
+      state.authenticated = false;
+      state.csrfToken = undefined;
     },
     startEditingProfile: (state) => {
       state.editingProfile = {
@@ -38,6 +53,8 @@ export const authSlice = createSlice({
       delete state.profile;
       state.accessToken = null;
       state.refreshToken = null;
+      state.authenticated = false;
+      state.csrfToken = undefined;
     },
   },
   extraReducers: (builder) => {
@@ -45,11 +62,16 @@ export const authSlice = createSlice({
       .addCase(login.pending, (state) => {
         state.loading = true;
       })
-      .addCase(login.fulfilled, (state, { payload }: PayloadAction<LoginResponse>) => {
-        state.accessToken = payload!.accessToken;
-        state.refreshToken = payload!.refreshToken;
-        state.loading = false;
-      })
+      .addCase(
+        login.fulfilled,
+        (state, { payload }: PayloadAction<LoginResponse>) => {
+          state.accessToken = payload!.accessToken;
+          state.refreshToken = payload!.refreshToken;
+          state.authenticated = Boolean(payload!.accessToken);
+          state.oidcChecked = true;
+          state.loading = false;
+        },
+      )
       .addCase(login.rejected, (state, action: PayloadAction<unknown>) => {
         state.loading = false;
         state.error = action.payload as string;
@@ -58,18 +80,40 @@ export const authSlice = createSlice({
       .addCase(fetchProfile.pending, (state) => {
         state.loading = true;
       })
-      .addCase(fetchProfile.fulfilled, (state, action: PayloadAction<ProfileData>) => {
-        state.profile = action.payload;
-        state.loading = false;
-      })
+      .addCase(
+        fetchProfile.fulfilled,
+        (state, action: PayloadAction<ProfileData>) => {
+          state.profile = action.payload;
+          state.loading = false;
+        },
+      )
       .addCase(fetchProfile.rejected, (state) => {
         state.loading = false;
         delete state.profile;
         state.accessToken = null;
+        state.authenticated = false;
+      });
+    builder
+      .addCase(fetchOidcSession.pending, (state) => {
+        state.loading = true;
+      })
+      .addCase(fetchOidcSession.fulfilled, (state, { payload }) => {
+        state.loading = false;
+        state.oidcChecked = true;
+        state.authenticated = payload.authenticated;
+        state.csrfToken = payload.csrfToken;
+        if (payload.authenticated) {
+          state.accessToken = null;
+          state.refreshToken = null;
+        }
+      })
+      .addCase(fetchOidcSession.rejected, (state) => {
+        state.loading = false;
+        state.oidcChecked = true;
+        state.authenticated = false;
       });
   },
 });
-
 
 export const {
   editProfile,

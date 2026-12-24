@@ -15,6 +15,10 @@ export const selectDashboardUpdatedEventEnabled = createSelector(
   [selectApp],
   (app) => app.features.dashboardUpdatedEventEnabled,
 );
+export const selectAdminUiOidcEnabled = createSelector(
+  [selectApp],
+  (app) => app.features.adminUiOidcEnabled,
+);
 export const selectFeaturesLoaded = createSelector(
   [selectApp],
   (app) => app.featuresLoaded,

@@ -9,16 +9,20 @@ import classes from "./styles/authenticatedLayout.module.css";
 import { Header } from "./components/header";
 import { Navbar } from "./components/navbar";
 import useLocalStorage from "../hooks/useLocalStorage";
-import { fetchProfile } from "../stores/thunks";
+import { fetchProfile, logoutOidc } from "../stores/thunks";
 import { openProfileEditDialog } from "../dialogs";
-import { authDataSelector } from "../stores/selectors";
+import {
+  selectAdminUiOidcEnabled,
+  selectIsAuthenticated,
+} from "../stores/selectors";
 import { EventType } from "../types";
 import { logout } from "../stores/slices";
 import { useTranslation } from "react-i18next";
 import { useSubscribeEvent } from "../hooks";
 
 export const AuthenticatedLayout: FC = () => {
-  const authData = useAppSelector(authDataSelector);
+  const isAuthenticated = useAppSelector(selectIsAuthenticated);
+  const oidcEnabled = useAppSelector(selectAdminUiOidcEnabled);
   const profile = useAppSelector((state) => state.auth.profile);
   const dispatch = useAppDispatch();
   const { t } = useTranslation("common");
@@ -26,10 +30,10 @@ export const AuthenticatedLayout: FC = () => {
   const location = useLocation();
 
   useEffect(() => {
-    if (authData?.accessToken && !profile) {
+    if (isAuthenticated && !profile) {
       dispatch(fetchProfile());
     }
-  }, [authData, profile, dispatch]);
+  }, [isAuthenticated, profile, dispatch]);
 
   const [opened, { toggle, close }] = useDisclosure();
 
@@ -48,7 +52,11 @@ export const AuthenticatedLayout: FC = () => {
   }, [isNavbarCollapsed, setNavbarCollapsed]);
 
   const onLogoutClick = () => {
-    dispatch(logout());
+    if (oidcEnabled) {
+      dispatch(logoutOidc());
+    } else {
+      dispatch(logout());
+    }
   };
 
   const onProfileEditClick = () => {
@@ -101,7 +109,7 @@ export const AuthenticatedLayout: FC = () => {
         />
       </AppShell.Navbar>
       <AppShell.Main>
-        <Suspense>{authData?.accessToken && profile && <Outlet />}</Suspense>
+        <Suspense>{isAuthenticated && profile && <Outlet />}</Suspense>
       </AppShell.Main>
     </AppShell>
   );

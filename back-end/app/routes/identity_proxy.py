@@ -8,6 +8,8 @@ admin host/BFF; internal user APIs and token endpoints remain server-to-server.
 from __future__ import annotations
 
 import logging
+import re
+from urllib.parse import urlsplit
 
 import aiohttp
 from fastapi import FastAPI, HTTPException, Request
@@ -51,12 +53,47 @@ def _upstream_path(path: str) -> str:
     return f"/{path}"
 
 
-def _response_headers(upstream: aiohttp.ClientResponse) -> list[tuple[bytes, bytes]]:
+def _rewrite_location(location: str, settings: Settings) -> str:
+    admin_base = settings.ADMIN_UI_BASE_URL.rstrip("/")
+    public_prefix = f"{admin_base}/api/identity"
+    if location.startswith(admin_base):
+        rest = location[len(admin_base):]
+        if rest.startswith("/api/"):
+            return location
+        return f"{public_prefix}{rest}"
+    if location.startswith("/") and not location.startswith("/api/"):
+        return f"/api/identity{location}"
+    return location
+
+
+def _rewrite_set_cookie(value: str) -> str:
+    def replace_path(match: re.Match[str]) -> str:
+        path = match.group(2)
+        if path == "/" or path.startswith("/api/identity"):
+            return match.group(0)
+        return f"{match.group(1)}/api/identity{path}"
+
+    return re.sub(
+        r"(?i)(;\s*Path=)([^;]+)", replace_path, value, count=1
+    )
+
+
+def _response_headers(
+    upstream: aiohttp.ClientResponse, settings: Settings
+) -> list[tuple[bytes, bytes]]:
     headers: list[tuple[bytes, bytes]] = []
     for name, value in upstream.raw_headers:
         lowered = name.decode("latin-1").lower()
         if lowered in _HOP_BY_HOP_HEADERS:
             continue
+        if lowered == "location":
+            value = _rewrite_location(value.decode("latin-1"), settings).encode(
+                "latin-1"
+            )
+        elif lowered == "set-cookie":
+            value = _rewrite_set_cookie(value.decode("latin-1")).encode(
+                "latin-1"
+            )
         headers.append((name, value))
     return headers
 
@@ -100,10 +137,12 @@ def register(app: FastAPI):
             f"{forwarded_for}, {client_host}" if forwarded_for and client_host
             else forwarded_for or client_host or ""
         )
-        headers["x-forwarded-proto"] = request.headers.get(
-            "x-forwarded-proto", request.url.scheme
+        admin_url = urlsplit(settings.ADMIN_UI_BASE_URL)
+        headers["x-forwarded-proto"] = (
+            admin_url.scheme
+            or request.headers.get("x-forwarded-proto", request.url.scheme)
         )
-        headers["x-forwarded-host"] = request.headers.get(
+        headers["x-forwarded-host"] = admin_url.netloc or request.headers.get(
             "x-forwarded-host", request.headers.get("host", "")
         )
         body = await request.body()
@@ -121,7 +160,7 @@ def register(app: FastAPI):
                     allow_redirects=False,
                 ) as upstream:
                     content = await upstream.read()
-                    raw_headers = _response_headers(upstream)
+                    raw_headers = _response_headers(upstream, settings)
                     status_code = upstream.status
         except aiohttp.ClientError as error:
             logger.warning("Identity relay %s failed: %s", path, error)

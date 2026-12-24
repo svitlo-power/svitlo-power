@@ -1,18 +1,40 @@
-import { Navigate, RouteObject, RouterProvider, createBrowserRouter } from "react-router-dom";
+import {
+  Navigate,
+  RouteObject,
+  RouterProvider,
+  createBrowserRouter,
+} from "react-router-dom";
 import { ProtectedRoute } from "./protectedRoute";
 import {
-  LoginPage, HomePage, StationsPage, StationDetailsPage, BotsPage,
-  ChatsPage, MessagesPage, MessageEditPage, UsersPage,
-  BuildingsPage, ExtDataPage, NotFoundPage,
-  ChangePasswordPage, AppLandingPage, ExtDevicesPage, PrivacyPolicyPage,
-  PushPage, SystemSettingsPage,
+  LoginPage,
+  HomePage,
+  StationsPage,
+  StationDetailsPage,
+  BotsPage,
+  ChatsPage,
+  MessagesPage,
+  MessageEditPage,
+  UsersPage,
+  BuildingsPage,
+  ExtDataPage,
+  NotFoundPage,
+  ChangePasswordPage,
+  AppLandingPage,
+  ExtDevicesPage,
+  PrivacyPolicyPage,
+  PushPage,
+  SystemSettingsPage,
 } from "../pages";
 import { FC } from "react";
 import { useAppSelector } from "../stores/store";
 import { IconName } from "@fortawesome/fontawesome-svg-core";
 import { AnonymousLayout } from "../layouts/anonymousLayout";
 import { PublicLayout } from "../layouts/publicLayout";
-import { authDataSelector } from "../stores/selectors";
+import {
+  selectAdminUiOidcEnabled,
+  selectIsAuthenticated,
+  selectOidcChecked,
+} from "../stores/selectors";
 import { isPublicFrontendDisabled } from "../config";
 
 export type MenuItem = RouteObject & {
@@ -20,7 +42,7 @@ export type MenuItem = RouteObject & {
   name?: string;
   icon?: IconName;
   skipForMenu?: boolean;
-}
+};
 
 // eslint-disable-next-line react-refresh/only-export-components
 export const RootRoutes: MenuItem[] = [
@@ -85,25 +107,25 @@ export const RootRoutes: MenuItem[] = [
     Component: UsersPage,
   },
   {
-    path: '/buildings',
+    path: "/buildings",
     name: "routes.buildings",
     icon: "building",
     Component: BuildingsPage,
   },
   {
-    path: '/ext-devices',
+    path: "/ext-devices",
     name: "routes.devices",
     icon: "microchip",
     Component: ExtDevicesPage,
   },
   {
-    path: '/push',
+    path: "/push",
     name: "routes.push",
     icon: "bell",
     Component: PushPage,
   },
   {
-    path: '/settings',
+    path: "/settings",
     name: "routes.settings",
     icon: "gear",
     Component: SystemSettingsPage,
@@ -117,25 +139,35 @@ export const RootRoutes: MenuItem[] = [
 ];
 
 const Routes: FC = () => {
-  const authData = useAppSelector(authDataSelector);
+  const isAuthenticated = useAppSelector(selectIsAuthenticated);
+  const oidcEnabled = useAppSelector(selectAdminUiOidcEnabled);
+  const oidcChecked = useAppSelector(selectOidcChecked);
 
   const changePasswordRoute = {
     path: "/changePassword",
-    element: (<AnonymousLayout caption="routes.changePassword">
-      <ChangePasswordPage />
-    </AnonymousLayout>),
+    element: (
+      <AnonymousLayout caption="routes.changePassword">
+        <ChangePasswordPage />
+      </AnonymousLayout>
+    ),
   } as RouteObject;
 
   const loginRoute = {
     path: "/login",
-    element: (<AnonymousLayout caption="routes.logIn">
-      <LoginPage />
-    </AnonymousLayout>),
+    element: (
+      <AnonymousLayout caption="routes.logIn">
+        <LoginPage />
+      </AnonymousLayout>
+    ),
   } as RouteObject;
 
   const privacyPolicyRoute: RouteObject = {
     path: "/privacy-policy",
-    element: <PublicLayout><PrivacyPolicyPage /></PublicLayout>,
+    element: (
+      <PublicLayout>
+        <PrivacyPolicyPage />
+      </PublicLayout>
+    ),
   };
 
   const publicRoutes: RouteObject[] = [
@@ -152,7 +184,7 @@ const Routes: FC = () => {
     ...publicRoutes,
     {
       path: "/",
-      element: (<ProtectedRoute />),
+      element: <ProtectedRoute />,
       children: RootRoutes,
     },
   ];
@@ -161,23 +193,34 @@ const Routes: FC = () => {
     ...publicRoutes,
     {
       path: "/",
-      element: isPublicFrontendDisabled()
-        ? <Navigate to="/login" replace />
-        : <PublicLayout>
-            <BuildingsPage />
-          </PublicLayout>,
+      element: isPublicFrontendDisabled() ? (
+        <Navigate to="/login" replace />
+      ) : (
+        <PublicLayout>
+          <BuildingsPage />
+        </PublicLayout>
+      ),
     },
     {
-      path: '*',
-      element: <Navigate to={"/"} />
+      path: "*",
+      element: <Navigate to={"/"} />,
     },
   ];
 
+  if (oidcEnabled && !oidcChecked) {
+    return null;
+  }
+
   const router = createBrowserRouter(
-    authData?.accessToken ? routesForAuthenticatedOnly : routesForNotAuthenticated
+    isAuthenticated ? routesForAuthenticatedOnly : routesForNotAuthenticated,
   );
 
-  return <RouterProvider key={authData?.accessToken ? 'authenticated' : 'anonymous'} router={router} />;
+  return (
+    <RouterProvider
+      key={isAuthenticated ? "authenticated" : "anonymous"}
+      router={router}
+    />
+  );
 };
 
 export default Routes;

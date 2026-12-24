@@ -8,7 +8,12 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
-from app.routes.identity_proxy import _upstream_path, register
+from app.routes.identity_proxy import (
+    _rewrite_location,
+    _rewrite_set_cookie,
+    _upstream_path,
+    register,
+)
 from shared.features import FeatureFlag, feature_flags
 
 
@@ -16,6 +21,7 @@ def _settings(identity_url: str = "http://identity.internal"):
     settings = MagicMock()
     settings.IDENTITY_API_URL = identity_url
     settings.INTERNAL_API_TIMEOUT_SECONDS = 10.0
+    settings.ADMIN_UI_BASE_URL = "http://admin.test"
     return settings
 
 
@@ -32,6 +38,35 @@ def test_upstream_path_strips_public_proxy_prefix():
     assert _upstream_path("auth") == "/auth"
     assert _upstream_path("session/end") == "/session/end"
     assert _upstream_path("interaction/abc") == "/interaction/abc"
+
+
+def test_rewrite_set_cookie_prefixes_public_identity_path():
+    assert _rewrite_set_cookie(
+        "_interaction_resume=abc; Path=/auth/token; HttpOnly"
+    ) == "_interaction_resume=abc; Path=/api/identity/auth/token; HttpOnly"
+    assert _rewrite_set_cookie(
+        "oidc_session=abc; Path=/api/identity; HttpOnly"
+    ) == "oidc_session=abc; Path=/api/identity; HttpOnly"
+    assert _rewrite_set_cookie(
+        "oidc_session=abc; Path=/; HttpOnly"
+    ) == "oidc_session=abc; Path=/; HttpOnly"
+
+
+def test_rewrite_location_prefixes_public_identity_path():
+    settings = _settings()
+    settings.ADMIN_UI_BASE_URL = "https://admin.example.test"
+    assert _rewrite_location("/auth/resume", settings) == (
+        "/api/identity/auth/resume"
+    )
+    assert _rewrite_location(
+        "https://admin.example.test/auth/resume", settings
+    ) == "https://admin.example.test/api/identity/auth/resume"
+    assert _rewrite_location(
+        "https://admin.example.test/api/identity/interaction/abc", settings
+    ) == "https://admin.example.test/api/identity/interaction/abc"
+    assert _rewrite_location(
+        "https://admin.example.test/api/auth/oidc/callback?code=1", settings
+    ) == "https://admin.example.test/api/auth/oidc/callback?code=1"
 
 
 @pytest.mark.asyncio
