@@ -39,7 +39,9 @@ async def dependency_result(dependency):
 
 
 def oidc_settings(settings):
-    settings.ADMIN_UI_OIDC_ENABLED = True
+    from shared.features import FeatureFlag, feature_flags
+
+    feature_flags.set_enabled(FeatureFlag.ADMIN_UI_OIDC_ENABLED, True)
     settings.IDENTITY_ISSUER = "https://identity.example.test"
     settings.IDENTITY_API_URL = "http://identity.internal"
     settings.IDENTITY_PROCESSING_AUDIENCE = "processing"

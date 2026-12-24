@@ -116,7 +116,18 @@ describe("OIDC client registry", () => {
 
     const adminBff = clients.find((c) => c.client_id === "admin-bff")!;
     assert.equal(adminBff.token_endpoint_auth_method, "client_secret_basic");
-    assert.ok(adminBff.grant_types?.includes(TOKEN_EXCHANGE_GRANT_TYPE));
+    assert.deepEqual(adminBff.grant_types, [
+      "authorization_code",
+      "refresh_token",
+      TOKEN_EXCHANGE_GRANT_TYPE,
+      "client_credentials",
+    ]);
+    assert.deepEqual(adminBff.response_types, ["code"]);
+    assert.deepEqual(
+      adminBff.redirect_uris,
+      identityConfig().adminUiRedirectUris,
+    );
+    assert.ok(adminBff.scope?.split(" ").includes("offline_access"));
 
     const appBackend = clients.find(
       (c) => c.client_id === APP_BACKEND_OIDC_CLIENT_ID,

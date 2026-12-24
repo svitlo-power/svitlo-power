@@ -60,6 +60,9 @@ export class OidcService implements OnModuleInit {
     const adapter = createMongoOidcAdapter(this.payloadStore);
     const config = this.config;
     const usersRepo = this.users;
+    // The browser reaches Identity through the admin host/BFF at the issuer
+    // path, so interaction URLs must carry the same mount path.
+    const issuerPath = new URL(config.issuer).pathname.replace(/\/+$/, "");
 
     const oidcConfiguration: Configuration = {
       adapter,
@@ -125,7 +128,8 @@ export class OidcService implements OnModuleInit {
         },
       },
       interactions: {
-        url: (_ctx, interaction) => `/interaction/${interaction.uid}`,
+        url: (_ctx, interaction) =>
+          `${issuerPath}/interaction/${interaction.uid}`,
       },
       findAccount: async (_ctx, sub: string): Promise<Account | undefined> => {
         const user = await usersRepo.findBySub(sub);

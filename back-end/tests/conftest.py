@@ -101,7 +101,11 @@ def mock_settings():
     settings.IDENTITY_PROCESSING_AUDIENCE = "processing"
     settings.IDENTITY_ADMIN_BFF_CLIENT_ID = "admin-bff"
     settings.IDENTITY_ADMIN_BFF_CLIENT_SECRET = None
-    settings.ADMIN_UI_OIDC_ENABLED = False
+    settings.ADMIN_UI_BASE_URL = "http://localhost:5006"
+    settings.ADMIN_UI_SESSION_COOKIE_NAME = "svitlo_admin_session"
+    settings.ADMIN_UI_SESSION_TTL_SECONDS = 1209600
+    settings.ADMIN_UI_SESSION_COOKIE_SECURE = True
+    settings.ADMIN_UI_OIDC_SCOPE = "openid profile offline_access"
     settings.INTERNAL_API_TIMEOUT_SECONDS = 10.0
     settings.I18N_PATH = "../shared/i18n"
     return settings

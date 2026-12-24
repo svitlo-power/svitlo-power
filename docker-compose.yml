@@ -266,7 +266,6 @@ services:
       - "8200"
       - "9094"
     ports:
-      - "127.0.0.1:${IDENTITY_PORT:-8200}:8200"
       - "127.0.0.1:${IDENTITY_METRICS_PORT:-9094}:9094"
     networks:
       - web_network

@@ -28,16 +28,24 @@ def test_get_backend_features_only_exposes_dashboard_read_mode():
         FeatureFlag.DASHBOARD_UPDATED_EVENT,
         FeatureFlag.DASHBOARD_SNAPSHOT_PUBLISH,
         FeatureFlag.DEYE_POLLING_PROCESSING,
+        FeatureFlag.ADMIN_UI_OIDC_ENABLED,
     )
     previous_values = {flag: feature_flags.is_enabled(flag) for flag in flags}
     try:
         combinations = (
-            (False, True, False, False),
-            (True, False, False, False),
-            (True, True, True, False),
-            (True, True, False, True),
+            (False, True, False, False, False),
+            (True, False, False, False, False),
+            (True, True, True, False, False),
+            (True, True, False, True, False),
+            (True, True, False, True, True),
         )
-        for dashboard_enabled, publishing_enabled, deye_processing, expected in combinations:
+        for (
+            dashboard_enabled,
+            publishing_enabled,
+            deye_processing,
+            expected,
+            oidc_enabled,
+        ) in combinations:
             feature_flags.set_enabled(
                 FeatureFlag.DASHBOARD_UPDATED_EVENT,
                 dashboard_enabled,
@@ -50,10 +58,15 @@ def test_get_backend_features_only_exposes_dashboard_read_mode():
                 FeatureFlag.DEYE_POLLING_PROCESSING,
                 deye_processing,
             )
+            feature_flags.set_enabled(
+                FeatureFlag.ADMIN_UI_OIDC_ENABLED,
+                oidc_enabled,
+            )
             response = TestClient(create_app()).get("/api/app/features")
             assert response.status_code == 200
             assert response.json() == {
                 "dashboardUpdatedEventEnabled": expected,
+                "adminUiOidcEnabled": oidc_enabled,
             }
     finally:
         for flag, enabled in previous_values.items():

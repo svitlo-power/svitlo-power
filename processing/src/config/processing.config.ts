@@ -277,8 +277,8 @@ export function validateEnvironment(
     ),
     PROCESSING_LOG_LEVEL: logLevel,
     INTERNAL_API_TOKEN: String(env.INTERNAL_API_TOKEN ?? ""),
-    ADMIN_UI_OIDC_ENABLED: parseBoolEnv(
-      String(env.ADMIN_UI_OIDC_ENABLED ?? ""),
+    FEATURE_ADMIN_UI_OIDC_ENABLED: parseBoolEnv(
+      String(env.FEATURE_ADMIN_UI_OIDC_ENABLED ?? ""),
     ),
     APP_BACKEND_OIDC_ENABLED: parseBoolEnv(
       String(env.APP_BACKEND_OIDC_ENABLED ?? ""),
@@ -338,7 +338,7 @@ export const processingConfig = registerAs(
       process.env.IDENTITY_API_URL ??
       process.env.IDENTITY_ISSUER ??
       "http://127.0.0.1:8200",
-    adminUiOidcEnabled: parseBoolEnv(process.env.ADMIN_UI_OIDC_ENABLED),
+    adminUiOidcEnabled: parseBoolEnv(process.env.FEATURE_ADMIN_UI_OIDC_ENABLED),
     appBackendOidcEnabled: parseBoolEnv(process.env.APP_BACKEND_OIDC_ENABLED),
     processingAudience:
       process.env.IDENTITY_PROCESSING_AUDIENCE ?? "processing",

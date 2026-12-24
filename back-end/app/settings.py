@@ -31,7 +31,13 @@ class Settings(BaseSettings, BaseAppSettings, BaseDeyeAppSettings, BaseJWTSettin
     IDENTITY_PROCESSING_AUDIENCE: str = "processing"
     IDENTITY_ADMIN_BFF_CLIENT_ID: str = "admin-bff"
     IDENTITY_ADMIN_BFF_CLIENT_SECRET: str | None = None
-    ADMIN_UI_OIDC_ENABLED: bool = False
+    # Public origin of the Admin UI host. Browser-facing OIDC endpoints and
+    # cookies are served through this host and relayed by the BFF.
+    ADMIN_UI_BASE_URL: str = "http://localhost:5006"
+    ADMIN_UI_SESSION_COOKIE_NAME: str = "svitlo_admin_session"
+    ADMIN_UI_SESSION_TTL_SECONDS: int = 1209600
+    ADMIN_UI_SESSION_COOKIE_SECURE: bool = True
+    ADMIN_UI_OIDC_SCOPE: str = "openid profile offline_access"
 
     # -------------------------
     # Telegram

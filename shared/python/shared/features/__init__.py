@@ -70,6 +70,8 @@ class FeatureFlag(str, Enum):
     IDENTITY_SERVICE = "identity_service"
     USERS_VIA_IDENTITY = "users_via_identity"
     LOGIN_HISTORY_VIA_IDENTITY = "login_history_via_identity"
+    # Phase 7.6: BFF-managed Admin UI OIDC login. Off restores legacy login.
+    ADMIN_UI_OIDC_ENABLED = "admin_ui_oidc_enabled"
     
     # Phase 8: App separation
     PUBLIC_ADMIN_SEPARATION = "public_admin_separation"

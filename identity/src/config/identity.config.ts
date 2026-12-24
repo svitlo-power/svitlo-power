@@ -185,11 +185,14 @@ export const identityConfig = registerAs(
       jwksJson: String(process.env.IDENTITY_JWKS_JSON ?? ""),
       adminUiRedirectUris: parseCsv(
         process.env.IDENTITY_ADMIN_UI_REDIRECT_URIS,
-        ["http://localhost:5173/callback", "http://localhost:5006/callback"],
+        [
+          "http://localhost:5006/api/auth/oidc/callback",
+          "http://localhost:5173/api/auth/oidc/callback",
+        ],
       ),
       adminUiPostLogoutRedirectUris: parseCsv(
         process.env.IDENTITY_ADMIN_UI_POST_LOGOUT_REDIRECT_URIS,
-        ["http://localhost:5173/", "http://localhost:5006/"],
+        ["http://localhost:5006/login", "http://localhost:5173/login"],
       ),
       adminBffClientSecret:
         process.env.IDENTITY_ADMIN_BFF_CLIENT_SECRET ??
