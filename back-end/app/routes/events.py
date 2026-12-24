@@ -4,7 +4,7 @@ from fastapi import FastAPI, Depends
 from fastapi_injector import Injected
 from starlette.responses import StreamingResponse
 
-from app.utils.jwt_dependencies import get_jwt_from_query
+from app.utils.jwt_dependencies import get_jwt_username, get_optional_auth_claims
 from shared import BoundedQueue
 from shared.services.events.service import EventsService
 
@@ -12,12 +12,12 @@ from shared.services.events.service import EventsService
 def register(app: FastAPI):
     @app.get("/api/events")
     async def events(
-        claims: dict | None = Depends(get_jwt_from_query),
+        claims: dict | None = Depends(get_optional_auth_claims),
         events = Injected(EventsService)
     ):
         q = BoundedQueue(maxsize=100)
 
-        user = claims["sub"] if claims else None
+        user = get_jwt_username(claims) if claims else None
         is_auth = user is not None
 
         events.add_public_client(q)

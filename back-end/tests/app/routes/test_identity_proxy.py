@@ -28,15 +28,9 @@ def _app(settings) -> FastAPI:
     return app
 
 
-def test_upstream_path_keeps_issuer_mount_for_provider_routes():
-    assert (
-        _upstream_path("auth")
-        == "/api/identity/auth"
-    )
-    assert _upstream_path("session/end") == "/api/identity/session/end"
-
-
-def test_upstream_path_strips_mount_for_interaction_controller():
+def test_upstream_path_strips_public_proxy_prefix():
+    assert _upstream_path("auth") == "/auth"
+    assert _upstream_path("session/end") == "/session/end"
     assert _upstream_path("interaction/abc") == "/interaction/abc"
 
 
@@ -87,7 +81,7 @@ async def test_relay_forwards_browser_request_and_returns_cookies():
         )
 
     upstream_app = web.Application()
-    upstream_app.router.add_get("/api/identity/auth", authorize)
+    upstream_app.router.add_get("/auth", authorize)
     runner = web.AppRunner(upstream_app)
     await runner.setup()
     site = web.TCPSite(runner, "127.0.0.1", 0)
@@ -116,7 +110,7 @@ async def test_relay_forwards_browser_request_and_returns_cookies():
     )
     assert "oidc_session=xyz" in response.headers["set-cookie"]
     assert seen == {
-        "path": "/api/identity/auth",
+        "path": "/auth",
         "query": "client_id=admin-bff",
         "cookie": "browser=1",
     }

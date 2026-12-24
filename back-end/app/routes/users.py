@@ -4,7 +4,7 @@ from fastapi_injector import Injected
 from app.services import UsersService
 from app.settings import Settings
 from app.routes.admin_reads import call_mutation, call_processing, via_processing
-from app.utils.jwt_dependencies import jwt_required
+from app.utils.jwt_dependencies import get_jwt_username, jwt_required
 from app.models.api import UserListResponseModel, LoginHistoryItemResponse
 from beanie import PydanticObjectId
 from app.routes.identity_api import call_identity
@@ -18,7 +18,11 @@ def register(app: FastAPI):
         users=Injected(UsersService),
         settings=Injected(Settings),
     ) -> List[UserListResponseModel]:
-        current_name = current_user["sub"] if isinstance(current_user, dict) else current_user
+        current_name = (
+            get_jwt_username(current_user)
+            if isinstance(current_user, dict)
+            else current_user
+        )
 
         if feature_flags.is_enabled(FeatureFlag.USERS_VIA_IDENTITY):
             all_users = await call_identity(

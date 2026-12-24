@@ -1,5 +1,7 @@
-import { Controller, Get, Post, Req, Res } from "@nestjs/common";
+import { Controller, Get, Inject, Post, Req, Res } from "@nestjs/common";
+import { ConfigType } from "@nestjs/config";
 import type { Request, Response } from "express";
+import { identityConfig } from "../config/identity.config.js";
 import { LoginHistoryRepository } from "../database/repositories/login-history.repository.js";
 import { UsersRepository } from "../database/repositories/users.repository.js";
 import { OidcService } from "./oidc.service.js";
@@ -17,11 +19,17 @@ import {
  */
 @Controller("interaction")
 export class InteractionController {
+  private readonly basePath: string;
+
   constructor(
     private readonly oidc: OidcService,
     private readonly users: UsersRepository,
     private readonly loginHistory: LoginHistoryRepository,
-  ) {}
+    @Inject(identityConfig.KEY)
+    config: ConfigType<typeof identityConfig>,
+  ) {
+    this.basePath = config.proxyPath;
+  }
 
   @Get(":uid")
   async renderInteraction(@Req() req: Request, @Res() res: Response) {
@@ -29,12 +37,12 @@ export class InteractionController {
     const { uid, prompt } = details;
 
     if (prompt.name === "login") {
-      res.type("html").send(renderLoginHtml(uid));
+      res.type("html").send(renderLoginHtml(uid, this.basePath));
       return;
     }
 
     if (prompt.name === "consent") {
-      res.type("html").send(renderConsentHtml(uid));
+      res.type("html").send(renderConsentHtml(uid, this.basePath));
       return;
     }
 
@@ -61,7 +69,10 @@ export class InteractionController {
       !user.password ||
       !(await verifyPassword(password, user.password))
     ) {
-      res.status(401).type("html").send(renderLoginHtml(details.uid, true));
+      res
+        .status(401)
+        .type("html")
+        .send(renderLoginHtml(details.uid, this.basePath, true));
       return;
     }
 
@@ -154,7 +165,15 @@ function escapeHtml(value: string): string {
     .replaceAll('"', "&quot;");
 }
 
-function renderLoginHtml(uid: string, invalid = false): string {
+function interactionBase(basePath: string, uid: string): string {
+  return `${basePath}/interaction/${escapeHtml(uid)}`;
+}
+
+function renderLoginHtml(
+  uid: string,
+  basePath: string,
+  invalid = false,
+): string {
   const errorBlock = invalid
     ? `<p style="color:#c0392b">Invalid username or password.</p>`
     : "";
@@ -164,7 +183,7 @@ function renderLoginHtml(uid: string, invalid = false): string {
   <body style="font-family:sans-serif;max-width:360px;margin:4rem auto;padding:1rem;">
     <h1>Sign in</h1>
     ${errorBlock}
-    <form method="post" action="/interaction/${escapeHtml(uid)}/login">
+    <form method="post" action="${interactionBase(basePath, uid)}/login">
       <label>Username<br><input name="username" required autocomplete="username" style="width:100%;padding:.5rem;margin:.25rem 0 1rem;"></label><br>
       <label>Password<br><input name="password" type="password" required autocomplete="current-password" style="width:100%;padding:.5rem;margin:.25rem 0 1rem;"></label><br>
       <button type="submit" style="padding:.5rem 1rem;">Sign in</button>
@@ -173,15 +192,15 @@ function renderLoginHtml(uid: string, invalid = false): string {
 </html>`;
 }
 
-function renderConsentHtml(uid: string): string {
+function renderConsentHtml(uid: string, basePath: string): string {
   return `<!doctype html>
 <html lang="en">
   <head><meta charset="utf-8"><title>Authorize — Svitlo Power</title></head>
   <body style="font-family:sans-serif;max-width:360px;margin:4rem auto;padding:1rem;">
     <h1>Authorize</h1>
-    <form method="post" action="/interaction/${escapeHtml(uid)}/confirm">
+    <form method="post" action="${interactionBase(basePath, uid)}/confirm">
       <button type="submit" style="padding:.5rem 1rem;">Continue</button>
-      <a href="/interaction/${escapeHtml(uid)}/abort" style="margin-left:1rem;">Cancel</a>
+      <a href="${interactionBase(basePath, uid)}/abort" style="margin-left:1rem;">Cancel</a>
     </form>
   </body>
 </html>`;

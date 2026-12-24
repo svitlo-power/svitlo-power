@@ -31,6 +31,7 @@ class Settings(BaseSettings, BaseAppSettings, BaseDeyeAppSettings, BaseJWTSettin
     IDENTITY_PROCESSING_AUDIENCE: str = "processing"
     IDENTITY_ADMIN_BFF_CLIENT_ID: str = "admin-bff"
     IDENTITY_ADMIN_BFF_CLIENT_SECRET: str | None = None
+    IDENTITY_ACCESS_TOKEN_TTL_SECONDS: int = 300
     # Public origin of the Admin UI host. Browser-facing OIDC endpoints and
     # cookies are served through this host and relayed by the BFF.
     ADMIN_UI_BASE_URL: str = "http://localhost:5006"

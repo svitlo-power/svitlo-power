@@ -2,7 +2,7 @@
 from datetime import datetime, timedelta, timezone
 import json
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from aiohttp import web
 import jwt
@@ -29,6 +29,15 @@ from app.utils.jwt_dependencies import (
     get_current_jwt_optional,
 )
 from app.utils.delegation_context import oidc_subject_token
+
+
+def _request(settings):
+    request = MagicMock()
+    request.app.state.settings = settings
+    request.cookies = {}
+    request.method = "GET"
+    request.headers = {}
+    return request
 
 
 async def dependency_result(dependency):
@@ -92,7 +101,7 @@ class TestGetCurrentJwt:
 
         with patch("app.utils.jwt_dependencies.Injected", return_value=mock_settings):
             result = await dependency_result(
-                get_current_jwt(credentials, mock_settings)
+                get_current_jwt(_request(mock_settings), credentials)
             )
             assert result["sub"] == "testuser"
             assert result["type"] == "access"
@@ -102,7 +111,7 @@ class TestGetCurrentJwt:
         credentials = HTTPAuthorizationCredentials(scheme="Bearer", credentials="invalid-token")
 
         with pytest.raises(HTTPException) as exc_info:
-            await dependency_result(get_current_jwt(credentials, mock_settings))
+            await dependency_result(get_current_jwt(_request(mock_settings), credentials))
 
         assert exc_info.value.status_code == HTTP_401_UNAUTHORIZED
         assert "Invalid or expired JWT token" in exc_info.value.detail
@@ -123,7 +132,7 @@ class TestGetCurrentJwt:
         )
 
         with patch("app.utils.jwt_dependencies._jwks_client", return_value=jwks_client):
-            dependency = get_current_jwt(credentials, settings)
+            dependency = get_current_jwt(_request(settings), credentials)
             claims = await anext(dependency)
             try:
                 assert claims["sub"] == "identity-user"
@@ -156,7 +165,7 @@ class TestGetCurrentJwt:
 
         with patch("app.utils.jwt_dependencies._jwks_client", return_value=jwks_client):
             with pytest.raises(HTTPException) as exc_info:
-                await dependency_result(get_current_jwt(credentials, settings))
+                await dependency_result(get_current_jwt(_request(settings), credentials))
         assert exc_info.value.status_code == HTTP_401_UNAUTHORIZED
 
     @pytest.mark.asyncio
@@ -174,7 +183,7 @@ class TestGetCurrentJwt:
 
         with patch("app.utils.jwt_dependencies._jwks_client", return_value=jwks_client):
             with pytest.raises(HTTPException) as exc_info:
-                await dependency_result(get_current_jwt(credentials, settings))
+                await dependency_result(get_current_jwt(_request(settings), credentials))
         assert exc_info.value.status_code == HTTP_503_SERVICE_UNAVAILABLE
 
     def test_jwks_cache_lifetime_is_five_minutes(self):
@@ -223,17 +232,104 @@ class TestGetCurrentJwt:
 
         try:
             assert (
-                await dependency_result(get_current_jwt(credentials, settings))
+                await dependency_result(get_current_jwt(_request(settings), credentials))
             )["sub"] == "identity-user"
             await runner.cleanup()
             runner_active = False
             assert (
-                await dependency_result(get_current_jwt(credentials, settings))
+                await dependency_result(get_current_jwt(_request(settings), credentials))
             )["sub"] == "identity-user"
         finally:
             if runner_active:
                 await runner.cleanup()
             _jwks_client.cache_clear()
+
+
+class TestAdminSessionResolution:
+    @pytest.mark.asyncio
+    async def test_session_cookie_resolves_valid_session(self, mock_settings):
+        from app.utils.jwt_dependencies import _resolve_admin_session
+        from shared.features import FeatureFlag, feature_flags
+
+        feature_flags.set_enabled(FeatureFlag.ADMIN_UI_OIDC_ENABLED, True)
+        settings = oidc_settings(mock_settings)
+        service = MagicMock()
+        service.load_valid_session = AsyncMock(
+            return_value={"access_token": "oidc-access", "csrf_token": "csrf"}
+        )
+        request = SimpleNamespace(
+            cookies={settings.ADMIN_UI_SESSION_COOKIE_NAME: "sid"},
+            method="GET",
+            headers={},
+        )
+        try:
+            with patch(
+                "app.services.admin_oidc.build_service", return_value=service
+            ):
+                session = await _resolve_admin_session(
+                    request, MagicMock(), settings
+                )
+        finally:
+            feature_flags.set_enabled(FeatureFlag.ADMIN_UI_OIDC_ENABLED, False)
+        assert session["access_token"] == "oidc-access"
+        service.load_valid_session.assert_awaited_once_with("sid")
+
+    @pytest.mark.asyncio
+    async def test_mutating_session_request_requires_matching_csrf(
+        self, mock_settings
+    ):
+        from app.utils.jwt_dependencies import _resolve_admin_session
+        from shared.features import FeatureFlag, feature_flags
+
+        feature_flags.set_enabled(FeatureFlag.ADMIN_UI_OIDC_ENABLED, True)
+        settings = oidc_settings(mock_settings)
+        service = MagicMock()
+        service.load_valid_session = AsyncMock(
+            return_value={"access_token": "oidc-access", "csrf_token": "csrf"}
+        )
+        request = SimpleNamespace(
+            cookies={settings.ADMIN_UI_SESSION_COOKIE_NAME: "sid"},
+            method="POST",
+            headers={"x-csrf-token": "wrong"},
+        )
+        try:
+            with patch(
+                "app.services.admin_oidc.build_service", return_value=service
+            ):
+                with pytest.raises(HTTPException) as exc_info:
+                    await _resolve_admin_session(request, MagicMock(), settings)
+        finally:
+            feature_flags.set_enabled(FeatureFlag.ADMIN_UI_OIDC_ENABLED, False)
+        assert exc_info.value.status_code == HTTP_403_FORBIDDEN
+
+    @pytest.mark.asyncio
+    async def test_mutating_session_request_accepts_valid_csrf(
+        self, mock_settings
+    ):
+        from app.utils.jwt_dependencies import _resolve_admin_session
+        from shared.features import FeatureFlag, feature_flags
+
+        feature_flags.set_enabled(FeatureFlag.ADMIN_UI_OIDC_ENABLED, True)
+        settings = oidc_settings(mock_settings)
+        service = MagicMock()
+        service.load_valid_session = AsyncMock(
+            return_value={"access_token": "oidc-access", "csrf_token": "csrf"}
+        )
+        request = SimpleNamespace(
+            cookies={settings.ADMIN_UI_SESSION_COOKIE_NAME: "sid"},
+            method="POST",
+            headers={"x-csrf-token": "csrf"},
+        )
+        try:
+            with patch(
+                "app.services.admin_oidc.build_service", return_value=service
+            ):
+                session = await _resolve_admin_session(
+                    request, MagicMock(), settings
+                )
+        finally:
+            feature_flags.set_enabled(FeatureFlag.ADMIN_UI_OIDC_ENABLED, False)
+        assert session["csrf_token"] == "csrf"
 
 
 class TestJwtRequired:

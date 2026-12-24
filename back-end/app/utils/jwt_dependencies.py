@@ -2,7 +2,7 @@ from collections.abc import AsyncIterator
 from functools import lru_cache
 
 import jwt
-from fastapi import Depends, HTTPException, Query
+from fastapi import Depends, HTTPException, Query, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi_injector import Injected
 from jwt import PyJWKClient
@@ -84,11 +84,87 @@ async def _decode_oidc_token(token: str, settings: Settings) -> dict:
     return claims
 
 
+async def _resolve_admin_session(
+    request: Request | None,
+    response: Response | None,
+    settings: Settings,
+) -> dict | None:
+    if request is None or not feature_flags.is_enabled(
+        FeatureFlag.ADMIN_UI_OIDC_ENABLED
+    ):
+        return None
+    session_id = request.cookies.get(settings.ADMIN_UI_SESSION_COOKIE_NAME)
+    if not session_id:
+        return None
+
+    from app.services.admin_oidc import (
+        AdminOidcNotConfiguredError,
+        AdminOidcUnavailableError,
+        build_service,
+        verify_csrf_token,
+    )
+
+    service = build_service(settings)
+    try:
+        session = await service.load_valid_session(session_id)
+    except AdminOidcNotConfiguredError as error:
+        raise HTTPException(
+            status_code=HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Identity OIDC is not configured",
+        ) from error
+    except AdminOidcUnavailableError as error:
+        raise HTTPException(
+            status_code=502, detail="Identity Service is unavailable"
+        ) from error
+
+    if not session:
+        if response is not None:
+            response.delete_cookie(
+                key=settings.ADMIN_UI_SESSION_COOKIE_NAME,
+                path="/",
+                httponly=True,
+                secure=bool(settings.ADMIN_UI_SESSION_COOKIE_SECURE),
+                samesite="lax",
+            )
+        return None
+
+    if request.method.upper() not in ("GET", "HEAD", "OPTIONS"):
+        if not verify_csrf_token(session, request.headers.get("x-csrf-token")):
+            raise HTTPException(
+                status_code=HTTP_403_FORBIDDEN, detail="Invalid CSRF token"
+            )
+    return session
+
+
+def _settings_from_request(request: Request | None) -> Settings | None:
+    state = getattr(getattr(request, "app", None), "state", None)
+    if state is None:
+        return None
+    settings = getattr(state, "settings", None)
+    if settings is not None:
+        return settings
+    injector = getattr(state, "injector", None)
+    if injector is not None:
+        return injector.get(Settings)
+    return None
+
+
 async def get_current_jwt(
-    credentials: HTTPAuthorizationCredentials = Depends(security),
-    settings: Settings = Injected(Settings),
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(security_optional),
+    response: Response = None,  # type: ignore[assignment]
 ) -> AsyncIterator[dict]:
-    token = credentials.credentials
+    token = credentials.credentials if credentials is not None else None
+    settings = _settings_from_request(request)
+    if token is None:
+        if settings is not None:
+            session = await _resolve_admin_session(request, response, settings)
+            if session is not None:
+                token = str(session["access_token"])
+    if not token:
+        raise _invalid_token()
+    if settings is None:
+        raise _invalid_token()
 
     try:
         unverified_claims = jwt.decode(
@@ -172,6 +248,48 @@ def get_jwt_from_query(
             status_code=HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired token",
         )
+
+async def get_optional_auth_claims(
+    request: Request,
+    token: str | None = Query(default=None),
+):
+    """Authentication for SSE: legacy query token or the BFF session cookie."""
+    settings = _settings_from_request(request)
+    if token:
+        if settings is None:
+            raise HTTPException(
+                status_code=HTTP_401_UNAUTHORIZED,
+                detail="Invalid or expired token",
+            )
+        try:
+            return decode_jwt(token, settings.JWT_SECRET_KEY)
+        except Exception:
+            raise HTTPException(
+                status_code=HTTP_401_UNAUTHORIZED,
+                detail="Invalid or expired token",
+            )
+    if settings is None:
+        return None
+    session = await _resolve_admin_session(request, None, settings)
+    if session is None:
+        return None
+    return await _decode_oidc_token(str(session["access_token"]), settings)
+
+
+def get_jwt_username(claims: dict | None) -> str | None:
+    """Username used by user-facing routes.
+
+    OIDC access tokens carry an immutable UUID `sub`; `preferred_username` is
+    the human-readable name the legacy routes expect.
+    """
+    if not claims:
+        return None
+    preferred = claims.get("preferred_username")
+    if isinstance(preferred, str) and preferred:
+        return preferred
+    sub = claims.get("sub")
+    return sub if isinstance(sub, str) else None
+
 
 def is_authenticated(claims: dict | None) -> bool:
     return claims is not None and claims.get("sub") is not None

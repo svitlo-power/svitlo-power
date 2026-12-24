@@ -28,6 +28,10 @@ class TestAuthorizationRoute:
         app = FastAPI()
         register(app)
 
+        mock_injector = MagicMock()
+        mock_injector.get = MagicMock(return_value=MagicMock())
+        app.state.injector = mock_injector
+
         client = TestClient(app)
         response = client.get("/api/auth/profile")
         assert response.status_code == 401

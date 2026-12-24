@@ -9,7 +9,7 @@ from app.routes.identity_api import call_identity
 from app.services.authorization import AuthorizationService
 from app.settings import Settings
 from app.utils import get_client_ip
-from app.utils.jwt_dependencies import jwt_refresh_required, jwt_required
+from app.utils.jwt_dependencies import get_jwt_username, jwt_refresh_required, jwt_required
 from shared.features import FeatureFlag, feature_flags
 
 class LoginRequest(BaseModel):
@@ -61,7 +61,7 @@ def register(app: FastAPI):
         authorization: AuthorizationService = Injected(AuthorizationService),
         settings: Settings = Injected(Settings),
     ):
-        user_name = claims["sub"]
+        user_name = get_jwt_username(claims) or claims["sub"]
         encoded_user_name = quote(user_name, safe="")
         if feature_flags.is_enabled(FeatureFlag.USERS_VIA_IDENTITY):
             user = await call_identity(

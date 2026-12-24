@@ -46,11 +46,9 @@ _FORWARD_REQUEST_HEADERS = {
 
 
 def _upstream_path(path: str) -> str:
-    # oidc-provider routes include the issuer mount path (/api/identity/...),
-    # while the Nest interaction controller is mounted at /interaction.
-    if path == "interaction" or path.startswith("interaction/"):
-        return f"/{path}"
-    return f"/api/identity/{path}"
+    # Identity is configured with a root issuer; the BFF owns the public
+    # /api/identity proxy prefix and forwards to the internal root paths.
+    return f"/{path}"
 
 
 def _response_headers(upstream: aiohttp.ClientResponse) -> list[tuple[bytes, bytes]]:

@@ -60,9 +60,8 @@ export class OidcService implements OnModuleInit {
     const adapter = createMongoOidcAdapter(this.payloadStore);
     const config = this.config;
     const usersRepo = this.users;
-    // The browser reaches Identity through the admin host/BFF at the issuer
-    // path, so interaction URLs must carry the same mount path.
-    const issuerPath = new URL(config.issuer).pathname.replace(/\/+$/, "");
+    // The browser reaches Identity through the admin host/BFF proxy prefix.
+    const interactionBase = config.proxyPath;
 
     const oidcConfiguration: Configuration = {
       adapter,
@@ -91,6 +90,16 @@ export class OidcService implements OnModuleInit {
         "domain:write",
         APP_BACKEND_PROCESSING_SCOPE,
       ],
+      extraTokenClaims: async (_ctx, token) => {
+        const accountId = "accountId" in token ? token.accountId : undefined;
+        if (!accountId) return undefined;
+        const user = await usersRepo.findBySub(accountId);
+        if (!user) return undefined;
+        return {
+          preferred_username: user.name,
+          name: user.name,
+        };
+      },
       ttl: {
         AccessToken: config.accessTokenTtlSeconds,
         ClientCredentials: config.accessTokenTtlSeconds,
@@ -129,7 +138,7 @@ export class OidcService implements OnModuleInit {
       },
       interactions: {
         url: (_ctx, interaction) =>
-          `${issuerPath}/interaction/${interaction.uid}`,
+          `${interactionBase}/interaction/${interaction.uid}`,
       },
       findAccount: async (_ctx, sub: string): Promise<Account | undefined> => {
         const user = await usersRepo.findBySub(sub);

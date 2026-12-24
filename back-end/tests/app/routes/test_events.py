@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.routes.events import register
-from app.utils.jwt_dependencies import get_jwt_from_query
+from app.utils.jwt_dependencies import get_optional_auth_claims
 
 
 class TestEventsRoute:
@@ -52,7 +52,7 @@ class TestEventsRoute:
         mock_injector.get = MagicMock(return_value=mock_events)
         app.state.injector = mock_injector
 
-        app.dependency_overrides[get_jwt_from_query] = lambda: {"sub": "testuser"}
+        app.dependency_overrides[get_optional_auth_claims] = lambda: {"sub": "testuser"}
 
         client = TestClient(app)
         from shared.bounded_queue import BoundedQueue
@@ -76,7 +76,7 @@ class TestEventsRoute:
         mock_injector.get = MagicMock(return_value=mock_events)
         app.state.injector = mock_injector
 
-        app.dependency_overrides[get_jwt_from_query] = lambda: None
+        app.dependency_overrides[get_optional_auth_claims] = lambda: None
 
         client = TestClient(app)
         from shared.bounded_queue import BoundedQueue
@@ -106,7 +106,7 @@ class TestEventsRoute:
         mock_injector.get = MagicMock(return_value=mock_events)
         app.state.injector = mock_injector
 
-        app.dependency_overrides[get_jwt_from_query] = lambda: None
+        app.dependency_overrides[get_optional_auth_claims] = lambda: None
 
         client = TestClient(app)
         from shared.bounded_queue import BoundedQueue
@@ -136,7 +136,7 @@ class TestEventsRoute:
         mock_injector.get = MagicMock(return_value=mock_events)
         app.state.injector = mock_injector
 
-        app.dependency_overrides[get_jwt_from_query] = lambda: None
+        app.dependency_overrides[get_optional_auth_claims] = lambda: None
 
         client = TestClient(app)
         from shared.bounded_queue import BoundedQueue
@@ -166,7 +166,7 @@ class TestEventsRoute:
         mock_injector.get = MagicMock(return_value=mock_events)
         app.state.injector = mock_injector
 
-        app.dependency_overrides[get_jwt_from_query] = lambda: None
+        app.dependency_overrides[get_optional_auth_claims] = lambda: None
 
         client = TestClient(app)
         from shared.bounded_queue import BoundedQueue

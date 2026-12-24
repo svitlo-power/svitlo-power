@@ -67,6 +67,8 @@ export interface IdentityConfiguration {
   mongoUri: string;
   mongoDatabase: string;
   issuer: string;
+  /** Public browser-facing path prefix relayed by the Admin BFF. */
+  proxyPath: string;
   logLevel: string;
   prettyLogs: boolean;
   cookieKeys: string[];
@@ -172,6 +174,7 @@ export const identityConfig = registerAs(
         "mongodb://127.0.0.1:27017/svitlo_power_identity",
       mongoDatabase: process.env.IDENTITY_MONGO_DB ?? "svitlo_power_identity",
       issuer: process.env.IDENTITY_ISSUER ?? `http://127.0.0.1:${port}`,
+      proxyPath: (process.env.IDENTITY_PROXY_PATH ?? "").replace(/\/+$/, ""),
       logLevel: resolveLogLevel(
         process.env,
         process.env.IDENTITY_LOG_LEVEL ?? "info",
