@@ -2,7 +2,11 @@ import { Inject, Injectable, OnModuleInit } from "@nestjs/common";
 import { ConfigType } from "@nestjs/config";
 import { APP_BACKEND_PROCESSING_SCOPE } from "@svitlo-power/shared-typescript";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import Provider, { type Account, type Configuration } from "oidc-provider";
+import Provider, {
+  interactionPolicy,
+  type Account,
+  type Configuration,
+} from "oidc-provider";
 import type { JWK } from "jose";
 import { identityConfig } from "../config/identity.config.js";
 import { UsersRepository } from "../database/repositories/users.repository.js";
@@ -62,6 +66,9 @@ export class OidcService implements OnModuleInit {
     const usersRepo = this.users;
     // The browser reaches Identity through the admin host/BFF proxy prefix.
     const interactionBase = config.proxyPath;
+    // The Admin UI handles login only; first-party admin consent is implicit.
+    const policy = interactionPolicy.base();
+    policy.remove("consent");
 
     const oidcConfiguration: Configuration = {
       adapter,
@@ -137,8 +144,26 @@ export class OidcService implements OnModuleInit {
         },
       },
       interactions: {
+        policy,
         url: (_ctx, interaction) =>
           `${interactionBase}/interaction/${interaction.uid}`,
+      },
+      loadExistingGrant: async (ctx) => {
+        const client = ctx.oidc.client;
+        const accountId =
+          ctx.oidc.session?.accountId ?? ctx.oidc.result?.login?.accountId;
+        if (!client || !accountId) return undefined;
+        const grant = new ctx.oidc.provider.Grant({
+          accountId,
+          clientId: client.clientId,
+        });
+        grant.addOIDCScope("openid profile email offline_access");
+        grant.addResourceScope(
+          PROCESSING_RESOURCE_URI,
+          "domain:read domain:write",
+        );
+        await grant.save();
+        return grant;
       },
       findAccount: async (_ctx, sub: string): Promise<Account | undefined> => {
         const user = await usersRepo.findBySub(sub);

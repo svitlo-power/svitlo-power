@@ -25,8 +25,10 @@ export const LoginPage: FC = () => {
   const { setLoading } = useLoading();
   const { t } = useTranslation();
 
-  const returnUrl =
-    new URLSearchParams(location.search).get("returnUrl") || "/";
+  const searchParams = new URLSearchParams(location.search);
+  const returnUrl = searchParams.get("returnUrl") || "/";
+  const oidcInteraction = searchParams.get("oidcInteraction");
+  const oidcError = searchParams.get("oidcError");
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -65,6 +67,41 @@ export const LoginPage: FC = () => {
       validationSchema: loginSchema,
       errorFormatter: (error) => t(error),
     });
+
+  if (oidcEnabled && oidcInteraction) {
+    const action = `/api/identity/interaction/${encodeURIComponent(
+      oidcInteraction,
+    )}/login`;
+    return (
+      <form method="post" action={action}>
+        <TextInput
+          name="username"
+          placeholder={t("userName")}
+          required
+          autoComplete="username"
+          radius="md"
+          leftSection={<FontAwesomeIcon icon={"user-md"} />}
+        />
+        <PasswordInput
+          name="password"
+          placeholder={t("password")}
+          required
+          autoComplete="current-password"
+          mt="md"
+          radius="md"
+          leftSection={<FontAwesomeIcon icon={"key"} />}
+        />
+        <ErrorMessage
+          content={oidcError ? t("error.invalidLoginOrPassword") : undefined}
+          ta="center"
+          size="sm"
+        />
+        <Button type="submit" fullWidth mt="xl" radius="md">
+          {t("logIn")}
+        </Button>
+      </form>
+    );
+  }
 
   if (oidcEnabled) {
     const startOidcLogin = () => {

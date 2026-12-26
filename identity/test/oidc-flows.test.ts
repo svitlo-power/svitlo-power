@@ -402,15 +402,7 @@ describe("OIDC integration flows (Discovery, JWKS, PKCE, Client Credentials, Tok
     const interactionPath = authRes.headers.get("location")!;
     assert.match(interactionPath, /^\/interaction\//);
 
-    // Step 2: GET login form
-    const formRes = await fetch(`${baseUrl}${interactionPath}`, {
-      headers: { Cookie: jar.header() },
-    });
-    jar.store(formRes);
-    assert.equal(formRes.status, 200);
-    assert.match(await formRes.text(), /Sign in/);
-
-    // Step 3: POST login credentials
+    // Step 2: POST login credentials through the Admin UI/BFF
     let nextRes = await fetch(`${baseUrl}${interactionPath}/login`, {
       method: "POST",
       headers: {
@@ -536,11 +528,6 @@ describe("OIDC integration flows (Discovery, JWKS, PKCE, Client Credentials, Tok
       jar.store(authRes);
       assert.equal(authRes.status, 303);
       const interactionPath = authRes.headers.get("location")!;
-      const formRes = await fetch(`${baseUrl}${interactionPath}`, {
-        headers: { Cookie: jar.header() },
-      });
-      jar.store(formRes);
-      assert.equal(formRes.status, 200);
 
       const loginRes = await fetch(`${baseUrl}${interactionPath}/login`, {
         method: "POST",
@@ -554,7 +541,11 @@ describe("OIDC integration flows (Discovery, JWKS, PKCE, Client Credentials, Tok
         }),
         redirect: "manual",
       });
-      assert.equal(loginRes.status, 401);
+      assert.equal(loginRes.status, 303);
+      assert.match(
+        loginRes.headers.get("location") ?? "",
+        /oidcError=invalid_credentials/,
+      );
       assert.equal(loginEvents.length, priorLoginCount);
     } finally {
       testUser.isReporter = false;

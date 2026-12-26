@@ -9,11 +9,11 @@ from __future__ import annotations
 
 import logging
 import re
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 import aiohttp
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import Response
+from fastapi.responses import RedirectResponse, Response
 from fastapi_injector import Injected
 
 from app.settings import Settings
@@ -115,6 +115,17 @@ def register(app: FastAPI):
         first_segment = path.split("/", 1)[0]
         if first_segment not in _ALLOWED_PREFIXES:
             raise HTTPException(status_code=404, detail="Not found")
+
+        # Identity has no login UI. Its interaction URL is owned by the Admin
+        # UI; credentials are posted back through the BFF relay below.
+        if request.method == "GET" and path.startswith("interaction/"):
+            parts = path.split("/")
+            if len(parts) == 2 and parts[1]:
+                interaction_uid = quote(parts[1], safe="")
+                return RedirectResponse(
+                    url=f"/login?oidcInteraction={interaction_uid}",
+                    status_code=302,
+                )
 
         base_url = (settings.IDENTITY_API_URL or "").strip().rstrip("/")
         if not base_url:

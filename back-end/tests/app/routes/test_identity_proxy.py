@@ -81,6 +81,26 @@ async def test_relay_requires_feature_flag():
 
 
 @pytest.mark.asyncio
+async def test_relay_redirects_interaction_to_admin_ui_login():
+    feature_flags.set_enabled(FeatureFlag.ADMIN_UI_OIDC_ENABLED, True)
+    try:
+        transport = httpx.ASGITransport(app=_app(_settings()))
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://admin.test"
+        ) as client:
+            response = await client.get(
+                "/api/identity/interaction/uid-1",
+                follow_redirects=False,
+            )
+    finally:
+        feature_flags.set_enabled(FeatureFlag.ADMIN_UI_OIDC_ENABLED, False)
+    assert response.status_code == 302
+    assert response.headers["location"] == (
+        "/login?oidcInteraction=uid-1"
+    )
+
+
+@pytest.mark.asyncio
 async def test_relay_refuses_internal_identity_api():
     feature_flags.set_enabled(FeatureFlag.ADMIN_UI_OIDC_ENABLED, True)
     try:

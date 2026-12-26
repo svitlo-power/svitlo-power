@@ -180,12 +180,12 @@ async function resolveSubjectToken(
           typeof payload.sub === "string" &&
           payload.sub.length > 0 &&
           typeof payload.client_id === "string" &&
-          typeof payload.scope === "string" &&
           typeof payload.exp === "number"
         ) {
           return {
             accountId: payload.sub,
-            scope: payload.scope,
+            scope:
+              typeof payload.scope === "string" ? payload.scope : undefined,
           };
         }
       } catch {
