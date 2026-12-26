@@ -8,6 +8,7 @@ from urllib.parse import quote
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi_injector import Injected
+from pydantic import BaseModel, Field
 
 from app.services.admin_oidc import (
     AdminOidcInvalidStateError,
@@ -24,6 +25,11 @@ from shared.features import FeatureFlag, feature_flags
 logger = logging.getLogger(__name__)
 
 _SESSION_COOKIE_PATH = "/"
+
+
+class OidcLoginRequest(BaseModel):
+    user_name: str = Field(alias="userName")
+    password: str
 
 
 def _require_enabled() -> None:
@@ -85,6 +91,31 @@ def register(app: FastAPI):
             "csrfToken": session.get("csrf_token"),
             "sub": session.get("sub"),
         }
+
+    @app.post("/api/auth/oidc/login")
+    async def oidc_password_login(
+        body: OidcLoginRequest,
+        settings: Settings = Injected(Settings),
+    ):
+        _require_enabled()
+        service = build_service(settings)
+        try:
+            session_id, _session = await service.authenticate_password(
+                body.user_name, body.password
+            )
+        except AdminOidcTokenError as error:
+            raise HTTPException(
+                status_code=401, detail="Invalid user name or password"
+            ) from error
+        except AdminOidcInvalidStateError as error:
+            raise HTTPException(status_code=502, detail=str(error)) from error
+        except AdminOidcNotConfiguredError as error:
+            raise HTTPException(status_code=503, detail=str(error)) from error
+        except AdminOidcUnavailableError as error:
+            raise HTTPException(status_code=502, detail=str(error)) from error
+        response = JSONResponse({"success": True})
+        _set_session_cookie(response, settings, session_id)
+        return response
 
     @app.get("/api/auth/oidc/login")
     async def oidc_login(

@@ -10,7 +10,7 @@ import secrets
 import time
 from dataclasses import dataclass
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
 import aiohttp
 import jwt
@@ -224,6 +224,155 @@ class AdminOidcService:
             session,
             _sanitize_return_url(state_record.get("return_url")),
         )
+
+    async def authenticate_password(
+        self, username: str, password: str
+    ) -> tuple[str, dict[str, Any]]:
+        """Run the OIDC code flow server-side for an inline Admin UI login.
+
+        The browser never leaves the Admin UI and never sees Identity's
+        interaction page; Identity's own cookies stay in this short-lived
+        server-side HTTP session.
+        """
+        self._require_configured()
+        state = secrets.token_urlsafe(32)
+        nonce = secrets.token_urlsafe(32)
+        code_verifier = secrets.token_urlsafe(64)
+        params = urlencode(
+            {
+                "response_type": "code",
+                "client_id": self.client_id,
+                "redirect_uri": self.callback_url,
+                "scope": self._settings.ADMIN_UI_OIDC_SCOPE,
+                "state": state,
+                "nonce": nonce,
+                "code_challenge": _pkce_challenge(code_verifier),
+                "code_challenge_method": "S256",
+            }
+        )
+        auth_url = f"{self.identity_api_url}/auth?{params}"
+        timeout = aiohttp.ClientTimeout(
+            total=float(self._settings.INTERNAL_API_TIMEOUT_SECONDS)
+        )
+        callback_path = urlsplit(self.callback_url).path
+
+        try:
+            async with aiohttp.ClientSession(timeout=timeout) as http:
+                cookies: dict[str, str] = {}
+
+                def remember_cookies(response: aiohttp.ClientResponse) -> None:
+                    for name, morsel in response.cookies.items():
+                        cookies[name] = morsel.value
+
+                def cookie_headers() -> dict[str, str]:
+                    if not cookies:
+                        return {}
+                    return {
+                        "Cookie": "; ".join(
+                            f"{name}={value}"
+                            for name, value in cookies.items()
+                        )
+                    }
+
+                auth_response = await http.get(auth_url, allow_redirects=False)
+                remember_cookies(auth_response)
+                if auth_response.status not in (302, 303):
+                    raise AdminOidcUnavailableError(
+                        "Identity authorization endpoint failed"
+                    )
+                interaction_location = auth_response.headers.get("Location", "")
+                interaction_parts = [
+                    part
+                    for part in urlsplit(interaction_location).path.split("/")
+                    if part
+                ]
+                if (
+                    "interaction" not in interaction_parts
+                    or not interaction_parts
+                ):
+                    raise AdminOidcUnavailableError(
+                        "Identity did not return an interaction"
+                    )
+                uid = interaction_parts[-1]
+                login_response = await http.post(
+                    f"{self.identity_api_url}/interaction/"
+                    f"{quote(uid, safe='')}/login",
+                    data={"username": username, "password": password},
+                    headers=cookie_headers(),
+                    allow_redirects=False,
+                )
+                remember_cookies(login_response)
+                if login_response.status not in (302, 303):
+                    raise AdminOidcTokenError("invalid_credentials")
+                next_location = login_response.headers.get("Location", "")
+                if "oidcError=" in next_location:
+                    raise AdminOidcTokenError("invalid_credentials")
+
+                code: str | None = None
+                for _ in range(8):
+                    parsed = urlsplit(next_location)
+                    if parsed.path == callback_path:
+                        query = parse_qs(parsed.query)
+                        if "error" in query:
+                            raise AdminOidcTokenError(
+                                query["error"][0] or "authorization_failed"
+                            )
+                        if query.get("state", [None])[0] != state:
+                            raise AdminOidcInvalidStateError(
+                                "Invalid OIDC state"
+                            )
+                        code = query.get("code", [None])[0]
+                        if not code:
+                            raise AdminOidcTokenError(
+                                "Missing authorization code"
+                            )
+                        break
+                    target_path = parsed.path
+                    if target_path.startswith("/api/identity/"):
+                        target_path = target_path[len("/api/identity"):]
+                    target = f"{self.identity_api_url}{target_path}"
+                    if parsed.query:
+                        target = f"{target}?{parsed.query}"
+                    follow = await http.get(
+                        target,
+                        headers=cookie_headers(),
+                        allow_redirects=False,
+                    )
+                    remember_cookies(follow)
+                    if follow.status not in (302, 303):
+                        raise AdminOidcUnavailableError(
+                            "Identity authorization flow failed"
+                        )
+                    next_location = follow.headers.get("Location", "")
+                if not code:
+                    raise AdminOidcUnavailableError(
+                        "Identity authorization flow did not complete"
+                    )
+        except (aiohttp.ClientError, TimeoutError) as error:
+            raise AdminOidcUnavailableError(
+                "Identity Service is unavailable"
+            ) from error
+
+        tokens = await self._token_request(
+            {
+                "grant_type": "authorization_code",
+                "code": code,
+                "redirect_uri": self.callback_url,
+                "code_verifier": code_verifier,
+            }
+        )
+        session = {
+            "access_token": tokens.access_token,
+            "refresh_token": tokens.refresh_token,
+            "id_token": tokens.id_token,
+            "expires_at": tokens.expires_at,
+            "sub": tokens.sub,
+            "csrf_token": secrets.token_urlsafe(32),
+            "created_at": time.time(),
+        }
+        session_id = secrets.token_urlsafe(32)
+        await self._store_session(session_id, session)
+        return session_id, session
 
     # -- sessions ---------------------------------------------------------
 

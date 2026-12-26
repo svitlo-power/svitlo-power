@@ -144,6 +144,23 @@ export type LoginResponse = BaseResponse &
     detail?: string;
   };
 
+export const loginOidc = createAsyncThunk<void, LoginRequest>(
+  "auth/loginOidc",
+  async (request, { dispatch, rejectWithValue }) => {
+    try {
+      await apiClient.post("/auth/oidc/login", request);
+      await dispatch(fetchOidcSession()).unwrap();
+    } catch (error: unknown) {
+      if (error instanceof AxiosError) {
+        return rejectWithValue(
+          error.response?.data?.detail || "Invalid user name or password",
+        );
+      }
+      return rejectWithValue(getErrorMessage(error));
+    }
+  },
+);
+
 export const login = createAsyncThunk<LoginResponse, LoginRequest>(
   "auth/login",
   async (request, { fulfillWithValue, rejectWithValue }) => {

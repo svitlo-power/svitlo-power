@@ -4,6 +4,7 @@ import {
   fetchOidcSession,
   fetchProfile,
   login,
+  loginOidc,
   LoginResponse,
 } from "../thunks";
 import { getAccessToken, getRefreshToken } from "../../utils/tokenStorage";
@@ -111,6 +112,19 @@ export const authSlice = createSlice({
         state.loading = false;
         state.oidcChecked = true;
         state.authenticated = false;
+      });
+    builder
+      .addCase(loginOidc.pending, (state) => {
+        state.loading = true;
+        state.error = undefined;
+      })
+      .addCase(loginOidc.fulfilled, (state) => {
+        state.loading = false;
+        state.error = undefined;
+      })
+      .addCase(loginOidc.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload as string;
       });
   },
 });

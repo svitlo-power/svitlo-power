@@ -1,5 +1,5 @@
 import { FC, useEffect } from "react";
-import { login } from "../stores/thunks";
+import { login, loginOidc } from "../stores/thunks";
 import { useAppDispatch, useAppSelector } from "../stores/store";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Button, PasswordInput, TextInput } from "@mantine/core";
@@ -27,8 +27,6 @@ export const LoginPage: FC = () => {
 
   const searchParams = new URLSearchParams(location.search);
   const returnUrl = searchParams.get("returnUrl") || "/";
-  const oidcInteraction = searchParams.get("oidcInteraction");
-  const oidcError = searchParams.get("oidcError");
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -49,12 +47,11 @@ export const LoginPage: FC = () => {
   }, [loading, setLoading]);
 
   const changePassword = async (data: LoginType) => {
-    dispatch(
-      login({
-        userName: data.userName,
-        password: data.password,
-      }),
-    );
+    if (oidcEnabled) {
+      dispatch(loginOidc(data));
+    } else {
+      dispatch(login(data));
+    }
   };
 
   const { handleFormSubmit, registerControl, isValid } =
@@ -67,59 +64,6 @@ export const LoginPage: FC = () => {
       validationSchema: loginSchema,
       errorFormatter: (error) => t(error),
     });
-
-  if (oidcEnabled && oidcInteraction) {
-    const action = `/api/identity/interaction/${encodeURIComponent(
-      oidcInteraction,
-    )}/login`;
-    return (
-      <form method="post" action={action}>
-        <TextInput
-          name="username"
-          placeholder={t("userName")}
-          required
-          autoComplete="username"
-          radius="md"
-          leftSection={<FontAwesomeIcon icon={"user-md"} />}
-        />
-        <PasswordInput
-          name="password"
-          placeholder={t("password")}
-          required
-          autoComplete="current-password"
-          mt="md"
-          radius="md"
-          leftSection={<FontAwesomeIcon icon={"key"} />}
-        />
-        <ErrorMessage
-          content={oidcError ? t("error.invalidLoginOrPassword") : undefined}
-          ta="center"
-          size="sm"
-        />
-        <Button type="submit" fullWidth mt="xl" radius="md">
-          {t("logIn")}
-        </Button>
-      </form>
-    );
-  }
-
-  if (oidcEnabled) {
-    const startOidcLogin = () => {
-      const encoded = encodeURIComponent(returnUrl);
-      window.location.assign(`/api/auth/oidc/login?returnUrl=${encoded}`);
-    };
-    return (
-      <Button
-        type="button"
-        fullWidth
-        mt="xl"
-        radius="md"
-        onClick={startOidcLogin}
-      >
-        {t("logIn")}
-      </Button>
-    );
-  }
 
   return (
     <form onSubmit={handleFormSubmit}>
