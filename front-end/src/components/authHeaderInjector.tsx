@@ -51,6 +51,25 @@ export const AuthHeaderInjector: FC = () => {
     const responseInterceptor = apiClient.interceptors.response.use(
       (response) => response,
       async (error) => {
+        if (
+          oidcEnabled &&
+          error.response?.status === 403 &&
+          !error.config?._csrfRetry
+        ) {
+          try {
+            const session = await apiClient.get<{ csrfToken?: string }>(
+              "/auth/oidc/session",
+            );
+            const freshToken = session.data?.csrfToken;
+            if (freshToken && error.config?.headers) {
+              error.config._csrfRetry = true;
+              error.config.headers["X-CSRF-Token"] = freshToken;
+              return apiClient.request(error.config);
+            }
+          } catch {
+            // Fall through to the normal 403 error.
+          }
+        }
         if (error.response && error.response.status === 401) {
           if (oidcEnabled) {
             dispatch(resetAuthData());

@@ -111,7 +111,7 @@ export const authSlice = createSlice({
       .addCase(fetchOidcSession.rejected, (state) => {
         state.loading = false;
         state.oidcChecked = true;
-        state.authenticated = false;
+        // Transient session/network errors must not log out a valid admin.
       });
     builder
       .addCase(loginOidc.pending, (state) => {

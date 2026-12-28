@@ -297,20 +297,58 @@ def is_authenticated(claims: dict | None) -> bool:
 def get_identity(claims: dict | None):
     return claims.get("sub") if claims else None
 
-def get_current_jwt_optional(
+async def get_current_jwt_optional(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(security_optional),
-    settings: Settings = Injected(Settings),
-):
-    """Optional JWT verification - returns None if no token provided, 
-    but validates the token if one is present."""
-    if credentials is None:
-        return None
-    
-    token = credentials.credentials
+) -> AsyncIterator[dict | None]:
+    """Optional authentication for public endpoints.
+
+    Returns None for anonymous requests, but validates a bearer token or the
+    admin BFF session cookie when present.
+    """
+    settings = _settings_from_request(request)
+    token = credentials.credentials if credentials is not None else None
+    if token is None and settings is not None:
+        session = await _resolve_admin_session(request, None, settings)
+        if session is not None:
+            token = str(session["access_token"])
+    if not token:
+        yield None
+        return
+    if settings is None:
+        raise _invalid_token()
+
     try:
-        return decode_jwt(token, settings.JWT_SECRET_KEY)
-    except InvalidTokenError:
-        raise HTTPException(
-            status_code=HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired JWT token"
+        unverified = jwt.decode(
+            token,
+            options={
+                "verify_signature": False,
+                "verify_exp": False,
+                "verify_aud": False,
+                "verify_iss": False,
+                "verify_nbf": False,
+                "verify_iat": False,
+                "verify_sub": False,
+                "verify_jti": False,
+            },
+            algorithms=["RS256", "HS256"],
         )
+    except PyJWTError:
+        unverified = {}
+
+    issuer = unverified.get("iss")
+    if issuer:
+        if not feature_flags.is_enabled(FeatureFlag.ADMIN_UI_OIDC_ENABLED):
+            raise _invalid_token()
+        claims = await _decode_oidc_token(token, settings)
+        context_token = oidc_subject_token.set(token)
+    else:
+        try:
+            claims = decode_jwt(token, settings.JWT_SECRET_KEY)
+        except InvalidTokenError as error:
+            raise _invalid_token() from error
+        context_token = oidc_subject_token.set(None)
+    try:
+        yield claims
+    finally:
+        oidc_subject_token.reset(context_token)

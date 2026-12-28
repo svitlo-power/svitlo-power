@@ -18,7 +18,9 @@ import {
   type IdentityUserRecord,
   type UserListFilters,
 } from "../database/repositories/users.repository.js";
+import { hashPassword } from "../oidc/password.js";
 import type {
+  ChangePasswordRequestDto,
   RecordLoginRequestDto,
   SaveUserRequestDto,
 } from "./internal-users.dto.js";
@@ -70,6 +72,59 @@ export class InternalUsersService {
         report_mode: body.isReporter ? (body.reportMode ?? null) : null,
       });
       return { id: user.id, resetToken: reset?.token ?? null };
+    } catch (error) {
+      if (isDuplicateKeyError(error)) {
+        throw new ConflictException("User name already exists");
+      }
+      throw error;
+    }
+  }
+
+  async startPasswordReset(name: string, hours = 3) {
+    const user = await this.users.findActiveByName(name);
+    if (!user) throw new NotFoundException("User not found");
+    const reset = createPasswordResetToken(hours);
+    if (
+      !(await this.users.setPasswordResetToken(
+        user.name,
+        reset.token,
+        reset.expiresAt,
+      ))
+    ) {
+      throw new NotFoundException("User not found");
+    }
+    return { resetToken: reset.token };
+  }
+
+  async cancelPasswordReset(name: string) {
+    if (!(await this.users.clearPasswordResetToken(name))) {
+      throw new NotFoundException("User not found");
+    }
+    return { success: true };
+  }
+
+  async changePassword(body: ChangePasswordRequestDto) {
+    const user = await this.users.findByResetToken(body.resetToken);
+    if (!user) throw new NotFoundException("Cannot find user");
+    const expiration = user.resetTokenExpiration;
+    if (!expiration || expiration.getTime() < Date.now()) {
+      await this.users.clearPasswordResetToken(user.name);
+      throw new BadRequestException("Invalid token");
+    }
+    const hashed = await hashPassword(body.newPassword);
+    const updated = await this.users.changePasswordByResetToken(
+      body.resetToken,
+      hashed,
+    );
+    if (!updated) throw new BadRequestException("Invalid token");
+    return { success: true };
+  }
+
+  async renameUser(id: string, name: string) {
+    try {
+      const updated = await this.users.renameUser(id, name);
+      if (!updated) throw new NotFoundException("User not found");
+      return { success: true, id: updated.id };
     } catch (error) {
       if (isDuplicateKeyError(error)) {
         throw new ConflictException("User name already exists");
@@ -176,10 +231,10 @@ function toSafeUser(user: IdentityUserRecord) {
   };
 }
 
-function createPasswordResetToken() {
+function createPasswordResetToken(hours = 3) {
   return {
     token: randomBytes(48).toString("base64url"),
-    expiresAt: new Date(Date.now() + 3 * 60 * 60 * 1000),
+    expiresAt: new Date(Date.now() + hours * 60 * 60 * 1000),
   };
 }
 

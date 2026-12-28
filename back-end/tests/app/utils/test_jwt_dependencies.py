@@ -433,7 +433,9 @@ class TestGetIdentity:
 class TestGetCurrentJwtOptional:
     @pytest.mark.asyncio
     async def test_none_credentials_returns_none(self, mock_settings):
-        result = get_current_jwt_optional(None, mock_settings)
+        result = await dependency_result(
+            get_current_jwt_optional(_request(mock_settings), None)
+        )
         assert result is None
 
     @pytest.mark.asyncio
@@ -446,12 +448,16 @@ class TestGetCurrentJwtOptional:
             secret_key=mock_settings.JWT_SECRET_KEY,
         )
         credentials = HTTPAuthorizationCredentials(scheme="Bearer", credentials=token)
-        result = get_current_jwt_optional(credentials, mock_settings)
+        result = await dependency_result(
+            get_current_jwt_optional(_request(mock_settings), credentials)
+        )
         assert result["sub"] == "testuser"
 
     @pytest.mark.asyncio
     async def test_invalid_token_raises_401(self, mock_settings):
         credentials = HTTPAuthorizationCredentials(scheme="Bearer", credentials="invalid")
         with pytest.raises(HTTPException) as exc_info:
-            await get_current_jwt_optional(credentials, mock_settings)
+            await dependency_result(
+                get_current_jwt_optional(_request(mock_settings), credentials)
+            )
         assert exc_info.value.status_code == HTTP_401_UNAUTHORIZED

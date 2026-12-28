@@ -102,7 +102,18 @@ def register(app: FastAPI):
         body: SaveProfileRequest,
         _=Depends(jwt_required),
         authorization: AuthorizationService = Injected(AuthorizationService),
+        settings: Settings = Injected(Settings),
     ):
+        if feature_flags.is_enabled(FeatureFlag.USERS_VIA_IDENTITY):
+            await call_identity(
+                settings,
+                "auth.rename",
+                lambda client: client.put(
+                    f"/internal/v1/users/{body.user_id}/name",
+                    {"name": body.user_name},
+                ),
+            )
+            return {"success": True}
         await authorization.rename_user(body.user_id, body.user_name)
         return {"success": True }
 
@@ -110,8 +121,23 @@ def register(app: FastAPI):
     async def start_password_change(
         body: StartPasswordChangeRequest,
         _=Depends(jwt_required),
-        authorization: AuthorizationService = Injected(AuthorizationService)
+        authorization: AuthorizationService = Injected(AuthorizationService),
+        settings: Settings = Injected(Settings),
     ):
+        if feature_flags.is_enabled(FeatureFlag.USERS_VIA_IDENTITY):
+            encoded = quote(body.user_name, safe="")
+            result = await call_identity(
+                settings,
+                "auth.startPasswordChange",
+                lambda client: client.post(
+                    f"/internal/v1/users/by-name/{encoded}/password-reset",
+                    {"hours": 2.5},
+                ),
+            )
+            return {
+                "success": True,
+                "resetToken": result["resetToken"],
+            }
         try:
             token = await authorization.start_change_password(body.user_name, hours=2.5)
             return {"success": True, "resetToken": token}
@@ -122,8 +148,19 @@ def register(app: FastAPI):
     async def cancel_password_change(
         body: CancelPasswordChangeRequest,
         _=Depends(jwt_required),
-        authorization: AuthorizationService = Injected(AuthorizationService)
+        authorization: AuthorizationService = Injected(AuthorizationService),
+        settings: Settings = Injected(Settings),
     ):
+        if feature_flags.is_enabled(FeatureFlag.USERS_VIA_IDENTITY):
+            encoded = quote(body.user_name, safe="")
+            await call_identity(
+                settings,
+                "auth.cancelPasswordChange",
+                lambda client: client.delete(
+                    f"/internal/v1/users/by-name/{encoded}/password-reset"
+                ),
+            )
+            return {"success": True}
         try:
             await authorization.cancel_change_password(body.user_name)
             return {"success": True}
@@ -133,10 +170,29 @@ def register(app: FastAPI):
     @app.post("/api/auth/changePassword")
     async def change_password(
         body: ChangePasswordRequest,
-        authorization: AuthorizationService = Injected(AuthorizationService)
+        authorization: AuthorizationService = Injected(AuthorizationService),
+        settings: Settings = Injected(Settings),
     ):
         if not body.reset_token or not body.new_password:
             raise HTTPException(status_code=400, detail="Invalid request")
+        if feature_flags.is_enabled(FeatureFlag.USERS_VIA_IDENTITY):
+            try:
+                await call_identity(
+                    settings,
+                    "auth.changePassword",
+                    lambda client: client.post(
+                        "/internal/v1/password-reset/change",
+                        {
+                            "resetToken": body.reset_token,
+                            "newPassword": body.new_password,
+                        },
+                    ),
+                )
+            except HTTPException as error:
+                if error.status_code == 400:
+                    raise HTTPException(status_code=401, detail=error.detail)
+                raise
+            return {"success": True}
         try:
             await authorization.change_password(body.reset_token, body.new_password)
             return {"success": True}

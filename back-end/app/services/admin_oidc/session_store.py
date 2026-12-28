@@ -13,6 +13,14 @@ class AdminOidcStore(Protocol):
 
     async def set(self, key: str, value: str, ttl_seconds: int) -> None: ...
 
+    async def set_if_exists(
+        self, key: str, value: str, ttl_seconds: int
+    ) -> bool: ...
+
+    async def set_if_absent(
+        self, key: str, value: str, ttl_seconds: int
+    ) -> bool: ...
+
     async def delete(self, key: str) -> None: ...
 
 
@@ -25,6 +33,22 @@ class RedisAdminOidcStore:
 
     async def set(self, key: str, value: str, ttl_seconds: int) -> None:
         await self._client.set(key, value, ex=ttl_seconds)
+
+    async def set_if_exists(
+        self, key: str, value: str, ttl_seconds: int
+    ) -> bool:
+        result = await self._client.set(
+            key, value, ex=ttl_seconds, xx=True
+        )
+        return bool(result)
+
+    async def set_if_absent(
+        self, key: str, value: str, ttl_seconds: int
+    ) -> bool:
+        result = await self._client.set(
+            key, value, ex=ttl_seconds, nx=True
+        )
+        return bool(result)
 
     async def delete(self, key: str) -> None:
         await self._client.delete(key)

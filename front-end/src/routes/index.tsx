@@ -32,6 +32,7 @@ import { AnonymousLayout } from "../layouts/anonymousLayout";
 import { PublicLayout } from "../layouts/publicLayout";
 import {
   selectAdminUiOidcEnabled,
+  selectFeaturesLoaded,
   selectIsAuthenticated,
   selectOidcChecked,
 } from "../stores/selectors";
@@ -142,6 +143,7 @@ const Routes: FC = () => {
   const isAuthenticated = useAppSelector(selectIsAuthenticated);
   const oidcEnabled = useAppSelector(selectAdminUiOidcEnabled);
   const oidcChecked = useAppSelector(selectOidcChecked);
+  const featuresLoaded = useAppSelector(selectFeaturesLoaded);
 
   const changePasswordRoute = {
     path: "/changePassword",
@@ -207,7 +209,7 @@ const Routes: FC = () => {
     },
   ];
 
-  if (oidcEnabled && !oidcChecked) {
+  if (!featuresLoaded || (oidcEnabled && !oidcChecked)) {
     return null;
   }
 

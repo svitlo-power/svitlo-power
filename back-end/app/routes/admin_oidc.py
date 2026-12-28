@@ -1,30 +1,60 @@
-"""Admin UI OIDC BFF endpoints (login, callback, session, logout)."""
+"""Admin UI OIDC BFF endpoints (inline login, session, logout)."""
 
 from __future__ import annotations
 
-import logging
-from urllib.parse import quote
+import threading
+import time
 
 from fastapi import FastAPI, HTTPException, Request, Response
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse
 from fastapi_injector import Injected
 from pydantic import BaseModel, Field
 
 from app.services.admin_oidc import (
     AdminOidcInvalidStateError,
     AdminOidcNotConfiguredError,
-    AdminOidcService,
     AdminOidcTokenError,
     AdminOidcUnavailableError,
     build_service,
     verify_csrf_token,
 )
 from app.settings import Settings
+from app.utils import get_client_ip
 from shared.features import FeatureFlag, feature_flags
 
-logger = logging.getLogger(__name__)
-
 _SESSION_COOKIE_PATH = "/"
+_LOGIN_WINDOW_SECONDS = 300
+_LOGIN_MAX_FAILURES = 10
+_failed_logins: dict[str, list[float]] = {}
+_failed_logins_lock = threading.Lock()
+
+
+def _throttle_keys(username: str, client_ip: str) -> tuple[str, str]:
+    return (f"user:{username.strip().lower()}", f"ip:{client_ip or 'unknown'}")
+
+
+def _is_login_throttled(keys: tuple[str, str]) -> bool:
+    cutoff = time.monotonic() - _LOGIN_WINDOW_SECONDS
+    with _failed_logins_lock:
+        for key in keys:
+            attempts = [t for t in _failed_logins.get(key, []) if t > cutoff]
+            _failed_logins[key] = attempts
+            if len(attempts) >= _LOGIN_MAX_FAILURES:
+                return True
+    return False
+
+
+def _record_login_failure(keys: tuple[str, str]) -> None:
+    now = time.monotonic()
+    with _failed_logins_lock:
+        for key in keys:
+            _failed_logins.setdefault(key, []).append(now)
+
+
+def _clear_login_failures(keys: tuple[str, str]) -> None:
+    with _failed_logins_lock:
+        for key in keys:
+            _failed_logins.pop(key, None)
 
 
 class OidcLoginRequest(BaseModel):
@@ -61,10 +91,6 @@ def _clear_session_cookie(response: Response, settings: Settings) -> None:
     )
 
 
-def _login_redirect(error: str) -> str:
-    return f"/login?oidcError={quote(error, safe='')}"
-
-
 def register(app: FastAPI):
     @app.get("/api/auth/oidc/session")
     async def oidc_session(
@@ -94,16 +120,28 @@ def register(app: FastAPI):
 
     @app.post("/api/auth/oidc/login")
     async def oidc_password_login(
+        request: Request,
         body: OidcLoginRequest,
         settings: Settings = Injected(Settings),
     ):
         _require_enabled()
+        client_ip = get_client_ip(request)
+        throttle_keys = _throttle_keys(body.user_name, client_ip)
+        if _is_login_throttled(throttle_keys):
+            raise HTTPException(
+                status_code=429,
+                detail="Too many login attempts. Try again later.",
+                headers={"Retry-After": str(_LOGIN_WINDOW_SECONDS)},
+            )
         service = build_service(settings)
         try:
             session_id, _session = await service.authenticate_password(
-                body.user_name, body.password
+                body.user_name,
+                body.password,
+                client_ip=client_ip,
             )
         except AdminOidcTokenError as error:
+            _record_login_failure(throttle_keys)
             raise HTTPException(
                 status_code=401, detail="Invalid user name or password"
             ) from error
@@ -113,59 +151,8 @@ def register(app: FastAPI):
             raise HTTPException(status_code=503, detail=str(error)) from error
         except AdminOidcUnavailableError as error:
             raise HTTPException(status_code=502, detail=str(error)) from error
+        _clear_login_failures(throttle_keys)
         response = JSONResponse({"success": True})
-        _set_session_cookie(response, settings, session_id)
-        return response
-
-    @app.get("/api/auth/oidc/login")
-    async def oidc_login(
-        request: Request,
-        settings: Settings = Injected(Settings),
-    ):
-        _require_enabled()
-        service = build_service(settings)
-        try:
-            redirect_url = await service.build_authorization_redirect(
-                request.query_params.get("returnUrl")
-            )
-        except AdminOidcNotConfiguredError as error:
-            raise HTTPException(status_code=503, detail=str(error)) from error
-        return RedirectResponse(url=redirect_url, status_code=302)
-
-    @app.get("/api/auth/oidc/callback")
-    async def oidc_callback(
-        request: Request,
-        settings: Settings = Injected(Settings),
-    ):
-        _require_enabled()
-        error = request.query_params.get("error")
-        if error:
-            return RedirectResponse(
-                url=_login_redirect(error), status_code=302
-            )
-        code = request.query_params.get("code")
-        state = request.query_params.get("state")
-        if not code or not state:
-            raise HTTPException(status_code=400, detail="Invalid OIDC callback")
-
-        service = build_service(settings)
-        try:
-            session_id, _session, return_url = await service.complete_authorization(
-                code, state
-            )
-        except AdminOidcInvalidStateError as error:
-            raise HTTPException(status_code=400, detail=str(error)) from error
-        except AdminOidcTokenError as error:
-            logger.warning("Admin OIDC token exchange rejected: %s", error)
-            return RedirectResponse(
-                url=_login_redirect("authentication_failed"), status_code=302
-            )
-        except AdminOidcNotConfiguredError as error:
-            raise HTTPException(status_code=503, detail=str(error)) from error
-        except AdminOidcUnavailableError as error:
-            raise HTTPException(status_code=502, detail=str(error)) from error
-
-        response = RedirectResponse(url=return_url or "/", status_code=302)
         _set_session_cookie(response, settings, session_id)
         return response
 
@@ -177,9 +164,6 @@ def register(app: FastAPI):
         _require_enabled()
         session_id = request.cookies.get(settings.ADMIN_UI_SESSION_COOKIE_NAME)
         service = build_service(settings)
-        end_session_url = None
-        if service.is_configured:
-            end_session_url = service.end_session_url()
         if session_id:
             session = await service.get_session(session_id)
             if session and not verify_csrf_token(
@@ -187,8 +171,6 @@ def register(app: FastAPI):
             ):
                 raise HTTPException(status_code=403, detail="Invalid CSRF token")
             await service.revoke_session(session_id)
-        response = JSONResponse(
-            {"success": True, "endSessionUrl": end_session_url}
-        )
+        response = JSONResponse({"success": True})
         _clear_session_cookie(response, settings)
         return response

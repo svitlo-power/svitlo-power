@@ -33,20 +33,13 @@ export const fetchOidcSession = createAsyncThunk<OidcSessionResponse>(
 export const logoutOidc = createAsyncThunk(
   "auth/logoutOidc",
   async (_, { dispatch }) => {
-    let endSessionUrl: string | undefined;
     try {
-      const response = await apiClient.post<{
-        success: boolean;
-        endSessionUrl?: string;
-      }>("/auth/oidc/logout");
-      endSessionUrl = response.data?.endSessionUrl;
+      await apiClient.post("/auth/oidc/logout");
     } catch {
-      // Clearing the local session still happens even if revocation fails.
+      // Local cleanup still happens; the server session may expire naturally.
     }
     dispatch(logout());
-    if (endSessionUrl) {
-      window.location.assign(endSessionUrl);
-    }
+    window.location.assign("/login");
   },
 );
 

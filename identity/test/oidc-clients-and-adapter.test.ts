@@ -100,19 +100,10 @@ describe("OIDC client registry", () => {
     const clients = buildClients(identityConfig());
     const ids = clients.map((c) => c.client_id);
     assert.deepEqual(ids, [
-      "admin-ui",
       "admin-bff",
       APP_BACKEND_OIDC_CLIENT_ID,
       "processing",
     ]);
-
-    const adminUi = clients.find((c) => c.client_id === "admin-ui")!;
-    assert.equal(adminUi.token_endpoint_auth_method, "none");
-    assert.deepEqual(adminUi.grant_types, [
-      "authorization_code",
-      "refresh_token",
-    ]);
-    assert.deepEqual(adminUi.response_types, ["code"]);
 
     const adminBff = clients.find((c) => c.client_id === "admin-bff")!;
     assert.equal(adminBff.token_endpoint_auth_method, "client_secret_basic");

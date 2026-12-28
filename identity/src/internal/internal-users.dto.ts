@@ -5,6 +5,7 @@ import {
   IsBoolean,
   IsDateString,
   IsIn,
+  IsNumber,
   IsOptional,
   IsString,
   Matches,
@@ -160,6 +161,29 @@ export class RecordLoginRequestDto {
 export class LookupValueDto {
   @ApiProperty() value!: string;
   @ApiProperty() text!: string;
+}
+
+export class StartPasswordResetRequestDto {
+  @ApiPropertyOptional({
+    minimum: 0.1,
+    description: "Token lifetime in hours.",
+  })
+  @IsOptional()
+  @IsNumber()
+  hours?: number;
+}
+
+export class PasswordResetResponseDto {
+  @ApiProperty() resetToken!: string;
+}
+
+export class ChangePasswordRequestDto {
+  @ApiProperty() @IsString() @MinLength(1) resetToken!: string;
+  @ApiProperty() @IsString() @MinLength(1) newPassword!: string;
+}
+
+export class RenameUserRequestDto {
+  @ApiProperty() @IsString() @MinLength(1) @MaxLength(255) name!: string;
 }
 
 export class InternalErrorResponseDto {

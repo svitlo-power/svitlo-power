@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import json
@@ -9,11 +10,13 @@ import logging
 import secrets
 import time
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any
 from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
 import aiohttp
 import jwt
+from jwt.exceptions import PyJWKClientError
 
 from app.services.admin_oidc.session_store import AdminOidcStore, build_store
 from app.settings import Settings
@@ -21,9 +24,17 @@ from app.settings import Settings
 logger = logging.getLogger(__name__)
 
 SESSION_KEY_PREFIX = "admin_oidc:session:"
-STATE_KEY_PREFIX = "admin_oidc:state:"
-STATE_TTL_SECONDS = 600
 REFRESH_LEEWAY_SECONDS = 30.0
+
+
+@lru_cache(maxsize=8)
+def _jwks_client(jwks_uri: str, timeout_seconds: float) -> jwt.PyJWKClient:
+    return jwt.PyJWKClient(
+        jwks_uri,
+        cache_jwk_set=True,
+        lifespan=300,
+        timeout=timeout_seconds,
+    )
 
 
 class AdminOidcError(RuntimeError):
@@ -85,16 +96,6 @@ def verify_csrf_token(session: dict[str, Any], supplied: str | None) -> bool:
     return secrets.compare_digest(expected, supplied)
 
 
-def _sanitize_return_url(return_url: str | None) -> str:
-    if not return_url:
-        return "/"
-    if not return_url.startswith("/") or return_url.startswith("//"):
-        return "/"
-    if "\\" in return_url or "\r" in return_url or "\n" in return_url:
-        return "/"
-    return return_url
-
-
 class AdminOidcService:
     def __init__(self, settings: Settings, store: AdminOidcStore | None = None) -> None:
         self._settings = settings
@@ -138,95 +139,14 @@ class AdminOidcService:
         return self._settings.ADMIN_UI_BASE_URL.rstrip("/")
 
     @property
-    def public_identity_url(self) -> str:
-        return f"{self.admin_ui_base_url}/api/identity"
-
-    @property
     def callback_url(self) -> str:
         return f"{self.admin_ui_base_url}/api/auth/oidc/callback"
 
-    def end_session_url(self) -> str:
-        params = urlencode(
-            {
-                "client_id": self.client_id,
-                "post_logout_redirect_uri": f"{self.admin_ui_base_url}/login",
-            }
-        )
-        return f"{self.public_identity_url}/session/end?{params}"
-
-    # -- authorization code flow -----------------------------------------
-
-    async def build_authorization_redirect(self, return_url: str | None) -> str:
-        self._require_configured()
-        state = secrets.token_urlsafe(32)
-        nonce = secrets.token_urlsafe(32)
-        code_verifier = secrets.token_urlsafe(64)
-        record = {
-            "nonce": nonce,
-            "code_verifier": code_verifier,
-            "return_url": _sanitize_return_url(return_url),
-        }
-        await self._store.set(
-            f"{STATE_KEY_PREFIX}{state}",
-            json.dumps(record),
-            STATE_TTL_SECONDS,
-        )
-        params = urlencode(
-            {
-                "response_type": "code",
-                "client_id": self.client_id,
-                "redirect_uri": self.callback_url,
-                "scope": self._settings.ADMIN_UI_OIDC_SCOPE,
-                "state": state,
-                "nonce": nonce,
-                "code_challenge": _pkce_challenge(code_verifier),
-                "code_challenge_method": "S256",
-            }
-        )
-        return f"{self.public_identity_url}/auth?{params}"
-
-    async def complete_authorization(
-        self, code: str, state: str
-    ) -> tuple[str, dict[str, Any], str]:
-        self._require_configured()
-        state_key = f"{STATE_KEY_PREFIX}{state}"
-        raw_state = await self._store.get(state_key)
-        await self._store.delete(state_key)
-        if not raw_state:
-            raise AdminOidcInvalidStateError("Invalid or expired OIDC state")
-        try:
-            state_record = json.loads(raw_state)
-        except ValueError as error:
-            raise AdminOidcInvalidStateError("Invalid OIDC state") from error
-
-        tokens = await self._token_request(
-            {
-                "grant_type": "authorization_code",
-                "code": code,
-                "redirect_uri": self.callback_url,
-                "code_verifier": str(state_record.get("code_verifier") or ""),
-            }
-        )
-        now = time.time()
-        session = {
-            "access_token": tokens.access_token,
-            "refresh_token": tokens.refresh_token,
-            "id_token": tokens.id_token,
-            "expires_at": tokens.expires_at,
-            "sub": tokens.sub,
-            "csrf_token": secrets.token_urlsafe(32),
-            "created_at": now,
-        }
-        session_id = secrets.token_urlsafe(32)
-        await self._store_session(session_id, session)
-        return (
-            session_id,
-            session,
-            _sanitize_return_url(state_record.get("return_url")),
-        )
-
     async def authenticate_password(
-        self, username: str, password: str
+        self,
+        username: str,
+        password: str,
+        client_ip: str | None = None,
     ) -> tuple[str, dict[str, Any]]:
         """Run the OIDC code flow server-side for an inline Admin UI login.
 
@@ -294,11 +214,14 @@ class AdminOidcService:
                         "Identity did not return an interaction"
                     )
                 uid = interaction_parts[-1]
+                login_headers = cookie_headers()
+                if client_ip:
+                    login_headers["X-Forwarded-For"] = client_ip
                 login_response = await http.post(
                     f"{self.identity_api_url}/interaction/"
                     f"{quote(uid, safe='')}/login",
                     data={"username": username, "password": password},
-                    headers=cookie_headers(),
+                    headers=login_headers,
                     allow_redirects=False,
                 )
                 remember_cookies(login_response)
@@ -361,6 +284,7 @@ class AdminOidcService:
                 "code_verifier": code_verifier,
             }
         )
+        self._verify_id_token(tokens.id_token, nonce)
         session = {
             "access_token": tokens.access_token,
             "refresh_token": tokens.refresh_token,
@@ -374,12 +298,48 @@ class AdminOidcService:
         await self._store_session(session_id, session)
         return session_id, session
 
+    def _verify_id_token(self, id_token: str | None, nonce: str) -> None:
+        if not id_token:
+            raise AdminOidcTokenError("missing_id_token")
+        jwks_uri = f"{self.identity_api_url}/.well-known/jwks.json"
+        try:
+            signing_key = _jwks_client(
+                jwks_uri, float(self._settings.INTERNAL_API_TIMEOUT_SECONDS)
+            ).get_signing_key_from_jwt(id_token)
+            claims = jwt.decode(
+                id_token,
+                signing_key.key,
+                algorithms=["RS256"],
+                issuer=self.issuer,
+                audience=self.client_id,
+                options={
+                    "require": ["exp", "iss", "aud", "sub", "nonce"]
+                },
+            )
+        except PyJWKClientError as error:
+            raise AdminOidcUnavailableError(
+                "Identity JWKS is unavailable"
+            ) from error
+        except jwt.PyJWTError as error:
+            raise AdminOidcTokenError("invalid_id_token") from error
+        if claims.get("nonce") != nonce:
+            raise AdminOidcTokenError("invalid_id_token_nonce")
+
     # -- sessions ---------------------------------------------------------
 
     async def _store_session(
         self, session_id: str, session: dict[str, Any]
     ) -> None:
         await self._store.set(
+            f"{SESSION_KEY_PREFIX}{session_id}",
+            json.dumps(session),
+            int(self._settings.ADMIN_UI_SESSION_TTL_SECONDS),
+        )
+
+    async def _store_session_if_exists(
+        self, session_id: str, session: dict[str, Any]
+    ) -> bool:
+        return await self._store.set_if_exists(
             f"{SESSION_KEY_PREFIX}{session_id}",
             json.dumps(session),
             int(self._settings.ADMIN_UI_SESSION_TTL_SECONDS),
@@ -415,36 +375,55 @@ class AdminOidcService:
         session_id: str,
         session: dict[str, Any] | None = None,
     ) -> dict[str, Any] | None:
-        current = session or await self.get_session(session_id)
-        if not current:
-            return None
-        refresh_token = current.get("refresh_token")
-        if not isinstance(refresh_token, str) or not refresh_token:
-            await self.delete_session(session_id)
-            return None
+        lock_key = f"{SESSION_KEY_PREFIX}{session_id}:refresh-lock"
+        lock_token = secrets.token_urlsafe(16)
+        acquired = await self._store.set_if_absent(lock_key, lock_token, 10)
+        if not acquired:
+            # Another request is refreshing this session. Briefly wait for it
+            # to publish the rotated token; never delete a winning session.
+            for _ in range(20):
+                await asyncio.sleep(0.05)
+                current = await self.get_session(session_id)
+                if not current:
+                    return None
+                if float(current.get("expires_at") or 0) > time.time() + REFRESH_LEEWAY_SECONDS:
+                    return current
+            return await self.get_session(session_id)
         try:
-            tokens = await self._token_request(
+            current = session or await self.get_session(session_id)
+            if not current:
+                return None
+            refresh_token = current.get("refresh_token")
+            if not isinstance(refresh_token, str) or not refresh_token:
+                await self.delete_session(session_id)
+                return None
+            try:
+                tokens = await self._token_request(
+                    {
+                        "grant_type": "refresh_token",
+                        "refresh_token": refresh_token,
+                    }
+                )
+            except AdminOidcTokenError:
+                await self.delete_session(session_id)
+                return None
+            updated = dict(current)
+            updated.update(
                 {
-                    "grant_type": "refresh_token",
-                    "refresh_token": refresh_token,
+                    "access_token": tokens.access_token,
+                    # Identity rotates refresh tokens; keep the new one when issued.
+                    "refresh_token": tokens.refresh_token or refresh_token,
+                    "id_token": tokens.id_token or current.get("id_token"),
+                    "expires_at": tokens.expires_at,
+                    "sub": tokens.sub or current.get("sub"),
                 }
             )
-        except AdminOidcTokenError:
-            await self.delete_session(session_id)
-            return None
-        updated = dict(current)
-        updated.update(
-            {
-                "access_token": tokens.access_token,
-                # Identity rotates refresh tokens; keep the new one when issued.
-                "refresh_token": tokens.refresh_token or refresh_token,
-                "id_token": tokens.id_token or current.get("id_token"),
-                "expires_at": tokens.expires_at,
-                "sub": tokens.sub or current.get("sub"),
-            }
-        )
-        await self._store_session(session_id, updated)
-        return updated
+            if not await self._store_session_if_exists(session_id, updated):
+                # Session was logged out while the refresh was in flight.
+                return None
+            return updated
+        finally:
+            await self._store.delete(lock_key)
 
     async def delete_session(self, session_id: str) -> None:
         await self._store.delete(f"{SESSION_KEY_PREFIX}{session_id}")

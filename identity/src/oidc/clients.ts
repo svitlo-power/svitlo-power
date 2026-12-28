@@ -13,7 +13,6 @@ export const ACCESS_TOKEN_TYPE =
   "urn:ietf:params:oauth:token-type:access_token";
 
 const CLIENT_IDS = {
-  ADMIN_UI: "admin-ui",
   ADMIN_BFF: "admin-bff",
   APP_BACKEND: APP_BACKEND_OIDC_CLIENT_ID,
   PROCESSING: "processing",
@@ -26,7 +25,6 @@ const GRANT_TYPES = {
 } as const;
 
 const CLIENT_SCOPES = {
-  ADMIN_UI: "openid profile email offline_access",
   ADMIN_BFF: "openid profile email offline_access domain:read domain:write",
   APP_BACKEND: APP_BACKEND_PROCESSING_SCOPE,
   PROCESSING: "domain:read domain:write",
@@ -36,8 +34,7 @@ const CLIENT_SCOPES = {
  * Builds the static OIDC client registry for Phase 7a.
  *
  * Registered clients:
- *  - `admin-ui`: public Authorization Code + PKCE client for the Admin SPA
- *  - `admin-bff`: confidential client performing RFC 8693 token exchange
+ *  - `admin-bff`: confidential BFF for Admin UI Authorization Code + PKCE and RFC 8693 token exchange
  *  - `app-back-end`: confidential service client for the mobile BFF
  *  - `processing`: confidential service client / resource audience
  *
@@ -46,16 +43,6 @@ const CLIENT_SCOPES = {
  */
 export function buildClients(config: IdentityConfiguration): ClientMetadata[] {
   return [
-    {
-      client_id: CLIENT_IDS.ADMIN_UI,
-      client_name: "Svitlo Power Admin UI",
-      token_endpoint_auth_method: "none",
-      grant_types: [GRANT_TYPES.AUTHORIZATION_CODE, GRANT_TYPES.REFRESH_TOKEN],
-      response_types: ["code"],
-      redirect_uris: config.adminUiRedirectUris,
-      post_logout_redirect_uris: config.adminUiPostLogoutRedirectUris,
-      scope: CLIENT_SCOPES.ADMIN_UI,
-    },
     {
       client_id: CLIENT_IDS.ADMIN_BFF,
       client_name: "Svitlo Power Admin BFF",

@@ -64,8 +64,6 @@ export class OidcService implements OnModuleInit {
     const adapter = createMongoOidcAdapter(this.payloadStore);
     const config = this.config;
     const usersRepo = this.users;
-    // The browser reaches Identity through the admin host/BFF proxy prefix.
-    const interactionBase = config.proxyPath;
     // The Admin UI handles login only; first-party admin consent is implicit.
     const policy = interactionPolicy.base();
     policy.remove("consent");
@@ -145,14 +143,22 @@ export class OidcService implements OnModuleInit {
       },
       interactions: {
         policy,
-        url: (_ctx, interaction) =>
-          `${interactionBase}/interaction/${interaction.uid}`,
+        url: (_ctx, interaction) => `/interaction/${interaction.uid}`,
       },
+      issueRefreshToken: async (_ctx, client) =>
+        client.clientId === "admin-bff",
       loadExistingGrant: async (ctx) => {
         const client = ctx.oidc.client;
         const accountId =
           ctx.oidc.session?.accountId ?? ctx.oidc.result?.login?.accountId;
-        if (!client || !accountId) return undefined;
+        if (!client || !accountId || client.clientId !== "admin-bff") {
+          return undefined;
+        }
+        const existingGrantId = ctx.oidc.result?.consent?.grantId;
+        if (existingGrantId) {
+          const existing = await ctx.oidc.provider.Grant.find(existingGrantId);
+          if (existing) return existing;
+        }
         const grant = new ctx.oidc.provider.Grant({
           accountId,
           clientId: client.clientId,

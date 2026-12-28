@@ -18,13 +18,17 @@ import {
 import { InternalTokenGuard } from "./internal-token.guard.js";
 import { InternalUsersService } from "./internal-users.service.js";
 import {
+  ChangePasswordRequestDto,
   InternalErrorResponseDto,
   LoginHistoryResponseDto,
   LookupValueDto,
   MutationResponseDto,
+  PasswordResetResponseDto,
   RecordLoginRequestDto,
+  RenameUserRequestDto,
   ReporterTokenResponseDto,
   SaveUserRequestDto,
+  StartPasswordResetRequestDto,
   UserIdResponseDto,
   UserListQueryDto,
   UserProfileResponseDto,
@@ -56,6 +60,37 @@ export class InternalUsersController {
   @ApiResponse({ status: 401, type: InternalErrorResponseDto })
   async getUserByName(@Param("name") name: string) {
     return this.users.getUserByName(name);
+  }
+
+  @Post("users/by-name/:name/password-reset")
+  @ApiOperation({ summary: "Start a password reset for an active user." })
+  @ApiResponse({ status: 201, type: PasswordResetResponseDto })
+  async startPasswordReset(
+    @Param("name") name: string,
+    @Body() body: StartPasswordResetRequestDto,
+  ) {
+    return this.users.startPasswordReset(name, body.hours ?? 3);
+  }
+
+  @Delete("users/by-name/:name/password-reset")
+  @ApiOperation({ summary: "Cancel an outstanding password reset." })
+  async cancelPasswordReset(@Param("name") name: string) {
+    return this.users.cancelPasswordReset(name);
+  }
+
+  @Post("password-reset/change")
+  @ApiOperation({ summary: "Set a new password using a reset token." })
+  async changePassword(@Body() body: ChangePasswordRequestDto) {
+    return this.users.changePassword(body);
+  }
+
+  @Put("users/:id/name")
+  @ApiOperation({ summary: "Rename an active user." })
+  async renameUser(
+    @Param("id") id: string,
+    @Body() body: RenameUserRequestDto,
+  ) {
+    return this.users.renameUser(id, body.name);
   }
 
   @Get("users/:id/login-history")

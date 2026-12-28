@@ -58,10 +58,9 @@ startListening({
     if (payload.authenticated) {
       removeTokens();
       setAuthorizationHeader(null);
-      eventsService.reconnect(undefined);
-    } else {
-      eventsService.disconnect();
     }
+    // Anonymous visitors keep receiving public live events.
+    eventsService.reconnect(undefined);
   },
 });
 
