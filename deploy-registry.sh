@@ -16,6 +16,7 @@ set -euo pipefail
 #   - svitlo-power-grid-reporter (grid-reporter)
 #   - svitlo-power-app-back-end (app-back-end)
 #   - svitlo-power-processing (processing)
+#   - svitlo-power-identity (Identity OIDC service)
 #   - svitlo-power-front-end (public app-v2 frontend)
 #   - svitlo-power-admin-front-end (React admin frontend)
 # Note: svitlo-power-migrate uses same image as svitlo-power-back-end
@@ -92,6 +93,7 @@ IMAGES=(
     "svitlo-power-grid-reporter"
     "svitlo-power-app-back-end"
     "svitlo-power-processing"
+    "svitlo-power-identity"
 )
 
 for IMAGE in "${IMAGES[@]}"; do
@@ -153,7 +155,7 @@ export PUBLIC_FRONTEND_TAG
 export ADMIN_FRONTEND_TAG
 # Read SSE_SCALE from .env, fallback to 3
 SSE_SCALE="${SSE_SCALE:-3}"
-docker compose up -d --scale svitlo-power-sse-back-end="${SSE_SCALE}" || { echo "Failed to start containers"; exit 1; }
+docker compose --profile identity up -d --scale svitlo-power-sse-back-end="${SSE_SCALE}" || { echo "Failed to start containers"; exit 1; }
 
 echo "Deployment successful!"
 
