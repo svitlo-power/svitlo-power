@@ -18,4 +18,7 @@ def register(app: FastAPI):
                 and feature_flags.is_enabled(FeatureFlag.DASHBOARD_SNAPSHOT_PUBLISH)
                 and not feature_flags.is_enabled(FeatureFlag.DEYE_POLLING_PROCESSING)
             ),
+            "adminUiOidcEnabled": feature_flags.is_enabled(
+                FeatureFlag.ADMIN_UI_OIDC_ENABLED
+            ),
         }

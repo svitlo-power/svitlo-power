@@ -6,6 +6,7 @@ describe("app slice", () => {
     backendVersion: "0000.00.00",
     features: {
       dashboardUpdatedEventEnabled: false,
+      adminUiOidcEnabled: false,
     },
     featuresLoaded: false,
   };
@@ -27,7 +28,10 @@ describe("app slice", () => {
   });
 
   it("should store features and mark them loaded", () => {
-    const features = { dashboardUpdatedEventEnabled: true };
+    const features = {
+      dashboardUpdatedEventEnabled: true,
+      adminUiOidcEnabled: true,
+    };
     const state = appReducer(initialState, setFeatures(features));
     expect(state.features).toEqual(features);
     expect(state.featuresLoaded).toBe(true);

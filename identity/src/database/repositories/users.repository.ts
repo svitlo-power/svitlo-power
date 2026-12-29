@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { InjectModel } from "@nestjs/mongoose";
 import { Model, Types } from "mongoose";
+import { OidcPayloadSchemaClass } from "../schemas/oidc-payload.schema.js";
 import {
   IdentityUserDocument,
   IdentityUserSchemaClass,
@@ -16,6 +17,8 @@ export interface IdentityUserRecord {
   isAdmin: boolean;
   apiKey: string | null;
   reportMode: "ping" | "event" | null;
+  passwordResetToken: string | null;
+  resetTokenExpiration: Date | null;
   lastLoginAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
@@ -56,6 +59,8 @@ export class UsersRepository {
   constructor(
     @InjectModel(IdentityUserSchemaClass.name)
     private readonly model: Model<IdentityUserDocument>,
+    @InjectModel(OidcPayloadSchemaClass.name)
+    private readonly oidcPayloadModel: Model<OidcPayloadSchemaClass>,
   ) {}
 
   async findBySub(sub: string): Promise<IdentityUserRecord | null> {
@@ -144,6 +149,94 @@ export class UsersRepository {
       .exec();
   }
 
+  async findByResetToken(token: string): Promise<IdentityUserRecord | null> {
+    const doc = await this.model
+      .findOne({ password_reset_token: token })
+      .lean()
+      .exec();
+    return doc ? toRecord(doc) : null;
+  }
+
+  async setPasswordResetToken(
+    name: string,
+    token: string,
+    expiresAt: Date,
+  ): Promise<boolean> {
+    const result = await this.model
+      .updateOne(
+        { name, is_active: true },
+        {
+          $set: {
+            password_reset_token: token,
+            reset_token_expiration: expiresAt,
+          },
+        },
+      )
+      .exec();
+    return result.matchedCount > 0;
+  }
+
+  async clearPasswordResetToken(name: string): Promise<boolean> {
+    const result = await this.model
+      .updateOne(
+        { name, is_active: true },
+        {
+          $set: {
+            password_reset_token: null,
+            reset_token_expiration: null,
+          },
+        },
+      )
+      .exec();
+    return result.matchedCount > 0;
+  }
+
+  async changePasswordByResetToken(
+    token: string,
+    password: string,
+  ): Promise<IdentityUserRecord | null> {
+    const doc = await this.model
+      .findOneAndUpdate(
+        { password_reset_token: token, is_active: true },
+        {
+          $set: {
+            password,
+            password_reset_token: null,
+            reset_token_expiration: null,
+          },
+        },
+        { returnDocument: "after" },
+      )
+      .lean()
+      .exec();
+    if (!doc) return null;
+    const user = toRecord(doc);
+    await this.revokeOidcPayloads(user.sub);
+    return user;
+  }
+
+  async renameUser(
+    id: string,
+    name: string,
+  ): Promise<IdentityUserRecord | null> {
+    if (!Types.ObjectId.isValid(id)) return null;
+    const doc = await this.model
+      .findOneAndUpdate(
+        { _id: new Types.ObjectId(id), is_active: true },
+        { $set: { name } },
+        { returnDocument: "after" },
+      )
+      .lean()
+      .exec();
+    return doc ? toRecord(doc) : null;
+  }
+
+  async revokeOidcPayloads(accountId: string): Promise<void> {
+    await this.oidcPayloadModel
+      .deleteMany({ "payload.accountId": accountId })
+      .exec();
+  }
+
   async recordLogin(userId: string): Promise<void> {
     if (!Types.ObjectId.isValid(userId)) return;
     await this.model
@@ -163,6 +256,8 @@ function toRecord(doc: IdentityUserSchemaClass): IdentityUserRecord {
     isAdmin: doc.is_admin,
     apiKey: doc.api_key ?? null,
     reportMode: doc.report_mode ?? null,
+    passwordResetToken: doc.password_reset_token ?? null,
+    resetTokenExpiration: doc.reset_token_expiration ?? null,
     lastLoginAt: doc.lastLoginAt ?? null,
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt,

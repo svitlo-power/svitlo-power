@@ -5,6 +5,7 @@ interface AppState {
   backendVersion: string;
   features: {
     dashboardUpdatedEventEnabled: boolean;
+    adminUiOidcEnabled: boolean;
   };
   featuresLoaded: boolean;
 }
@@ -14,6 +15,7 @@ const initialState: AppState = {
   backendVersion: "0000.00.00",
   features: {
     dashboardUpdatedEventEnabled: false,
+    adminUiOidcEnabled: false,
   },
   featuresLoaded: false,
 };

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
 import { createTestStore } from "../test/storeTestUtils";
 import { updateAuthData } from "../stores/slices/auth";
+import { setFeatures } from "../stores/slices/app";
 import Routes from "./index";
 
 vi.mock("../pages", () => {
@@ -47,7 +48,9 @@ vi.mock("../layouts/authenticatedLayout", async () => {
 });
 
 vi.mock("../providers", () => ({
-  PageHeaderContentProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
+  PageHeaderContentProvider: ({ children }: { children: ReactNode }) => (
+    <>{children}</>
+  ),
 }));
 
 describe("Routes public landing page", () => {
@@ -63,11 +66,19 @@ describe("Routes public landing page", () => {
 
   const renderRoutes = (accessToken?: string) => {
     const store = createTestStore();
+    store.dispatch(
+      setFeatures({
+        dashboardUpdatedEventEnabled: false,
+        adminUiOidcEnabled: false,
+      }),
+    );
     if (accessToken) {
-      store.dispatch(updateAuthData({
-        authData: { accessToken, refreshToken: null },
-        isRefresh: false,
-      }));
+      store.dispatch(
+        updateAuthData({
+          authData: { accessToken, refreshToken: null },
+          isRefresh: false,
+        }),
+      );
     }
 
     return render(

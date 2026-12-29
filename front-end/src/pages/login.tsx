@@ -1,5 +1,5 @@
 import { FC, useEffect } from "react";
-import { login } from "../stores/thunks";
+import { login, loginOidc } from "../stores/thunks";
 import { useAppDispatch, useAppSelector } from "../stores/store";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Button, PasswordInput, TextInput } from "@mantine/core";
@@ -8,47 +8,50 @@ import { loginSchema, LoginType } from "../schemas";
 import { useLoading } from "../providers";
 import { ErrorMessage } from "../components";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { authDataSelector } from "../stores/selectors";
+import {
+  selectAdminUiOidcEnabled,
+  selectIsAuthenticated,
+} from "../stores/selectors";
 import { useTranslation } from "react-i18next";
 
 export const LoginPage: FC = () => {
   const loading = useAppSelector((state) => state.auth.loading);
   const error = useAppSelector((state) => state.auth.error);
-  const authData = useAppSelector(authDataSelector);
+  const isAuthenticated = useAppSelector(selectIsAuthenticated);
+  const oidcEnabled = useAppSelector(selectAdminUiOidcEnabled);
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const location = useLocation();
   const { setLoading } = useLoading();
   const { t } = useTranslation();
 
-  const returnUrl =
-    new URLSearchParams(location.search).get("returnUrl") || "/";
+  const searchParams = new URLSearchParams(location.search);
+  const returnUrl = searchParams.get("returnUrl") || "/";
 
   useEffect(() => {
-    if (authData?.accessToken) {
+    if (isAuthenticated) {
       navigate("/");
     }
-  }, [authData, navigate]);
+  }, [isAuthenticated, navigate]);
 
   useEffect(() => {
-    if (authData?.accessToken) {
+    if (isAuthenticated) {
       navigate(returnUrl.endsWith("notAllowed") ? "/" : returnUrl, {
         replace: true,
       });
     }
-  }, [authData, returnUrl, navigate]);
+  }, [isAuthenticated, returnUrl, navigate]);
 
   useEffect(() => {
     setLoading(loading);
   }, [loading, setLoading]);
 
   const changePassword = async (data: LoginType) => {
-    dispatch(
-      login({
-        userName: data.userName,
-        password: data.password,
-      }),
-    );
+    if (oidcEnabled) {
+      dispatch(loginOidc(data));
+    } else {
+      dispatch(login(data));
+    }
   };
 
   const { handleFormSubmit, registerControl, isValid } =

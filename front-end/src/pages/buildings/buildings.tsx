@@ -18,10 +18,10 @@ import {
 import { IconButton } from "../../components";
 import { PageHeaderButton, useHeaderContent } from "../../providers";
 import {
-  authDataSelector,
   createSelectEdittedBuildings,
   selectDashboardUpdatedEventEnabled,
   selectFeaturesLoaded,
+  selectIsAuthenticated,
 } from "../../stores/selectors";
 import { initGA, trackPageView } from "../../utils/analytics";
 import { useLocalizedEffect, useSubscribeEvents } from "../../hooks";
@@ -63,9 +63,7 @@ export const BuildingsPage: FC = () => {
   const buildngsSummaryError = useAppSelector(
     (state) => state.buildingsSummary.error,
   );
-  const isAuthenticated = Boolean(
-    useAppSelector(authDataSelector)?.accessToken,
-  );
+  const isAuthenticated = useAppSelector(selectIsAuthenticated);
   const dispatch = useAppDispatch();
   const featuresLoaded = useAppSelector(selectFeaturesLoaded);
   const dashboardUpdatedEventEnabled = useAppSelector(

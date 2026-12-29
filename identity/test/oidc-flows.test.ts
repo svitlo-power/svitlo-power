@@ -154,6 +154,8 @@ describe("OIDC integration flows (Discovery, JWKS, PKCE, Client Credentials, Tok
       isAdmin: false,
       apiKey: null,
       reportMode: null,
+      passwordResetToken: null,
+      resetTokenExpiration: null,
       lastLoginAt: null,
       createdAt: new Date(),
       updatedAt: new Date(),
@@ -374,7 +376,7 @@ describe("OIDC integration flows (Discovery, JWKS, PKCE, Client Credentials, Tok
 
   it("rejects Authorization Code request without PKCE", async () => {
     const res = await fetch(
-      `${baseUrl}/auth?client_id=admin-ui&redirect_uri=${encodeURIComponent(
+      `${baseUrl}/auth?client_id=admin-bff&redirect_uri=${encodeURIComponent(
         "http://localhost:5006/callback",
       )}&response_type=code&scope=openid`,
       { redirect: "manual" },
@@ -390,7 +392,7 @@ describe("OIDC integration flows (Discovery, JWKS, PKCE, Client Credentials, Tok
 
     // Step 1: /auth -> redirect to /interaction/:uid
     const authRes = await fetch(
-      `${baseUrl}/auth?client_id=admin-ui&redirect_uri=${encodeURIComponent(
+      `${baseUrl}/auth?client_id=admin-bff&redirect_uri=${encodeURIComponent(
         redirectUri,
       )}&response_type=code&scope=${encodeURIComponent(
         "openid profile offline_access",
@@ -402,15 +404,7 @@ describe("OIDC integration flows (Discovery, JWKS, PKCE, Client Credentials, Tok
     const interactionPath = authRes.headers.get("location")!;
     assert.match(interactionPath, /^\/interaction\//);
 
-    // Step 2: GET login form
-    const formRes = await fetch(`${baseUrl}${interactionPath}`, {
-      headers: { Cookie: jar.header() },
-    });
-    jar.store(formRes);
-    assert.equal(formRes.status, 200);
-    assert.match(await formRes.text(), /Sign in/);
-
-    // Step 3: POST login credentials
+    // Step 2: POST login credentials through the Admin UI/BFF
     let nextRes = await fetch(`${baseUrl}${interactionPath}/login`, {
       method: "POST",
       headers: {
@@ -464,10 +458,12 @@ describe("OIDC integration flows (Discovery, JWKS, PKCE, Client Credentials, Tok
     // Step 4: Wrong code_verifier must fail
     const badTokenRes = await fetch(`${baseUrl}/token`, {
       method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      headers: {
+        Authorization: basicAuth("admin-bff", "bff-test-secret"),
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
       body: new URLSearchParams({
         grant_type: "authorization_code",
-        client_id: "admin-ui",
         code,
         redirect_uri: redirectUri,
         code_verifier: "wrong-verifier-value-that-is-definitely-invalid",
@@ -478,7 +474,7 @@ describe("OIDC integration flows (Discovery, JWKS, PKCE, Client Credentials, Tok
     // Note: oidc-provider consumes/revokes the code on failed PKCE attempt;
     // start a fresh /auth?prompt=none reusing session cookie to get a new code.
     const authRes2 = await fetch(
-      `${baseUrl}/auth?client_id=admin-ui&redirect_uri=${encodeURIComponent(
+      `${baseUrl}/auth?client_id=admin-bff&redirect_uri=${encodeURIComponent(
         redirectUri,
       )}&response_type=code&scope=${encodeURIComponent(
         "openid profile offline_access",
@@ -493,10 +489,12 @@ describe("OIDC integration flows (Discovery, JWKS, PKCE, Client Credentials, Tok
     // Step 5: Valid code_verifier succeeds
     const tokenRes = await fetch(`${baseUrl}/token`, {
       method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      headers: {
+        Authorization: basicAuth("admin-bff", "bff-test-secret"),
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
       body: new URLSearchParams({
         grant_type: "authorization_code",
-        client_id: "admin-ui",
         code: code2,
         redirect_uri: redirectUri,
         code_verifier: verifier,
@@ -506,6 +504,7 @@ describe("OIDC integration flows (Discovery, JWKS, PKCE, Client Credentials, Tok
     const tokens = (await tokenRes.json()) as Record<string, any>;
     assert.ok(tokens.access_token);
     assert.ok(tokens.id_token);
+    assert.ok(tokens.refresh_token, "Expected refresh token for admin-bff");
     userAccessToken = tokens.access_token;
     userIdToken = tokens.id_token;
 
@@ -513,7 +512,7 @@ describe("OIDC integration flows (Discovery, JWKS, PKCE, Client Credentials, Tok
     const jwks = createLocalJWKSet((await jwksRes.json()) as any);
     const { payload: idClaims } = await jwtVerify(tokens.id_token, jwks, {
       issuer: config.issuer,
-      audience: "admin-ui",
+      audience: "admin-bff",
     });
     assert.equal(idClaims.sub, testUser.sub);
     assert.equal(idClaims.is_admin, true);
@@ -528,7 +527,7 @@ describe("OIDC integration flows (Discovery, JWKS, PKCE, Client Credentials, Tok
 
     try {
       const authRes = await fetch(
-        `${baseUrl}/auth?client_id=admin-ui&redirect_uri=${encodeURIComponent(
+        `${baseUrl}/auth?client_id=admin-bff&redirect_uri=${encodeURIComponent(
           redirectUri,
         )}&response_type=code&scope=openid&code_challenge=${challenge}&code_challenge_method=S256`,
         { redirect: "manual" },
@@ -536,11 +535,6 @@ describe("OIDC integration flows (Discovery, JWKS, PKCE, Client Credentials, Tok
       jar.store(authRes);
       assert.equal(authRes.status, 303);
       const interactionPath = authRes.headers.get("location")!;
-      const formRes = await fetch(`${baseUrl}${interactionPath}`, {
-        headers: { Cookie: jar.header() },
-      });
-      jar.store(formRes);
-      assert.equal(formRes.status, 200);
 
       const loginRes = await fetch(`${baseUrl}${interactionPath}/login`, {
         method: "POST",
@@ -554,7 +548,11 @@ describe("OIDC integration flows (Discovery, JWKS, PKCE, Client Credentials, Tok
         }),
         redirect: "manual",
       });
-      assert.equal(loginRes.status, 401);
+      assert.equal(loginRes.status, 303);
+      assert.match(
+        loginRes.headers.get("location") ?? "",
+        /oidcError=invalid_credentials/,
+      );
       assert.equal(loginEvents.length, priorLoginCount);
     } finally {
       testUser.isReporter = false;

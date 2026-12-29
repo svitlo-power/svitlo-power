@@ -2,7 +2,11 @@ import { Inject, Injectable, OnModuleInit } from "@nestjs/common";
 import { ConfigType } from "@nestjs/config";
 import { APP_BACKEND_PROCESSING_SCOPE } from "@svitlo-power/shared-typescript";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import Provider, { type Account, type Configuration } from "oidc-provider";
+import Provider, {
+  interactionPolicy,
+  type Account,
+  type Configuration,
+} from "oidc-provider";
 import type { JWK } from "jose";
 import { identityConfig } from "../config/identity.config.js";
 import { UsersRepository } from "../database/repositories/users.repository.js";
@@ -60,6 +64,9 @@ export class OidcService implements OnModuleInit {
     const adapter = createMongoOidcAdapter(this.payloadStore);
     const config = this.config;
     const usersRepo = this.users;
+    // The Admin UI handles login only; first-party admin consent is implicit.
+    const policy = interactionPolicy.base();
+    policy.remove("consent");
 
     const oidcConfiguration: Configuration = {
       adapter,
@@ -88,6 +95,16 @@ export class OidcService implements OnModuleInit {
         "domain:write",
         APP_BACKEND_PROCESSING_SCOPE,
       ],
+      extraTokenClaims: async (_ctx, token) => {
+        const accountId = "accountId" in token ? token.accountId : undefined;
+        if (!accountId) return undefined;
+        const user = await usersRepo.findBySub(accountId);
+        if (!user) return undefined;
+        return {
+          preferred_username: user.name,
+          name: user.name,
+        };
+      },
       ttl: {
         AccessToken: config.accessTokenTtlSeconds,
         ClientCredentials: config.accessTokenTtlSeconds,
@@ -125,7 +142,34 @@ export class OidcService implements OnModuleInit {
         },
       },
       interactions: {
+        policy,
         url: (_ctx, interaction) => `/interaction/${interaction.uid}`,
+      },
+      issueRefreshToken: async (_ctx, client) =>
+        client.clientId === "admin-bff",
+      loadExistingGrant: async (ctx) => {
+        const client = ctx.oidc.client;
+        const accountId =
+          ctx.oidc.session?.accountId ?? ctx.oidc.result?.login?.accountId;
+        if (!client || !accountId || client.clientId !== "admin-bff") {
+          return undefined;
+        }
+        const existingGrantId = ctx.oidc.result?.consent?.grantId;
+        if (existingGrantId) {
+          const existing = await ctx.oidc.provider.Grant.find(existingGrantId);
+          if (existing) return existing;
+        }
+        const grant = new ctx.oidc.provider.Grant({
+          accountId,
+          clientId: client.clientId,
+        });
+        grant.addOIDCScope("openid profile email offline_access");
+        grant.addResourceScope(
+          PROCESSING_RESOURCE_URI,
+          "domain:read domain:write",
+        );
+        await grant.save();
+        return grant;
       },
       findAccount: async (_ctx, sub: string): Promise<Account | undefined> => {
         const user = await usersRepo.findBySub(sub);

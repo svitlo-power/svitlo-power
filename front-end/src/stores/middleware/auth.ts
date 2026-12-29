@@ -1,7 +1,7 @@
 import { createListenerMiddleware, PayloadAction } from "@reduxjs/toolkit";
 import { AppDispatch, RootState } from "../store";
 import { removeTokens, setAuthorizationHeader, setTokens } from "../../utils";
-import { login } from "../thunks";
+import { fetchOidcSession, login } from "../thunks";
 import { resetAuthData, updateAuthData, logout } from "../slices";
 import { AuthData } from "../../types";
 import { eventsService } from "../../services";
@@ -41,7 +41,7 @@ startListening({
       eventsService.disconnect();
       eventsService.connect(payload.authData.accessToken!);
     }
-  }
+  },
 });
 
 startListening({
@@ -49,6 +49,18 @@ startListening({
   effect: async () => {
     removeTokens();
     setAuthorizationHeader(null);
+  },
+});
+
+startListening({
+  actionCreator: fetchOidcSession.fulfilled,
+  effect: async ({ payload }) => {
+    if (payload.authenticated) {
+      removeTokens();
+      setAuthorizationHeader(null);
+    }
+    // Anonymous visitors keep receiving public live events.
+    eventsService.reconnect(undefined);
   },
 });
 

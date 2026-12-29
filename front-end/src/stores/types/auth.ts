@@ -14,6 +14,9 @@ export type UpdateAuthDataPayload = {
 export type AuthState = {
   accessToken: string | null;
   refreshToken: string | null;
+  authenticated: boolean;
+  csrfToken?: string;
+  oidcChecked: boolean;
   loading: boolean;
   error?: string;
   profile?: ProfileData;

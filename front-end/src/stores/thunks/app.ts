@@ -6,6 +6,7 @@ import {
   setBackendVersion,
   setVersion,
 } from "../slices/app";
+import { fetchOidcSession } from "./auth";
 
 // Create a separate axios instance for version endpoint (served at root, not /api)
 export const versionClient = axios.create({
@@ -19,15 +20,21 @@ const backendAppClient = axios.create({
 const loadAppFeatures = async (
   dispatch: (
     action:
-      ReturnType<typeof setFeatures> | ReturnType<typeof setFeaturesLoaded>,
+      | ReturnType<typeof setFeatures>
+      | ReturnType<typeof setFeaturesLoaded>
+      | ReturnType<typeof fetchOidcSession>,
   ) => unknown,
 ) => {
   try {
     const response = await backendAppClient.get<{
       dashboardUpdatedEventEnabled: boolean;
+      adminUiOidcEnabled: boolean;
     }>("/app/features");
     if (response.status === 200) {
       dispatch(setFeatures(response.data));
+      if (response.data.adminUiOidcEnabled) {
+        dispatch(fetchOidcSession());
+      }
     }
   } catch (error) {
     console.warn("Failed to fetch backend features:", error);
