@@ -29,19 +29,16 @@ export function normalizeRoles(value: unknown): IdentityRole[] {
 }
 
 /**
- * Maps the legacy `is_admin` and `is_reporter` flags to roles.
+ * Maps the legacy `is_reporter` flag to roles.
  *
- * Both flags are preserved when set so combined-role accounts do not lose the
- * admin grant when migrated.
+ * The old `is_admin` field was a legacy error and is intentionally ignored.
+ * Non-reporters keep the legacy admin behavior; a stored role list can still
+ * express combined admin+reporter grants.
  */
 export function rolesFromLegacyFlags(flags: {
-  isAdmin?: boolean | null;
   isReporter?: boolean | null;
 }): IdentityRole[] {
-  const roles = new Set<IdentityRole>();
-  if (flags.isAdmin) roles.add(ADMIN_ROLE);
-  if (flags.isReporter) roles.add(REPORTER_ROLE);
-  return [...roles];
+  return rolesFromIsReporter(Boolean(flags.isReporter));
 }
 
 /**

@@ -191,7 +191,7 @@ export class OidcService implements OnModuleInit {
               sub: user.sub,
               name: user.name,
               preferred_username: user.name,
-              is_admin: user.isAdmin,
+              is_admin: user.roles.includes("admin"),
               is_reporter: user.isReporter,
               roles: user.roles,
               ...(user.reportMode ? { report_mode: user.reportMode } : {}),

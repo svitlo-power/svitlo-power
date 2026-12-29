@@ -45,7 +45,6 @@ describe("Identity internal user API", () => {
         password: "$argon2id$private-hash",
         isActive: true,
         isReporter: false,
-        isAdmin: true,
         roles: ["admin"],
         apiKey: "stored-secret-api-key",
         reportMode: null,
@@ -92,7 +91,6 @@ describe("Identity internal user API", () => {
           password: data.password,
           isActive: data.is_active,
           isReporter: data.is_reporter,
-          isAdmin: data.is_admin,
           roles: data.roles,
           apiKey: data.api_key,
           reportMode: data.report_mode,
@@ -111,7 +109,6 @@ describe("Identity internal user API", () => {
         user.name = data.name;
         user.isActive = data.is_active;
         user.isReporter = data.is_reporter;
-        user.isAdmin = data.is_admin ?? user.isAdmin;
         if (data.roles) user.roles = data.roles;
         user.reportMode = data.report_mode;
         if ("api_key" in data) user.apiKey = data.api_key ?? null;
@@ -271,7 +268,7 @@ describe("Identity internal user API", () => {
     assert.ok(created.resetToken);
     const stored = users.find((user) => user.id === created.id);
     assert.equal(stored?.password, null);
-    assert.equal(stored?.isAdmin, true);
+    assert.deepEqual(stored?.roles, ["admin"]);
     assert.equal(stored?.reportMode, null);
   });
 
@@ -283,7 +280,7 @@ describe("Identity internal user API", () => {
       reportMode: "ping",
     });
     const { id } = (await created.json()) as { id: string };
-    assert.equal(users.find((user) => user.id === id)?.isAdmin, false);
+    assert.deepEqual(users.find((user) => user.id === id)?.roles, ["reporter"]);
     const tokenResponse = await post(
       `/internal/v1/users/${id}/reporter-token`,
       {},

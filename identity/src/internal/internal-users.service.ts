@@ -84,7 +84,6 @@ export class InternalUsersService {
         password: null,
         is_active: body.isActive,
         is_reporter: isReporter,
-        is_admin: roles.includes(ADMIN_ROLE),
         roles,
         api_key: null,
         password_reset_token: reset?.token ?? null,
@@ -165,7 +164,6 @@ export class InternalUsersService {
         name: body.name,
         is_active: body.isActive,
         is_reporter: isReporter,
-        is_admin: roles.includes(ADMIN_ROLE),
         roles,
         report_mode: isReporter ? (body.reportMode ?? null) : null,
         ...(!isReporter

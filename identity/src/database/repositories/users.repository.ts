@@ -19,7 +19,6 @@ export interface IdentityUserRecord {
   password: string | null;
   isActive: boolean;
   isReporter: boolean;
-  isAdmin: boolean;
   roles: IdentityRole[];
   apiKey: string | null;
   reportMode: "ping" | "event" | null;
@@ -43,7 +42,6 @@ export interface NewIdentityUser {
   password: string | null;
   is_active: boolean;
   is_reporter: boolean;
-  is_admin: boolean;
   roles: IdentityRole[];
   api_key: string | null;
   password_reset_token: string | null;
@@ -55,7 +53,6 @@ export interface UpdateIdentityUser {
   name: string;
   is_active: boolean;
   is_reporter: boolean;
-  is_admin?: boolean;
   roles?: IdentityRole[];
   report_mode: "ping" | "event" | null;
   api_key?: string | null;
@@ -271,7 +268,6 @@ function toRecord(doc: IdentityUserSchemaClass): IdentityUserRecord {
     password: doc.password ?? null,
     isActive: doc.is_active,
     isReporter: doc.is_reporter,
-    isAdmin: doc.is_admin,
     roles: documentRoles(doc),
     apiKey: doc.api_key ?? null,
     reportMode: doc.report_mode ?? null,
@@ -285,15 +281,12 @@ function toRecord(doc: IdentityUserSchemaClass): IdentityUserRecord {
 
 /**
  * Reads stored roles; legacy documents without `roles` are mapped from the
- * `is_admin` / `is_reporter` flags so both grants survive migration.
+ * `is_reporter` flag. Legacy `is_admin` is intentionally ignored.
  */
 function documentRoles(doc: IdentityUserSchemaClass): IdentityRole[] {
   const stored = normalizeRoles(doc.roles);
   if (stored.length > 0) return stored;
-  return rolesFromLegacyFlags({
-    isAdmin: doc.is_admin,
-    isReporter: doc.is_reporter,
-  });
+  return rolesFromLegacyFlags({ isReporter: doc.is_reporter });
 }
 
 function escapeRegex(value: string): string {

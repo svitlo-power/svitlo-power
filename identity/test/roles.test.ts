@@ -7,22 +7,17 @@ import {
 } from "../src/roles.js";
 
 describe("Identity roles", () => {
-  it("maps legacy is_admin and is_reporter flags to roles", () => {
-    assert.deepEqual(
-      rolesFromLegacyFlags({ isAdmin: true, isReporter: false }),
-      ["admin"],
-    );
-    assert.deepEqual(
-      rolesFromLegacyFlags({ isAdmin: false, isReporter: true }),
-      ["reporter"],
-    );
+  it("maps the legacy is_reporter flag to roles", () => {
+    assert.deepEqual(rolesFromLegacyFlags({ isReporter: false }), ["admin"]);
+    assert.deepEqual(rolesFromLegacyFlags({ isReporter: true }), ["reporter"]);
+    assert.deepEqual(rolesFromLegacyFlags({}), ["admin"]);
   });
 
-  it("preserves both roles when both legacy flags are set", () => {
-    assert.deepEqual(
-      rolesFromLegacyFlags({ isAdmin: true, isReporter: true }),
-      ["admin", "reporter"],
-    );
+  it("preserves both roles in a stored role list", () => {
+    assert.deepEqual(normalizeRoles(["admin", "reporter"]), [
+      "admin",
+      "reporter",
+    ]);
   });
 
   it("maps the binary admin UI reporter flag", () => {

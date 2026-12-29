@@ -24,10 +24,8 @@ function rolesFromLegacyFlags(user) {
       ),
     );
   }
-  const roles = [];
-  if (user.is_admin) roles.push("admin");
-  if (user.is_reporter) roles.push("reporter");
-  return roles;
+  // Legacy is_admin is intentionally ignored; roles follow is_reporter.
+  return user.is_reporter ? ["reporter"] : ["admin"];
 }
 
 async function main() {

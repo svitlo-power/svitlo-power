@@ -51,9 +51,9 @@ reporting operations validate the current account state with Identity.
    // repeat with IDENTITY_ROLE_MIGRATION_OPTIONS.dryRun = false
    ```
 
-   The script maps `is_admin` → `admin` and `is_reporter` → `reporter`,
-   preserving both when both flags are set. The Identity migration script also
-   applies the same mapping when importing legacy users.
+   The script maps `is_reporter` → `reporter` and non-reporters → `admin`.
+   Legacy `is_admin` is ignored. The Identity migration script applies the
+   same mapping when importing legacy users.
 
 2. Enable `FEATURE_ADMIN_UI_OIDC_ENABLED=true` and restart the back-end and
    Identity. Generate a fresh reporter token from the Admin UI for each

@@ -148,10 +148,10 @@ to Argon2id.
 ### Roles and reporter tokens (Phase 7.9)
 
 Identity users store explicit `roles` (`admin`, `reporter`) derived from the
-legacy `is_admin` and `is_reporter` flags. Both source flags map to their
-distinct roles, so combined admin+reporter accounts keep both grants. OIDC
-access and ID tokens include a `roles` claim; reporter tokens also include the
-`report_mode` claim.
+legacy `is_reporter` flag (non-reporters keep admin access). Legacy `is_admin`
+is ignored. Combined admin+reporter accounts keep both grants when stored as a
+role list. OIDC access and ID tokens include a `roles` claim; reporter tokens
+also include the `report_mode` claim.
 
 Reporter token generation is gated by `FEATURE_ADMIN_UI_OIDC_ENABLED`:
 
