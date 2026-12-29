@@ -97,7 +97,7 @@ class TestUsersRoute:
                 "id": "507f1f77bcf86cd799439011",
                 "name": "reporter",
                 "isActive": True,
-                "isReporter": True,
+                "roles": ["reporter"],
                 "hasApiKey": False,
                 "reportMode": "event",
             }
@@ -404,7 +404,7 @@ class TestUsersRoute:
                 {
                     "name": "reporter",
                     "isActive": True,
-                    "isReporter": True,
+                    "roles": ["reporter"],
                     "reportMode": "event",
                 },
             )
@@ -425,7 +425,7 @@ class TestUsersRoute:
                 {
                     "name": "reporter-renamed",
                     "isActive": True,
-                    "isReporter": False,
+                    "roles": ["admin"],
                     "reportMode": None,
                 },
             )

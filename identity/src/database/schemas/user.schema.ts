@@ -33,14 +33,11 @@ export class IdentityUserSchemaClass {
   @Prop({ type: Boolean, default: true })
   is_active!: boolean;
 
-  @Prop({ type: Boolean, default: false })
-  is_reporter!: boolean;
-
   /**
    * Explicit Identity roles (Phase 7.9): `admin` and/or `reporter`.
    *
-   * Existing documents without `roles` are mapped from `is_reporter` on read
-   * and by the roles migration script. Legacy `is_admin` is not used.
+   * Legacy `is_admin` and `is_reporter` fields are not part of the Identity
+   * user model; the roles migration script removes them.
    */
   @Prop({
     type: [String],

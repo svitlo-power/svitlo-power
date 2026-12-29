@@ -248,8 +248,11 @@ function legacyRoles(user) {
 function mergeUser(source, current) {
   const result = { ...(current || {}), ...source };
   result.sub = deterministicSubject(source._id);
-  // Phase 7.9: explicit roles mapped from the legacy admin/reporter flags.
+  // Phase 7.9: explicit roles mapped from is_reporter; legacy is_admin is
+  // ignored and the legacy flags are removed from the Identity document.
   result.roles = legacyRoles(source);
+  delete result.is_reporter;
+  delete result.is_admin;
   for (const field of ["createdAt", "updatedAt", "lastLoginAt"]) {
     if (!(field in source) && current && field in current) {
       result[field] = current[field];
@@ -479,6 +482,10 @@ async function runMigration(sourceDb, targetDb, options) {
     ...sourceUsers.flatMap((user) => Object.keys(user)),
     "sub",
   ]);
+  // Legacy flags are removed in the Identity document; do not include them in
+  // source/target checksum parity.
+  sourceUserFields.delete("is_reporter");
+  sourceUserFields.delete("is_admin");
   const sourceHistoryFields = sourceHistory.fields;
   const expectedUsers = sourceUsers.map((user) => mergeUser(user));
   const sourceUserChecksum = checksum(

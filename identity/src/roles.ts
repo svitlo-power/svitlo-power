@@ -29,19 +29,6 @@ export function normalizeRoles(value: unknown): IdentityRole[] {
 }
 
 /**
- * Maps the legacy `is_reporter` flag to roles.
- *
- * The old `is_admin` field was a legacy error and is intentionally ignored.
- * Non-reporters keep the legacy admin behavior; a stored role list can still
- * express combined admin+reporter grants.
- */
-export function rolesFromLegacyFlags(flags: {
-  isReporter?: boolean | null;
-}): IdentityRole[] {
-  return rolesFromIsReporter(Boolean(flags.isReporter));
-}
-
-/**
  * Roles implied by the legacy admin UI `isReporter` checkbox.
  *
  * The legacy UI is binary: non-reporters are administrators. New code can pass

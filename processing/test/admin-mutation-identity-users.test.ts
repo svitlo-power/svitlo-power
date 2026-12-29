@@ -25,7 +25,7 @@ function makeService() {
           id: USER_ID,
           name: body.name,
           isActive: body.isActive,
-          isReporter: body.isReporter,
+          roles: body.roles,
           hasApiKey: false,
           reportMode: body.reportMode,
         });

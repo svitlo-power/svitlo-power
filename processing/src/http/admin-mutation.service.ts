@@ -694,7 +694,7 @@ export class AdminMutationService {
             {
               name: body.name,
               isActive: body.isActive,
-              isReporter: body.isReporter,
+              roles: [body.isReporter ? "reporter" : "admin"],
               reportMode: body.isReporter ? (body.reportMode ?? null) : null,
             },
           ),
@@ -747,7 +747,7 @@ export class AdminMutationService {
               {
                 name: body.name,
                 isActive: body.isActive,
-                isReporter: body.isReporter,
+                roles: [body.isReporter ? "reporter" : "admin"],
                 reportMode: body.isReporter ? (body.reportMode ?? null) : null,
               },
             )

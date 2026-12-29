@@ -35,7 +35,7 @@ def register(app: FastAPI):
                     id=user["id"],
                     name=user["name"],
                     isActive=user["isActive"],
-                    isReporter=user["isReporter"],
+                    isReporter="reporter" in user.get("roles", []),
                     apiKey=None,
                     hasApiKey=user["hasApiKey"],
                     reportMode=user["reportMode"],
@@ -113,7 +113,7 @@ def register(app: FastAPI):
             payload = {
                 "name": name,
                 "isActive": is_active,
-                "isReporter": is_reporter,
+                "roles": ["reporter"] if is_reporter else ["admin"],
                 "reportMode": report_mode if is_reporter else None,
             }
             if id:

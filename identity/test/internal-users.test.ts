@@ -44,7 +44,6 @@ describe("Identity internal user API", () => {
         name: "admin@example.com",
         password: "$argon2id$private-hash",
         isActive: true,
-        isReporter: false,
         roles: ["admin"],
         apiKey: "stored-secret-api-key",
         reportMode: null,
@@ -79,8 +78,7 @@ describe("Identity internal user API", () => {
               user.name.toLowerCase().includes(filters.name.toLowerCase())) &&
             (filters.isActive === undefined ||
               user.isActive === filters.isActive) &&
-            (filters.isReporter === undefined ||
-              user.isReporter === filters.isReporter),
+            (filters.role === undefined || user.roles.includes(filters.role)),
         );
       },
       async createUser(data: NewIdentityUser) {
@@ -90,7 +88,6 @@ describe("Identity internal user API", () => {
           name: data.name,
           password: data.password,
           isActive: data.is_active,
-          isReporter: data.is_reporter,
           roles: data.roles,
           apiKey: data.api_key,
           reportMode: data.report_mode,
@@ -108,8 +105,7 @@ describe("Identity internal user API", () => {
         if (!user) return null;
         user.name = data.name;
         user.isActive = data.is_active;
-        user.isReporter = data.is_reporter;
-        if (data.roles) user.roles = data.roles;
+        user.roles = data.roles;
         user.reportMode = data.report_mode;
         if ("api_key" in data) user.apiKey = data.api_key ?? null;
         return user;
@@ -241,14 +237,14 @@ describe("Identity internal user API", () => {
     const missingMode = await post("/internal/v1/users", {
       name: "missing-mode",
       isActive: true,
-      isReporter: true,
+      roles: ["reporter"],
     });
     assert.equal(missingMode.status, 400);
 
     const modeForNonReporter = await post("/internal/v1/users", {
       name: "invalid-mode",
       isActive: true,
-      isReporter: false,
+      roles: ["admin"],
       reportMode: "event",
     });
     assert.equal(modeForNonReporter.status, 400);
@@ -256,7 +252,7 @@ describe("Identity internal user API", () => {
     const response = await post("/internal/v1/users", {
       name: "new-user@example.com",
       isActive: true,
-      isReporter: false,
+      roles: ["admin"],
       reportMode: null,
     });
     assert.equal(response.status, 201);
@@ -276,7 +272,7 @@ describe("Identity internal user API", () => {
     const created = await post("/internal/v1/users", {
       name: "reporter@example.com",
       isActive: true,
-      isReporter: true,
+      roles: ["reporter"],
       reportMode: "ping",
     });
     const { id } = (await created.json()) as { id: string };
@@ -362,7 +358,7 @@ describe("Identity internal user API", () => {
       body: JSON.stringify({
         name: "admin@example.com",
         isActive: true,
-        isReporter: false,
+        roles: ["admin"],
         reportMode: null,
       }),
     });

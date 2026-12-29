@@ -20,13 +20,7 @@ import {
 } from "../database/repositories/users.repository.js";
 import { IdentitySigningService } from "../oidc/identity-signing.service.js";
 import { hashPassword } from "../oidc/password.js";
-import {
-  ADMIN_ROLE,
-  normalizeRoles,
-  REPORTER_ROLE,
-  rolesFromIsReporter,
-  type IdentityRole,
-} from "../roles.js";
+import { normalizeRoles, REPORTER_ROLE } from "../roles.js";
 import type {
   ChangePasswordRequestDto,
   RecordLoginRequestDto,
@@ -65,16 +59,13 @@ export class InternalUsersService {
   async getLookupValues(name: string) {
     if (name !== "user" && name !== "reporter_user") return [];
     const users = await this.users.findUsers({
-      isReporter: name === "reporter_user" ? true : undefined,
+      role: name === "reporter_user" ? REPORTER_ROLE : undefined,
     });
     return users.map((user) => ({ value: user.id, text: user.name }));
   }
 
   async createUser(body: SaveUserRequestDto) {
-    const roles =
-      body.roles !== undefined
-        ? normalizeRoles(body.roles)
-        : rolesFromIsReporter(body.isReporter);
+    const roles = normalizeRoles(body.roles);
     const isReporter = roles.includes(REPORTER_ROLE);
     const reset = isReporter ? null : createPasswordResetToken();
     try {
@@ -83,7 +74,6 @@ export class InternalUsersService {
         name: body.name,
         password: null,
         is_active: body.isActive,
-        is_reporter: isReporter,
         roles,
         api_key: null,
         password_reset_token: reset?.token ?? null,
@@ -156,20 +146,19 @@ export class InternalUsersService {
     const existing = await this.users.findById(id);
     if (!existing) throw new NotFoundException("User not found");
 
-    const roles = resolveUpdatedRoles(existing.roles, body);
+    const roles = normalizeRoles(body.roles);
     const isReporter = roles.includes(REPORTER_ROLE);
 
     try {
       const updated = await this.users.updateUser(id, {
         name: body.name,
         is_active: body.isActive,
-        is_reporter: isReporter,
         roles,
         report_mode: isReporter ? (body.reportMode ?? null) : null,
         ...(!isReporter
           ? {
               api_key: null,
-              ...(existing.isReporter
+              ...(existing.roles.includes(REPORTER_ROLE)
                 ? {
                     password_reset_token: null,
                     reset_token_expiration: null,
@@ -198,7 +187,7 @@ export class InternalUsersService {
   async createReporterToken(id: string) {
     const user = await this.users.findById(id);
     if (!user) throw new NotFoundException("User not found");
-    const token = user.isReporter
+    const token = user.roles.includes(REPORTER_ROLE)
       ? this.config.adminUiOidcEnabled
         ? await this.signing.signReporterToken({
             userId: user.sub,
@@ -249,31 +238,11 @@ export class InternalUsersService {
   }
 }
 
-function resolveUpdatedRoles(
-  existingRoles: IdentityRole[],
-  body: SaveUserRequestDto,
-): IdentityRole[] {
-  if (body.roles !== undefined) return normalizeRoles(body.roles);
-
-  const derived = rolesFromIsReporter(body.isReporter);
-  // Preserve a role that the binary legacy admin UI cannot express when the
-  // reporter flag is not being changed (e.g. a combined admin+reporter user).
-  if (
-    existingRoles.includes(REPORTER_ROLE) === body.isReporter &&
-    existingRoles.includes(ADMIN_ROLE) &&
-    !derived.includes(ADMIN_ROLE)
-  ) {
-    derived.push(ADMIN_ROLE);
-  }
-  return derived;
-}
-
 function toSafeUser(user: IdentityUserRecord) {
   return {
     id: user.id,
     name: user.name,
     isActive: user.isActive,
-    isReporter: user.isReporter,
     roles: user.roles,
     hasApiKey: user.apiKey !== null,
     reportMode: user.reportMode,

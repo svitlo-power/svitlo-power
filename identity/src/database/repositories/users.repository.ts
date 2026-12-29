@@ -1,11 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { InjectModel } from "@nestjs/mongoose";
 import { Model, Types } from "mongoose";
-import {
-  normalizeRoles,
-  rolesFromLegacyFlags,
-  type IdentityRole,
-} from "../../roles.js";
+import { normalizeRoles, type IdentityRole } from "../../roles.js";
 import { OidcPayloadSchemaClass } from "../schemas/oidc-payload.schema.js";
 import {
   IdentityUserDocument,
@@ -18,7 +14,6 @@ export interface IdentityUserRecord {
   name: string;
   password: string | null;
   isActive: boolean;
-  isReporter: boolean;
   roles: IdentityRole[];
   apiKey: string | null;
   reportMode: "ping" | "event" | null;
@@ -32,7 +27,6 @@ export interface IdentityUserRecord {
 export interface UserListFilters {
   name?: string;
   isActive?: boolean;
-  isReporter?: boolean;
   role?: IdentityRole;
 }
 
@@ -41,7 +35,6 @@ export interface NewIdentityUser {
   name: string;
   password: string | null;
   is_active: boolean;
-  is_reporter: boolean;
   roles: IdentityRole[];
   api_key: string | null;
   password_reset_token: string | null;
@@ -52,8 +45,7 @@ export interface NewIdentityUser {
 export interface UpdateIdentityUser {
   name: string;
   is_active: boolean;
-  is_reporter: boolean;
-  roles?: IdentityRole[];
+  roles: IdentityRole[];
   report_mode: "ping" | "event" | null;
   api_key?: string | null;
   password_reset_token?: string | null;
@@ -110,8 +102,6 @@ export class UsersRepository {
       query.name = new RegExp(escapeRegex(filters.name), "i");
     }
     if (filters.isActive !== undefined) query.is_active = filters.isActive;
-    if (filters.isReporter !== undefined)
-      query.is_reporter = filters.isReporter;
     if (filters.role !== undefined) query.roles = filters.role;
 
     const docs = await this.model.find(query).lean().exec();
@@ -267,7 +257,6 @@ function toRecord(doc: IdentityUserSchemaClass): IdentityUserRecord {
     name: doc.name,
     password: doc.password ?? null,
     isActive: doc.is_active,
-    isReporter: doc.is_reporter,
     roles: documentRoles(doc),
     apiKey: doc.api_key ?? null,
     reportMode: doc.report_mode ?? null,
@@ -279,14 +268,8 @@ function toRecord(doc: IdentityUserSchemaClass): IdentityUserRecord {
   };
 }
 
-/**
- * Reads stored roles; legacy documents without `roles` are mapped from the
- * `is_reporter` flag. Legacy `is_admin` is intentionally ignored.
- */
 function documentRoles(doc: IdentityUserSchemaClass): IdentityRole[] {
-  const stored = normalizeRoles(doc.roles);
-  if (stored.length > 0) return stored;
-  return rolesFromLegacyFlags({ isReporter: doc.is_reporter });
+  return normalizeRoles(doc.roles);
 }
 
 function escapeRegex(value: string): string {

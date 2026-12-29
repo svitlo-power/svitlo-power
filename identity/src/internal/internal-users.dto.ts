@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { OBJECT_ID_PATTERN } from "@svitlo-power/shared-typescript";
 import { Transform } from "class-transformer";
 import {
+  ArrayMinSize,
   IsArray,
   IsBoolean,
   IsDateString,
@@ -28,10 +29,12 @@ function IsReportModeValid(validationOptions?: ValidationOptions) {
       validator: {
         validate(_value: unknown, args?: ValidationArguments) {
           const body = args?.object as {
-            isReporter?: unknown;
+            roles?: unknown;
             reportMode?: unknown;
           };
-          if (body.isReporter === true) {
+          const isReporter =
+            Array.isArray(body.roles) && body.roles.includes("reporter");
+          if (isReporter) {
             return body.reportMode === "ping" || body.reportMode === "event";
           }
           return body.reportMode === undefined || body.reportMode === null;
@@ -49,7 +52,6 @@ export class UserResponseDto {
   @ApiProperty() id!: string;
   @ApiProperty() name!: string;
   @ApiProperty() isActive!: boolean;
-  @ApiProperty() isReporter!: boolean;
   @ApiProperty({
     enum: IDENTITY_ROLES,
     isArray: true,
@@ -86,13 +88,13 @@ export class UserListQueryDto {
   @IsBoolean()
   isActive?: boolean;
 
-  @ApiPropertyOptional({ enum: ["true", "false"] })
+  @ApiPropertyOptional({
+    enum: IDENTITY_ROLES,
+    description: "Filter users that have this role.",
+  })
   @IsOptional()
-  @Transform(({ value }) =>
-    value === "true" ? true : value === "false" ? false : value,
-  )
-  @IsBoolean()
-  isReporter?: boolean;
+  @IsIn(IDENTITY_ROLES)
+  role?: "admin" | "reporter";
 }
 
 export class SaveUserRequestDto {
@@ -103,21 +105,17 @@ export class SaveUserRequestDto {
   name!: string;
 
   @ApiProperty() @IsBoolean() isActive!: boolean;
-  @ApiProperty()
-  @IsBoolean()
-  @IsReportModeValid()
-  isReporter!: boolean;
 
-  @ApiPropertyOptional({
+  @ApiProperty({
     enum: IDENTITY_ROLES,
     isArray: true,
-    description:
-      "Optional explicit roles. When omitted, legacy isReporter maps to admin/reporter.",
+    description: "Explicit Identity roles: admin and/or reporter.",
   })
-  @IsOptional()
   @IsArray()
+  @ArrayMinSize(1)
   @IsIn(IDENTITY_ROLES, { each: true })
-  roles?: ("admin" | "reporter")[];
+  @IsReportModeValid()
+  roles!: ("admin" | "reporter")[];
 
   @ApiPropertyOptional({
     enum: ["ping", "event"],

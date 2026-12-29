@@ -151,7 +151,6 @@ describe("OIDC integration flows (Discovery, JWKS, PKCE, Client Credentials, Tok
       name: "admin@example.com",
       password: pwHash,
       isActive: true,
-      isReporter: false,
       roles: ["admin"],
       apiKey: null,
       reportMode: null,
@@ -525,7 +524,7 @@ describe("OIDC integration flows (Discovery, JWKS, PKCE, Client Credentials, Tok
     const redirectUri = "http://localhost:5006/callback";
     const { challenge } = pkcePair();
     const priorLoginCount = loginEvents.length;
-    testUser.isReporter = true;
+    testUser.roles = ["reporter"];
 
     try {
       const authRes = await fetch(
@@ -557,7 +556,7 @@ describe("OIDC integration flows (Discovery, JWKS, PKCE, Client Credentials, Tok
       );
       assert.equal(loginEvents.length, priorLoginCount);
     } finally {
-      testUser.isReporter = false;
+      testUser.roles = ["admin"];
     }
   });
 
