@@ -23,6 +23,22 @@ from shared.utils.jwt_utils import decode_jwt, InvalidTokenError
 security = HTTPBearer()
 security_optional = HTTPBearer(auto_error=False)
 
+OIDC_ADMIN_ROLE = "admin"
+OIDC_REPORTER_ROLE = "reporter"
+VALID_REPORT_MODES = frozenset({"ping", "event"})
+
+
+def _is_oidc_claims(claims: dict | None) -> bool:
+    """Identity-issued tokens carry the issuer claim; legacy HS256 tokens do not."""
+    return bool(claims and claims.get("iss"))
+
+
+def _claim_roles(claims: dict | None) -> list[str]:
+    roles = claims.get("roles") if claims else None
+    if not isinstance(roles, list):
+        return []
+    return [role for role in roles if isinstance(role, str)]
+
 
 @lru_cache(maxsize=8)
 def _jwks_client(jwks_uri: str, timeout_seconds: float = 10.0) -> PyJWKClient:
@@ -75,7 +91,9 @@ async def _decode_oidc_token(token: str, settings: Settings) -> dict:
             algorithms=["RS256"],
             issuer=issuer,
             audience=audience,
-            options={"require": ["exp", "iss", "aud", "sub"]},
+            # Long-lived reporter tokens have no exp; expired tokens are still
+            # rejected whenever an exp claim is present.
+            options={"require": ["iss", "aud", "sub"]},
         )
     except PyJWTError as error:
         raise _invalid_token() from error
@@ -187,8 +205,6 @@ async def get_current_jwt(
     issuer = unverified_claims.get("iss")
     if issuer:
         expected_issuer = (settings.IDENTITY_ISSUER or "").rstrip("/")
-        if not feature_flags.is_enabled(FeatureFlag.ADMIN_UI_OIDC_ENABLED):
-            raise _invalid_token()
         if not expected_issuer:
             raise HTTPException(
                 status_code=HTTP_503_SERVICE_UNAVAILABLE,
@@ -211,6 +227,15 @@ async def get_current_jwt(
         oidc_subject_token.reset(context_token)
 
 def jwt_required(current_claims: dict = Depends(get_current_jwt)):
+    if _is_oidc_claims(current_claims):
+        if not feature_flags.is_enabled(FeatureFlag.ADMIN_UI_OIDC_ENABLED):
+            raise _invalid_token()
+        if OIDC_ADMIN_ROLE not in _claim_roles(current_claims):
+            raise HTTPException(
+                status_code=HTTP_403_FORBIDDEN,
+                detail="Admin role required"
+            )
+        return current_claims
     if current_claims.get("is_reporter", False):
         raise HTTPException(
             status_code=HTTP_403_FORBIDDEN,
@@ -226,11 +251,83 @@ def jwt_refresh_required(current_claims: dict = Depends(get_current_jwt)):
         )
     return current_claims
 
-def jwt_reporter_only(current_claims: dict = Depends(get_current_jwt)):
+async def _verify_active_reporter_account(
+    claims: dict,
+    request: Request | None,
+) -> None:
+    """Check the current Identity account for trusted reporter state.
+
+    The token carries `report_mode` as a convenience claim, but the resource
+    server confirms the account is still active, still a reporter, and still
+    authorized for the same mode. This rejects deactivated, non-reporter, and
+    mode-changed accounts even for otherwise valid long-lived tokens.
+    """
+    settings = _settings_from_request(request)
+    if settings is None:
+        return
+    sub = claims.get("sub")
+    if not isinstance(sub, str) or not sub:
+        raise _invalid_token()
+
+    from app.routes.identity_api import call_identity
+
+    account = await call_identity(
+        settings,
+        "users.bySub",
+        lambda client: client.get(f"/internal/v1/users/by-sub/{sub}"),
+    )
+    if not isinstance(account, dict):
+        raise HTTPException(
+            status_code=HTTP_403_FORBIDDEN,
+            detail="Reporter account is inactive or missing",
+        )
+    account_roles = account.get("roles")
+    if not isinstance(account_roles, list) or OIDC_REPORTER_ROLE not in account_roles:
+        raise HTTPException(
+            status_code=HTTP_403_FORBIDDEN,
+            detail="Reporter role required",
+        )
+    account_mode = account.get("reportMode")
+    if account_mode not in VALID_REPORT_MODES:
+        raise HTTPException(
+            status_code=HTTP_403_FORBIDDEN,
+            detail="Reporter account has an invalid report mode",
+        )
+    if claims.get("report_mode") != account_mode:
+        raise HTTPException(
+            status_code=HTTP_403_FORBIDDEN,
+            detail="Reporter report mode is no longer valid for this account",
+        )
+
+
+async def jwt_reporter_only(
+    current_claims: dict = Depends(get_current_jwt),
+    request: Request = None,
+):
+    if _is_oidc_claims(current_claims):
+        if OIDC_REPORTER_ROLE not in _claim_roles(current_claims):
+            raise HTTPException(
+                status_code=HTTP_403_FORBIDDEN,
+                detail="This endpoint is only accessible for reporter users"
+            )
+        report_mode = current_claims.get("report_mode")
+        if report_mode not in VALID_REPORT_MODES:
+            raise HTTPException(
+                status_code=HTTP_403_FORBIDDEN,
+                detail="Reporter token has an invalid report mode",
+            )
+        await _verify_active_reporter_account(current_claims, request)
+        return current_claims
+
     if not current_claims.get("is_reporter", False):
         raise HTTPException(
             status_code=HTTP_403_FORBIDDEN,
             detail="This endpoint is only accessible for reporter users"
+        )
+    if not feature_flags.is_enabled(FeatureFlag.LEGACY_REPORTER_AUTH_ENABLED):
+        raise HTTPException(
+            status_code=HTTP_403_FORBIDDEN,
+            detail="Legacy reporter tokens are disabled",
         )
     return current_claims
 
@@ -338,8 +435,6 @@ async def get_current_jwt_optional(
 
     issuer = unverified.get("iss")
     if issuer:
-        if not feature_flags.is_enabled(FeatureFlag.ADMIN_UI_OIDC_ENABLED):
-            raise _invalid_token()
         claims = await _decode_oidc_token(token, settings)
         context_token = oidc_subject_token.set(token)
     else:

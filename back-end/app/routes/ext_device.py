@@ -5,7 +5,7 @@ from fastapi_injector import Injected
 from app.models.api import DevicePingRequest
 from app.settings import Settings
 from app.routes.admin_reads import after_mutation, call_processing, via_processing
-from app.utils.jwt_dependencies import jwt_reporter_only
+from app.utils.jwt_dependencies import get_jwt_username, jwt_reporter_only
 from app.services import IExtDeviceService
 from app.models.api import ExtDeviceResponse
 from shared.features import FeatureFlag
@@ -49,7 +49,7 @@ def register(app: FastAPI):
         ext_device_service = Injected(IExtDeviceService),
         settings = Injected(Settings),
     ):
-        user_name = claims["sub"]
+        user_name = get_jwt_username(claims) or claims["sub"]
 
         if via_processing(FeatureFlag.EXT_DEVICES_VIA_PROCESSING):
             # The reporter JWT check stays here; Processing upserts the

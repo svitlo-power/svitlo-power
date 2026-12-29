@@ -72,6 +72,9 @@ class FeatureFlag(str, Enum):
     LOGIN_HISTORY_VIA_IDENTITY = "login_history_via_identity"
     # Phase 7.6: BFF-managed Admin UI OIDC login. Off restores legacy login.
     ADMIN_UI_OIDC_ENABLED = "admin_ui_oidc_enabled"
+    # Phase 7.9 (#265): accept legacy HS256 reporter tokens during migration.
+    # Default on; set false to retire the legacy reporter auth path.
+    LEGACY_REPORTER_AUTH_ENABLED = "legacy_reporter_auth_enabled"
     
     # Phase 8: App separation
     PUBLIC_ADMIN_SEPARATION = "public_admin_separation"
@@ -89,6 +92,11 @@ class FeatureFlagConfig:
 
 class FeatureFlags:
     """Feature flag manager."""
+
+    # Flags that must remain enabled when their env var is absent.
+    _DEFAULT_ENABLED = {
+        FeatureFlag.LEGACY_REPORTER_AUTH_ENABLED,
+    }
     
     def __init__(self):
         self._flags: dict[FeatureFlag, FeatureFlagConfig] = {}
@@ -98,7 +106,8 @@ class FeatureFlags:
         """Load feature flags from environment variables."""
         for flag in FeatureFlag:
             env_var = f"FEATURE_{flag.value.upper()}"
-            enabled = os.getenv(env_var, "false").lower() == "true"
+            default = "true" if flag in self._DEFAULT_ENABLED else "false"
+            enabled = os.getenv(env_var, default).lower() == "true"
             
             rollout_env = f"FEATURE_{flag.value.upper()}_ROLLOUT"
             rollout = int(os.getenv(rollout_env, "100"))
