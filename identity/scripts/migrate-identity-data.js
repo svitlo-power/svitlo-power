@@ -233,9 +233,25 @@ function inspectUsers(documents, source, anomalies) {
   return { duplicateKeys, passwordHashes };
 }
 
+function legacyRoles(user) {
+  if (Array.isArray(user.roles) && user.roles.length > 0) {
+    return Array.from(
+      new Set(
+        user.roles.filter((role) => role === "admin" || role === "reporter"),
+      ),
+    );
+  }
+  const roles = [];
+  if (user.is_admin) roles.push("admin");
+  if (user.is_reporter) roles.push("reporter");
+  return roles;
+}
+
 function mergeUser(source, current) {
   const result = { ...(current || {}), ...source };
   result.sub = deterministicSubject(source._id);
+  // Phase 7.9: explicit roles mapped from the legacy admin/reporter flags.
+  result.roles = legacyRoles(source);
   for (const field of ["createdAt", "updatedAt", "lastLoginAt"]) {
     if (!(field in source) && current && field in current) {
       result[field] = current[field];

@@ -62,6 +62,16 @@ export class InternalUsersController {
     return this.users.getUserByName(name);
   }
 
+  @Get("users/by-sub/:sub")
+  @ApiOperation({
+    summary: "Active user's safe record by OIDC subject, or null when absent.",
+  })
+  @ApiResponse({ status: 200, type: UserResponseDto })
+  @ApiResponse({ status: 401, type: InternalErrorResponseDto })
+  async getUserBySub(@Param("sub") sub: string) {
+    return this.users.getUserBySub(sub);
+  }
+
   @Post("users/by-name/:name/password-reset")
   @ApiOperation({ summary: "Start a password reset for an active user." })
   @ApiResponse({ status: 201, type: PasswordResetResponseDto })

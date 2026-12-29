@@ -28,6 +28,7 @@ import {
   PROCESSING_RESOURCE_URI,
   TOKEN_EXCHANGE_GRANT_TYPE,
 } from "../src/oidc/clients.js";
+import { IdentitySigningService } from "../src/oidc/identity-signing.service.js";
 import { InteractionController } from "../src/oidc/interaction.controller.js";
 import type { OidcPayloadStore } from "../src/oidc/mongo-oidc.adapter.js";
 import { OIDC_PAYLOAD_STORE, OidcService } from "../src/oidc/oidc.service.js";
@@ -151,7 +152,8 @@ describe("OIDC integration flows (Discovery, JWKS, PKCE, Client Credentials, Tok
       password: pwHash,
       isActive: true,
       isReporter: false,
-      isAdmin: false,
+      isAdmin: true,
+      roles: ["admin"],
       apiKey: null,
       reportMode: null,
       passwordResetToken: null,
@@ -208,6 +210,7 @@ describe("OIDC integration flows (Discovery, JWKS, PKCE, Client Credentials, Tok
         { provide: OIDC_PAYLOAD_STORE, useValue: createInMemoryStore() },
         { provide: UsersRepository, useValue: fakeUsersRepo },
         { provide: LoginHistoryRepository, useValue: fakeLoginHistoryRepo },
+        IdentitySigningService,
         OidcService,
       ],
     })

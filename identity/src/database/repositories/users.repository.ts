@@ -1,6 +1,11 @@
 import { Injectable } from "@nestjs/common";
 import { InjectModel } from "@nestjs/mongoose";
 import { Model, Types } from "mongoose";
+import {
+  normalizeRoles,
+  rolesFromLegacyFlags,
+  type IdentityRole,
+} from "../../roles.js";
 import { OidcPayloadSchemaClass } from "../schemas/oidc-payload.schema.js";
 import {
   IdentityUserDocument,
@@ -15,6 +20,7 @@ export interface IdentityUserRecord {
   isActive: boolean;
   isReporter: boolean;
   isAdmin: boolean;
+  roles: IdentityRole[];
   apiKey: string | null;
   reportMode: "ping" | "event" | null;
   passwordResetToken: string | null;
@@ -28,6 +34,7 @@ export interface UserListFilters {
   name?: string;
   isActive?: boolean;
   isReporter?: boolean;
+  role?: IdentityRole;
 }
 
 export interface NewIdentityUser {
@@ -37,6 +44,7 @@ export interface NewIdentityUser {
   is_active: boolean;
   is_reporter: boolean;
   is_admin: boolean;
+  roles: IdentityRole[];
   api_key: string | null;
   password_reset_token: string | null;
   reset_token_expiration: Date | null;
@@ -48,6 +56,7 @@ export interface UpdateIdentityUser {
   is_active: boolean;
   is_reporter: boolean;
   is_admin?: boolean;
+  roles?: IdentityRole[];
   report_mode: "ping" | "event" | null;
   api_key?: string | null;
   password_reset_token?: string | null;
@@ -65,6 +74,14 @@ export class UsersRepository {
 
   async findBySub(sub: string): Promise<IdentityUserRecord | null> {
     const doc = await this.model.findOne({ sub }).lean().exec();
+    return doc ? toRecord(doc) : null;
+  }
+
+  async findActiveBySub(sub: string): Promise<IdentityUserRecord | null> {
+    const doc = await this.model
+      .findOne({ sub, is_active: true })
+      .lean()
+      .exec();
     return doc ? toRecord(doc) : null;
   }
 
@@ -98,6 +115,7 @@ export class UsersRepository {
     if (filters.isActive !== undefined) query.is_active = filters.isActive;
     if (filters.isReporter !== undefined)
       query.is_reporter = filters.isReporter;
+    if (filters.role !== undefined) query.roles = filters.role;
 
     const docs = await this.model.find(query).lean().exec();
     return docs.map(toRecord);
@@ -254,6 +272,7 @@ function toRecord(doc: IdentityUserSchemaClass): IdentityUserRecord {
     isActive: doc.is_active,
     isReporter: doc.is_reporter,
     isAdmin: doc.is_admin,
+    roles: documentRoles(doc),
     apiKey: doc.api_key ?? null,
     reportMode: doc.report_mode ?? null,
     passwordResetToken: doc.password_reset_token ?? null,
@@ -262,6 +281,19 @@ function toRecord(doc: IdentityUserSchemaClass): IdentityUserRecord {
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt,
   };
+}
+
+/**
+ * Reads stored roles; legacy documents without `roles` are mapped from the
+ * `is_admin` / `is_reporter` flags so both grants survive migration.
+ */
+function documentRoles(doc: IdentityUserSchemaClass): IdentityRole[] {
+  const stored = normalizeRoles(doc.roles);
+  if (stored.length > 0) return stored;
+  return rolesFromLegacyFlags({
+    isAdmin: doc.is_admin,
+    isReporter: doc.is_reporter,
+  });
 }
 
 function escapeRegex(value: string): string {

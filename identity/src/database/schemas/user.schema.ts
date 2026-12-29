@@ -39,6 +39,19 @@ export class IdentityUserSchemaClass {
   @Prop({ type: Boolean, default: false })
   is_admin!: boolean;
 
+  /**
+   * Explicit Identity roles (Phase 7.9): `admin` and/or `reporter`.
+   *
+   * Existing documents without `roles` are mapped from `is_admin` /
+   * `is_reporter` on read and by the roles migration script.
+   */
+  @Prop({
+    type: [String],
+    enum: ["admin", "reporter"],
+    default: [],
+  })
+  roles!: ("admin" | "reporter")[];
+
   @Prop({ type: String, default: null })
   api_key?: string | null;
 

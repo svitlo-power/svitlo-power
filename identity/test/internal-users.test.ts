@@ -21,6 +21,7 @@ import {
 import { InternalTokenGuard } from "../src/internal/internal-token.guard.js";
 import { InternalUsersController } from "../src/internal/internal-users.controller.js";
 import { InternalUsersService } from "../src/internal/internal-users.service.js";
+import { IdentitySigningService } from "../src/oidc/identity-signing.service.js";
 
 const userId = "507f1f77bcf86cd799439011";
 const internalToken = "internal-user-test-token";
@@ -45,6 +46,7 @@ describe("Identity internal user API", () => {
         isActive: true,
         isReporter: false,
         isAdmin: true,
+        roles: ["admin"],
         apiKey: "stored-secret-api-key",
         reportMode: null,
         passwordResetToken: null,
@@ -59,6 +61,9 @@ describe("Identity internal user API", () => {
     const fakeUsers = {
       async findBySub(sub: string) {
         return users.find((user) => user.sub === sub) ?? null;
+      },
+      async findActiveBySub(sub: string) {
+        return users.find((user) => user.sub === sub && user.isActive) ?? null;
       },
       async findActiveByName(name: string) {
         return (
@@ -88,6 +93,7 @@ describe("Identity internal user API", () => {
           isActive: data.is_active,
           isReporter: data.is_reporter,
           isAdmin: data.is_admin,
+          roles: data.roles,
           apiKey: data.api_key,
           reportMode: data.report_mode,
           passwordResetToken: data.password_reset_token,
@@ -106,6 +112,7 @@ describe("Identity internal user API", () => {
         user.isActive = data.is_active;
         user.isReporter = data.is_reporter;
         user.isAdmin = data.is_admin ?? user.isAdmin;
+        if (data.roles) user.roles = data.roles;
         user.reportMode = data.report_mode;
         if ("api_key" in data) user.apiKey = data.api_key ?? null;
         return user;
@@ -152,6 +159,7 @@ describe("Identity internal user API", () => {
       ...identityConfig(),
       internalApiToken: internalToken,
       jwtSecretKey: "reporter-test-secret",
+      adminUiOidcEnabled: true,
     };
     const moduleRef = await Test.createTestingModule({
       imports: [
@@ -165,6 +173,7 @@ describe("Identity internal user API", () => {
       providers: [
         InternalUsersService,
         InternalTokenGuard,
+        IdentitySigningService,
         { provide: UsersRepository, useValue: fakeUsers },
         { provide: LoginHistoryRepository, useValue: fakeLoginHistory },
       ],
@@ -226,6 +235,7 @@ describe("Identity internal user API", () => {
     assert.equal(user.hasApiKey, true);
     assert.equal("apiKey" in user, false);
     assert.equal("isAdmin" in user, false);
+    assert.deepEqual(user.roles, ["admin"]);
     assert.equal("password" in user, false);
     assert.equal("password_reset_token" in user, false);
   });
@@ -281,6 +291,18 @@ describe("Identity internal user API", () => {
     assert.equal(tokenResponse.status, 201);
     const { token } = (await tokenResponse.json()) as { token: string };
     assert.match(token, /^[^.]+\.[^.]+\.[^.]+$/);
+    const [encodedHeader, encodedPayload] = token.split(".");
+    const header = JSON.parse(
+      Buffer.from(encodedHeader, "base64url").toString("utf8"),
+    ) as Record<string, unknown>;
+    const payload = JSON.parse(
+      Buffer.from(encodedPayload, "base64url").toString("utf8"),
+    ) as Record<string, unknown>;
+    assert.equal(header.alg, "RS256");
+    assert.deepEqual(payload.roles, ["reporter"]);
+    assert.equal(payload.report_mode, "ping");
+    assert.equal(payload.preferred_username, "reporter@example.com");
+    assert.equal(payload.exp, undefined);
 
     const readResponse = await get(`/internal/v1/users/${id}`, internalToken);
     const user = (await readResponse.json()) as Record<string, unknown>;

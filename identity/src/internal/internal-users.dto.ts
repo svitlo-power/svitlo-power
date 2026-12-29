@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { OBJECT_ID_PATTERN } from "@svitlo-power/shared-typescript";
 import { Transform } from "class-transformer";
 import {
+  IsArray,
   IsBoolean,
   IsDateString,
   IsIn,
@@ -15,6 +16,7 @@ import {
   type ValidationArguments,
   type ValidationOptions,
 } from "class-validator";
+import { IDENTITY_ROLES } from "../roles.js";
 
 function IsReportModeValid(validationOptions?: ValidationOptions) {
   return (target: object, propertyName: string) => {
@@ -48,6 +50,12 @@ export class UserResponseDto {
   @ApiProperty() name!: string;
   @ApiProperty() isActive!: boolean;
   @ApiProperty() isReporter!: boolean;
+  @ApiProperty({
+    enum: IDENTITY_ROLES,
+    isArray: true,
+    description: "Explicit Identity roles: admin and/or reporter.",
+  })
+  roles!: ("admin" | "reporter")[];
   @ApiProperty({
     description:
       "Whether a reporter token is stored; the token itself is omitted.",
@@ -99,6 +107,17 @@ export class SaveUserRequestDto {
   @IsBoolean()
   @IsReportModeValid()
   isReporter!: boolean;
+
+  @ApiPropertyOptional({
+    enum: IDENTITY_ROLES,
+    isArray: true,
+    description:
+      "Optional explicit roles. When omitted, legacy isReporter maps to admin/reporter.",
+  })
+  @IsOptional()
+  @IsArray()
+  @IsIn(IDENTITY_ROLES, { each: true })
+  roles?: ("admin" | "reporter")[];
 
   @ApiPropertyOptional({
     enum: ["ping", "event"],
