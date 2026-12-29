@@ -223,7 +223,10 @@ def register(app: FastAPI):
         users = Injected(UsersService),
         settings = Injected(Settings),
     ):
-        if feature_flags.is_enabled(FeatureFlag.USERS_VIA_IDENTITY):
+        if (
+            feature_flags.is_enabled(FeatureFlag.USERS_VIA_IDENTITY)
+            or feature_flags.is_enabled(FeatureFlag.ADMIN_UI_OIDC_ENABLED)
+        ):
             result = await call_identity(
                 settings,
                 "users.createReporterToken",
@@ -260,7 +263,10 @@ def register(app: FastAPI):
         users = Injected(UsersService),
         settings = Injected(Settings),
     ):
-        if feature_flags.is_enabled(FeatureFlag.USERS_VIA_IDENTITY):
+        if (
+            feature_flags.is_enabled(FeatureFlag.USERS_VIA_IDENTITY)
+            or feature_flags.is_enabled(FeatureFlag.ADMIN_UI_OIDC_ENABLED)
+        ):
             result = await call_identity(
                 settings,
                 "users.deleteReporterToken",

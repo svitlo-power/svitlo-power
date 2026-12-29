@@ -17,6 +17,7 @@ Dedicated NestJS + `oidc-provider` (panva) OIDC provider backed by an **isolated
 | `/internal/v1/users` | Private user list, filtering, and creation |
 | `/internal/v1/users/:id` | Private user read, update, and deletion |
 | `/internal/v1/users/by-name/:name` | Private active-user profile projection |
+| `/internal/v1/users/by-sub/:sub` | Private active-user safe record by OIDC subject |
 | `/internal/v1/users/:id/login-history` | Private login history query |
 | `/internal/v1/login-history` | Record a private login event |
 | `/internal/v1/lookups/:name` | Private user lookup values |
@@ -138,12 +139,33 @@ token for Identity, Processing, and any back-end caller; use network policy or
 mTLS at the service boundary as additional transport protection.
 
 User read responses include only `id`, `name`, active/reporter/admin flags,
-`hasApiKey`, and `reportMode`. Password hashes, reset tokens, and stored API
-tokens are never returned by reads. Reporter tokens and initial password-reset
-tokens are only returned by their explicit creation operations. Reporter JWTs
-use the shared `JWT_SECRET_KEY` for compatibility with existing reporter
-clients. Password verification accepts legacy bcrypt hashes and upgrades a
-valid login to Argon2id.
+`roles`, `hasApiKey`, and `reportMode`. Password hashes, reset tokens, and
+stored API tokens are never returned by reads. Reporter tokens and initial
+password-reset tokens are only returned by their explicit creation operations.
+Password verification accepts legacy bcrypt hashes and upgrades a valid login
+to Argon2id.
+
+### Roles and reporter tokens (Phase 7.9)
+
+Identity users store explicit `roles` (`admin`, `reporter`) derived from the
+legacy `is_admin` and `is_reporter` flags. Both source flags map to their
+distinct roles, so combined admin+reporter accounts keep both grants. OIDC
+access and ID tokens include a `roles` claim; reporter tokens also include the
+`report_mode` claim.
+
+Reporter token generation is gated by `FEATURE_ADMIN_UI_OIDC_ENABLED`:
+
+- **on** — returns a long-lived Identity-signed RS256 reporter JWT
+  (`iss`, `aud`, `sub`, `preferred_username`, `roles`, `report_mode`) that
+  existing reporter clients use unchanged in the `Authorization: Bearer` header.
+- **off** — keeps returning the legacy HS256 reporter token.
+
+The back-end accepts Identity reporter tokens and validates the `reporter`
+role, `report_mode`, and the current active account state through
+`GET /internal/v1/users/by-sub/:sub`. Legacy HS256 reporter tokens remain
+accepted while `FEATURE_LEGACY_REPORTER_AUTH_ENABLED` is true (default on).
+See [`docs/operations/phase-7.9-reporter-auth.md`](../docs/operations/phase-7.9-reporter-auth.md)
+for migration, rollback, and retirement steps.
 
 ## Phase 7.4 routing
 
