@@ -139,6 +139,27 @@ export const UsersPage: FC = () => {
         .unwrap()
         .then((result: CreateUserResponse) => {
           close();
+          if (formData.isReporter) {
+            dispatch(generateUserToken(result.id))
+              .unwrap()
+              .then((tokenResult) => {
+                if (tokenResult.success && tokenResult.token) {
+                  setViewingToken(tokenResult.token);
+                  setViewingTokenUser({
+                    id: result.id,
+                    name: formData.name,
+                    isActive: true,
+                    isReporter: true,
+                    reportMode: formData.reportMode,
+                    hasApiKey: true,
+                    apiKey: tokenResult.token,
+                    changed: false,
+                  });
+                  openTokenModal();
+                }
+              })
+              .catch(() => {});
+          }
           if (result.resetToken && !formData.isReporter) {
             const baseUrl = getApiBaseUrl();
             const link =
@@ -209,6 +230,7 @@ export const UsersPage: FC = () => {
     formData.reportMode,
     close,
     t,
+    openTokenModal,
   ]);
 
   const handleCancel = useCallback(() => {
@@ -241,10 +263,21 @@ export const UsersPage: FC = () => {
             : t("modal.generateTokenConfirm", { name: user.name }),
         labels: { confirm: t("button.generate"), cancel: t("button.cancel") },
         confirmProps: { color: "blue" },
-        onConfirm: () => dispatch(generateUserToken(user.id)),
+        onConfirm: () => {
+          dispatch(generateUserToken(user.id))
+            .unwrap()
+            .then((result) => {
+              if (result.success && result.token) {
+                setViewingToken(result.token);
+                setViewingTokenUser(user);
+                openTokenModal();
+              }
+            })
+            .catch(() => {});
+        },
       });
     },
-    [dispatch, t],
+    [dispatch, t, openTokenModal],
   );
 
   const handleDeleteToken = useCallback(
@@ -258,15 +291,6 @@ export const UsersPage: FC = () => {
       });
     },
     [dispatch, t],
-  );
-
-  const handleViewToken = useCallback(
-    (user: UserItem) => {
-      setViewingToken(user.apiKey || null);
-      setViewingTokenUser(user);
-      openTokenModal();
-    },
-    [openTokenModal],
   );
 
   const handleDeleteFromModal = useCallback(() => {
@@ -515,7 +539,8 @@ export const UsersPage: FC = () => {
                   );
                 }
 
-                if (!user.hasApiKey && !user.apiKey) {
+                const hasToken = user.hasApiKey || Boolean(user.apiKey);
+                if (!hasToken) {
                   if (changed) {
                     return (
                       <Badge
@@ -544,9 +569,9 @@ export const UsersPage: FC = () => {
                     variant="light"
                     color="blue"
                     style={{ cursor: "pointer" }}
-                    onClick={() => handleViewToken(user)}
+                    onClick={() => handleGenerateToken(user)}
                   >
-                    {t("badge.showToken")}
+                    {t("badge.regenerateToken")}
                   </Badge>
                 );
               },
@@ -672,11 +697,6 @@ export const UsersPage: FC = () => {
             }}
             onClick={(e) => e.currentTarget.select()}
           />
-          {!viewingToken && (
-            <Text size="sm" c="dimmed">
-              {t("misc.tokenNotDisplayable")}
-            </Text>
-          )}
           <Group justify="space-between" mt="md">
             <Group>
               <Button
