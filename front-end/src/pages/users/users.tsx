@@ -515,7 +515,7 @@ export const UsersPage: FC = () => {
                   );
                 }
 
-                if (!user.apiKey) {
+                if (!user.hasApiKey && !user.apiKey) {
                   if (changed) {
                     return (
                       <Badge
@@ -672,6 +672,11 @@ export const UsersPage: FC = () => {
             }}
             onClick={(e) => e.currentTarget.select()}
           />
+          {!viewingToken && (
+            <Text size="sm" c="dimmed">
+              {t("misc.tokenNotDisplayable")}
+            </Text>
+          )}
           <Group justify="space-between" mt="md">
             <Group>
               <Button
@@ -692,19 +697,21 @@ export const UsersPage: FC = () => {
               </Button>
             </Group>
             <Group>
-              <CopyButton value={viewingToken || ""}>
-                {({ copied, copy }) => (
-                  <Button
-                    leftSection={
-                      <FontAwesomeIcon icon={copied ? "check" : "copy"} />
-                    }
-                    color={copied ? "teal" : "blue"}
-                    onClick={copy}
-                  >
-                    {copied ? t("button.copied") : t("button.copy")}
-                  </Button>
-                )}
-              </CopyButton>
+              {viewingToken && (
+                <CopyButton value={viewingToken}>
+                  {({ copied, copy }) => (
+                    <Button
+                      leftSection={
+                        <FontAwesomeIcon icon={copied ? "check" : "copy"} />
+                      }
+                      color={copied ? "teal" : "blue"}
+                      onClick={copy}
+                    >
+                      {copied ? t("button.copied") : t("button.copy")}
+                    </Button>
+                  )}
+                </CopyButton>
+              )}
               <Button variant="default" onClick={closeTokenModal}>
                 {t("button.close")}
               </Button>
