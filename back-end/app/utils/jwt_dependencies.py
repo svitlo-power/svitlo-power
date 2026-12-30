@@ -28,6 +28,17 @@ OIDC_REPORTER_ROLE = "reporter"
 VALID_REPORT_MODES = frozenset({"ping", "event"})
 
 
+def _delegatable_subject_token(claims: dict, token: str) -> str | None:
+    """Only provider-issued tokens can go through Identity token exchange.
+
+    Long-lived reporter tokens are signed by Identity but are not OIDC provider
+    access tokens, so the admin-bff token-exchange grant rejects them. They are
+    already authorized by the back-end and Processing calls use the internal
+    service credential instead.
+    """
+    return token if claims.get("client_id") else None
+
+
 def _is_oidc_claims(claims: dict | None) -> bool:
     """Identity-issued tokens carry the issuer claim; legacy HS256 tokens do not."""
     return bool(claims and claims.get("iss"))
@@ -213,7 +224,9 @@ async def get_current_jwt(
         if issuer != expected_issuer:
             raise _invalid_token()
         claims = await _decode_oidc_token(token, settings)
-        context_token = oidc_subject_token.set(token)
+        context_token = oidc_subject_token.set(
+            _delegatable_subject_token(claims, token)
+        )
     else:
         try:
             claims = decode_jwt(token, settings.JWT_SECRET_KEY)
@@ -436,7 +449,9 @@ async def get_current_jwt_optional(
     issuer = unverified.get("iss")
     if issuer:
         claims = await _decode_oidc_token(token, settings)
-        context_token = oidc_subject_token.set(token)
+        context_token = oidc_subject_token.set(
+            _delegatable_subject_token(claims, token)
+        )
     else:
         try:
             claims = decode_jwt(token, settings.JWT_SECRET_KEY)

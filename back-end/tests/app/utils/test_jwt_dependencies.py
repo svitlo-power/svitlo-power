@@ -143,6 +143,36 @@ class TestGetCurrentJwt:
         assert oidc_subject_token.get() is None
 
     @pytest.mark.asyncio
+    async def test_reporter_token_is_validated_without_token_exchange(
+        self, mock_settings
+    ):
+        from shared.features import FeatureFlag, feature_flags
+
+        feature_flags.set_enabled(FeatureFlag.ADMIN_UI_OIDC_ENABLED, True)
+        settings = oidc_settings(mock_settings)
+        private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        token = oidc_token(
+            private_key, roles=["reporter"], report_mode="event"
+        )
+        jwks_client = MagicMock()
+        jwks_client.get_signing_key_from_jwt.return_value = SimpleNamespace(
+            key=private_key.public_key()
+        )
+        credentials = HTTPAuthorizationCredentials(
+            scheme="Bearer", credentials=token
+        )
+
+        with patch("app.utils.jwt_dependencies._jwks_client", return_value=jwks_client):
+            dependency = get_current_jwt(_request(settings), credentials)
+            claims = await anext(dependency)
+            try:
+                assert claims["roles"] == ["reporter"]
+                assert claims["report_mode"] == "event"
+                assert oidc_subject_token.get() is None
+            finally:
+                await dependency.aclose()
+
+    @pytest.mark.asyncio
     @pytest.mark.parametrize(
         "claims",
         [
