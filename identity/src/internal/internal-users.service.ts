@@ -20,6 +20,7 @@ import {
 } from "../database/repositories/users.repository.js";
 import { IdentitySigningService } from "../oidc/identity-signing.service.js";
 import { hashPassword } from "../oidc/password.js";
+import { isLegacyReporterToken } from "../oidc/reporter-token-state.js";
 import { normalizeRoles, REPORTER_ROLE } from "../roles.js";
 import type {
   ChangePasswordRequestDto,
@@ -245,6 +246,7 @@ function toSafeUser(user: IdentityUserRecord) {
     isActive: user.isActive,
     roles: user.roles,
     hasApiKey: user.apiKey !== null,
+    usesLegacyReporterToken: isLegacyReporterToken(user.apiKey),
     reportMode: user.reportMode,
   };
 }

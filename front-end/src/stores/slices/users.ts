@@ -77,6 +77,7 @@ export const usersSlice = createSlice({
             password: "",
             apiKey: user.apiKey || null,
             hasApiKey: user.hasApiKey ?? Boolean(user.apiKey),
+            usesLegacyReporterToken: user.usesLegacyReporterToken ?? false,
           }));
           state.loading = false;
           state.creating = false;
@@ -118,6 +119,7 @@ export const usersSlice = createSlice({
           if (user) {
             user.apiKey = action.payload.token;
             user.hasApiKey = true;
+            user.usesLegacyReporterToken = false;
           }
         }
       })
@@ -140,6 +142,7 @@ export const usersSlice = createSlice({
         if (user) {
           user.apiKey = null;
           user.hasApiKey = false;
+          user.usesLegacyReporterToken = false;
         }
       })
       .addCase(deleteUserToken.rejected, (state, action) => {

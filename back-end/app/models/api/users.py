@@ -12,6 +12,9 @@ class UserListResponseModel(BaseModel):
     is_reporter: bool = Field(False, alias='isReporter')
     api_key: Optional[str] = Field(None, alias='apiKey')
     has_api_key: bool = Field(False, alias='hasApiKey')
+    uses_legacy_reporter_token: bool = Field(
+        False, alias='usesLegacyReporterToken'
+    )
     report_mode: Optional[ReportMode] = Field(None, alias='reportMode')
 
     model_config = {

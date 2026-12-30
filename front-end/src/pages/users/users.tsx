@@ -36,6 +36,7 @@ import {
   Text,
   Textarea,
   TextInput,
+  Tooltip,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { modals } from "@mantine/modals";
@@ -451,6 +452,27 @@ export const UsersPage: FC = () => {
               accessorKey: "name",
               meta: {
                 dataType: ColumnDataType.Text,
+              },
+              cell: ({ row }) => {
+                const user = row.original;
+                return (
+                  <Group gap={4} wrap="nowrap">
+                    <span>{user.name}</span>
+                    {user.isReporter && user.usesLegacyReporterToken && (
+                      <Tooltip
+                        label={t("misc.legacyTokenTooltip")}
+                        withArrow
+                        multiline
+                        maw={280}
+                      >
+                        <FontAwesomeIcon
+                          icon="exclamation-triangle"
+                          color="var(--mantine-color-orange-6)"
+                        />
+                      </Tooltip>
+                    )}
+                  </Group>
+                );
               },
             },
             {

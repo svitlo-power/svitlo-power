@@ -38,6 +38,9 @@ def register(app: FastAPI):
                     isReporter="reporter" in user.get("roles", []),
                     apiKey=None,
                     hasApiKey=user["hasApiKey"],
+                    usesLegacyReporterToken=user.get(
+                        "usesLegacyReporterToken", False
+                    ),
                     reportMode=user["reportMode"],
                 )
                 for user in all_users

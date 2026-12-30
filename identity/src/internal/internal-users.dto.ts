@@ -63,6 +63,11 @@ export class UserResponseDto {
       "Whether a reporter token is stored; the token itself is omitted.",
   })
   hasApiKey!: boolean;
+  @ApiProperty({
+    description:
+      "Whether the stored reporter token is the legacy HS256 token that must be regenerated.",
+  })
+  usesLegacyReporterToken!: boolean;
   @ApiProperty({ enum: ["ping", "event", null], nullable: true })
   reportMode!: "ping" | "event" | null;
 }

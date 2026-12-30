@@ -300,6 +300,7 @@ describe("Identity internal user API", () => {
     const readResponse = await get(`/internal/v1/users/${id}`, internalToken);
     const user = (await readResponse.json()) as Record<string, unknown>;
     assert.equal(user.hasApiKey, true);
+    assert.equal(user.usesLegacyReporterToken, false);
     assert.equal("apiKey" in user, false);
 
     const deleteResponse = await fetch(
