@@ -33,7 +33,7 @@ env:
 jobs:
   run-tests:
     name: Run front-end tests
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux]
     steps:
       - name: Checkout code
         uses: actions/checkout@v7.0.1
@@ -59,7 +59,7 @@ jobs:
 
   compute-version:
     name: Compute image version
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux]
     timeout-minutes: 10
     outputs:
       version: ${{ steps.compute.outputs.version }}
@@ -136,7 +136,7 @@ jobs:
   cleanup:
     name: Cleanup old images
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux]
     timeout-minutes: 10
     needs: [build-and-push]
     steps:
