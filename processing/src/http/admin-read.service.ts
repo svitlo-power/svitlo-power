@@ -54,6 +54,20 @@ import type {
 import { toDataQuery } from "./ext-data-query.js";
 import { formatLegacyTimestamp, formatPythonIso } from "./legacy-time.js";
 
+function isLegacyReporterToken(token: string | null | undefined): boolean {
+  if (!token) return false;
+  const [encodedHeader] = token.split(".");
+  if (!encodedHeader) return false;
+  try {
+    const header = JSON.parse(
+      Buffer.from(encodedHeader, "base64url").toString("utf8"),
+    ) as { alg?: unknown };
+    return header.alg === "HS256";
+  } catch {
+    return false;
+  }
+}
+
 const CHARGE_SOURCE_NONE: ChargeSource = "None";
 const CHARGE_SOURCE_GRID: ChargeSource = "Grid";
 const CHARGE_SOURCE_GENERATOR: ChargeSource = "Generator";
@@ -63,8 +77,9 @@ interface IdentityUser {
   id: string;
   name: string;
   isActive: boolean;
-  isReporter: boolean;
+  roles: Array<"admin" | "reporter">;
   hasApiKey: boolean;
+  usesLegacyReporterToken?: boolean;
   reportMode: "ping" | "event" | null;
 }
 
@@ -723,9 +738,10 @@ export class AdminReadService {
         id: user.id,
         name: user.name,
         isActive: user.isActive,
-        isReporter: user.isReporter,
-        isAdmin: !user.isReporter,
+        isReporter: user.roles.includes("reporter"),
+        isAdmin: user.roles.includes("admin"),
         hasApiKey: user.hasApiKey,
+        usesLegacyReporterToken: user.usesLegacyReporterToken ?? false,
         apiKey: null,
         reportMode: user.reportMode,
       }));
@@ -738,6 +754,7 @@ export class AdminReadService {
       isReporter: user.isReporter,
       isAdmin: user.isAdmin,
       hasApiKey: user.hasApiKey,
+      usesLegacyReporterToken: isLegacyReporterToken(user.apiKey),
       apiKey: user.apiKey,
       reportMode: user.reportMode,
     }));
@@ -753,9 +770,10 @@ export class AdminReadService {
         id: user.id,
         name: user.name,
         isActive: user.isActive,
-        isReporter: user.isReporter,
-        isAdmin: !user.isReporter,
+        isReporter: user.roles.includes("reporter"),
+        isAdmin: user.roles.includes("admin"),
         hasApiKey: user.hasApiKey,
+        usesLegacyReporterToken: user.usesLegacyReporterToken ?? false,
         apiKey: null,
         reportMode: user.reportMode,
       };
@@ -769,6 +787,7 @@ export class AdminReadService {
       isReporter: user.isReporter,
       isAdmin: user.isAdmin,
       hasApiKey: user.hasApiKey,
+      usesLegacyReporterToken: isLegacyReporterToken(user.apiKey),
       apiKey: user.apiKey,
       reportMode: user.reportMode,
     };

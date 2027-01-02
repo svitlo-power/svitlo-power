@@ -5052,6 +5052,10 @@
             "type": "boolean",
             "description": "Whether a reporter token is stored; the token itself is omitted from Identity reads."
           },
+          "usesLegacyReporterToken": {
+            "type": "boolean",
+            "description": "Whether the stored reporter token is the legacy HS256 token."
+          },
           "apiKey": {
             "type": "object",
             "nullable": true,
@@ -5071,6 +5075,7 @@
           "isReporter",
           "isAdmin",
           "hasApiKey",
+          "usesLegacyReporterToken",
           "apiKey",
           "reportMode"
         ]

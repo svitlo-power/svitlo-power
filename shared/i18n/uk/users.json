@@ -12,6 +12,7 @@
     "na": "Н/Д",
     "saveFirst": "Збережіть спочатку",
     "generateToken": "Згенерувати токен",
+    "regenerateToken": "Перегенерувати токен",
     "showToken": "Показати токен"
   },
   "modal": {
@@ -38,7 +39,8 @@
     "loginHistoryTitle": "Історія входів {{name}}"
   },
   "misc": {
-    "saveChangesBeforeGenerating": "Будь ласка, спочатку збережіть зміни перед генерацією токена"
+    "saveChangesBeforeGenerating": "Будь ласка, спочатку збережіть зміни перед генерацією токена",
+    "legacyTokenTooltip": "Цей репортер використовує застарілий токен. Згенеруйте токен заново, щоб перейти на автентифікацію Identity."
   },
   "modalExtra": {
     "fullTokenLabel": "Повний токен"

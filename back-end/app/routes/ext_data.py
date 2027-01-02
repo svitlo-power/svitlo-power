@@ -11,7 +11,7 @@ from app.routes.admin_reads import (
     call_processing,
     via_processing,
 )
-from app.utils.jwt_dependencies import jwt_reporter_only, jwt_required
+from app.utils.jwt_dependencies import get_jwt_username, jwt_reporter_only, jwt_required
 from shared.features import FeatureFlag
 
 
@@ -47,7 +47,7 @@ def register(app: FastAPI):
         settings = Injected(Settings),
     ):
         grid_state = body.grid_power.state
-        user_name = claims["sub"]
+        user_name = get_jwt_username(claims) or claims["sub"]
 
         if via_processing(FeatureFlag.EXT_DATA_VIA_PROCESSING):
             # The reporter JWT check stays here; Processing resolves the

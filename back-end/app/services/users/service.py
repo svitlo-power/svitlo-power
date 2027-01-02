@@ -1,5 +1,6 @@
 import logging
 from typing import List
+import jwt
 from injector import inject
 from beanie import PydanticObjectId
 
@@ -15,6 +16,16 @@ from app.models.api import UserListResponseModel, LoginHistoryItemResponse
 
 
 logger = logging.getLogger(__name__)
+
+
+def _is_legacy_reporter_token(token: str | None) -> bool:
+    if not token:
+        return False
+    try:
+        header = jwt.get_unverified_header(token)
+    except Exception:
+        return False
+    return header.get("alg") == "HS256"
 
 
 @inject
@@ -39,6 +50,7 @@ class UsersService(BaseService):
             isReporter = user.is_reporter,
             apiKey     = user.api_key,
             hasApiKey  = user.api_key is not None,
+            usesLegacyReporterToken = _is_legacy_reporter_token(user.api_key),
             reportMode = user.report_mode
         )
 

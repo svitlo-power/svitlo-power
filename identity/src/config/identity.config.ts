@@ -83,6 +83,12 @@ export interface IdentityConfiguration {
   internalApiToken: string;
   /** Shared HS256 secret used to mint legacy-compatible reporter JWTs. */
   jwtSecretKey: string;
+  /**
+   * When true, reporter token generation returns an Identity-signed RS256
+   * reporter JWT (roles + report_mode). When false, the legacy HS256 token is
+   * minted for compatibility.
+   */
+  adminUiOidcEnabled: boolean;
   /** Short-lived access token TTL for exchanged/service tokens (seconds). */
   accessTokenTtlSeconds: number;
   refreshTokenTtlSeconds: number;
@@ -207,6 +213,10 @@ export const identityConfig = registerAs(
         process.env.IDENTITY_PROCESSING_AUDIENCE ?? "processing",
       internalApiToken: process.env.INTERNAL_API_TOKEN ?? "",
       jwtSecretKey: process.env.JWT_SECRET_KEY ?? "",
+      adminUiOidcEnabled:
+        String(
+          process.env.FEATURE_ADMIN_UI_OIDC_ENABLED ?? "",
+        ).toLowerCase() === "true",
       accessTokenTtlSeconds: Number(
         process.env.IDENTITY_ACCESS_TOKEN_TTL_SECONDS ?? 300,
       ),

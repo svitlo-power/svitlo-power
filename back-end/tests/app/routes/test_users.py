@@ -97,7 +97,7 @@ class TestUsersRoute:
                 "id": "507f1f77bcf86cd799439011",
                 "name": "reporter",
                 "isActive": True,
-                "isReporter": True,
+                "roles": ["reporter"],
                 "hasApiKey": False,
                 "reportMode": "event",
             }
@@ -272,6 +272,29 @@ class TestUsersRoute:
 
         app.dependency_overrides.clear()
 
+    def test_generate_token_uses_identity_when_admin_oidc_enabled(self):
+        app = FastAPI()
+        register(app)
+        app.state.injector = MagicMock()
+        app.dependency_overrides[jwt_required] = lambda: {"sub": "admin"}
+
+        with patch(
+            "app.routes.users.feature_flags.is_enabled",
+            side_effect=lambda flag: flag == FeatureFlag.ADMIN_UI_OIDC_ENABLED,
+        ), patch(
+            "app.routes.users.call_identity",
+            new_callable=AsyncMock,
+            return_value={"token": "identity-token"},
+        ) as call_identity:
+            response = TestClient(app).post(
+                "/api/users/generate-token/507f1f77bcf86cd799439011"
+            )
+
+        assert response.status_code == 200
+        assert response.json()["token"] == "identity-token"
+        assert call_identity.await_args.args[1] == "users.createReporterToken"
+        app.dependency_overrides.clear()
+
     def test_generate_token_failure_returns_500(self):
         """Test generate_token returns 500 when token is None."""
         app = FastAPI()
@@ -381,7 +404,7 @@ class TestUsersRoute:
                 {
                     "name": "reporter",
                     "isActive": True,
-                    "isReporter": True,
+                    "roles": ["reporter"],
                     "reportMode": "event",
                 },
             )
@@ -402,7 +425,7 @@ class TestUsersRoute:
                 {
                     "name": "reporter-renamed",
                     "isActive": True,
-                    "isReporter": False,
+                    "roles": ["admin"],
                     "reportMode": None,
                 },
             )

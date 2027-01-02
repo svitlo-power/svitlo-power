@@ -12,6 +12,7 @@
     "na": "N/A",
     "saveFirst": "Save First",
     "generateToken": "Generate Token",
+    "regenerateToken": "Regenerate Token",
     "showToken": "Show Token"
   },
   "modal": {
@@ -38,7 +39,8 @@
     "loginHistoryTitle": "Login History for {{name}}"
   },
   "misc": {
-    "saveChangesBeforeGenerating": "Please save changes before generating a token"
+    "saveChangesBeforeGenerating": "Please save changes before generating a token",
+    "legacyTokenTooltip": "This reporter is using an outdated token. Regenerate the token to switch to Identity authentication."
   },
   "modalExtra": {
     "fullTokenLabel": "Full Token"

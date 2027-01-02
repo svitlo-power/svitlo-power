@@ -35,9 +35,12 @@ def register(app: FastAPI):
                     id=user["id"],
                     name=user["name"],
                     isActive=user["isActive"],
-                    isReporter=user["isReporter"],
+                    isReporter="reporter" in user.get("roles", []),
                     apiKey=None,
                     hasApiKey=user["hasApiKey"],
+                    usesLegacyReporterToken=user.get(
+                        "usesLegacyReporterToken", False
+                    ),
                     reportMode=user["reportMode"],
                 )
                 for user in all_users
@@ -113,7 +116,7 @@ def register(app: FastAPI):
             payload = {
                 "name": name,
                 "isActive": is_active,
-                "isReporter": is_reporter,
+                "roles": ["reporter"] if is_reporter else ["admin"],
                 "reportMode": report_mode if is_reporter else None,
             }
             if id:
@@ -223,7 +226,10 @@ def register(app: FastAPI):
         users = Injected(UsersService),
         settings = Injected(Settings),
     ):
-        if feature_flags.is_enabled(FeatureFlag.USERS_VIA_IDENTITY):
+        if (
+            feature_flags.is_enabled(FeatureFlag.USERS_VIA_IDENTITY)
+            or feature_flags.is_enabled(FeatureFlag.ADMIN_UI_OIDC_ENABLED)
+        ):
             result = await call_identity(
                 settings,
                 "users.createReporterToken",
@@ -260,7 +266,10 @@ def register(app: FastAPI):
         users = Injected(UsersService),
         settings = Injected(Settings),
     ):
-        if feature_flags.is_enabled(FeatureFlag.USERS_VIA_IDENTITY):
+        if (
+            feature_flags.is_enabled(FeatureFlag.USERS_VIA_IDENTITY)
+            or feature_flags.is_enabled(FeatureFlag.ADMIN_UI_OIDC_ENABLED)
+        ):
             result = await call_identity(
                 settings,
                 "users.deleteReporterToken",

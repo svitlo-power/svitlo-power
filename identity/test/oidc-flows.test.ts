@@ -28,6 +28,7 @@ import {
   PROCESSING_RESOURCE_URI,
   TOKEN_EXCHANGE_GRANT_TYPE,
 } from "../src/oidc/clients.js";
+import { IdentitySigningService } from "../src/oidc/identity-signing.service.js";
 import { InteractionController } from "../src/oidc/interaction.controller.js";
 import type { OidcPayloadStore } from "../src/oidc/mongo-oidc.adapter.js";
 import { OIDC_PAYLOAD_STORE, OidcService } from "../src/oidc/oidc.service.js";
@@ -150,8 +151,7 @@ describe("OIDC integration flows (Discovery, JWKS, PKCE, Client Credentials, Tok
       name: "admin@example.com",
       password: pwHash,
       isActive: true,
-      isReporter: false,
-      isAdmin: false,
+      roles: ["admin"],
       apiKey: null,
       reportMode: null,
       passwordResetToken: null,
@@ -208,6 +208,7 @@ describe("OIDC integration flows (Discovery, JWKS, PKCE, Client Credentials, Tok
         { provide: OIDC_PAYLOAD_STORE, useValue: createInMemoryStore() },
         { provide: UsersRepository, useValue: fakeUsersRepo },
         { provide: LoginHistoryRepository, useValue: fakeLoginHistoryRepo },
+        IdentitySigningService,
         OidcService,
       ],
     })
@@ -523,7 +524,7 @@ describe("OIDC integration flows (Discovery, JWKS, PKCE, Client Credentials, Tok
     const redirectUri = "http://localhost:5006/callback";
     const { challenge } = pkcePair();
     const priorLoginCount = loginEvents.length;
-    testUser.isReporter = true;
+    testUser.roles = ["reporter"];
 
     try {
       const authRes = await fetch(
@@ -555,7 +556,7 @@ describe("OIDC integration flows (Discovery, JWKS, PKCE, Client Credentials, Tok
       );
       assert.equal(loginEvents.length, priorLoginCount);
     } finally {
-      testUser.isReporter = false;
+      testUser.roles = ["admin"];
     }
   });
 

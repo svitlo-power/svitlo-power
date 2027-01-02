@@ -13,6 +13,7 @@ export type BaseServerUserItem = {
   isActive: boolean;
   isReporter: boolean;
   hasApiKey?: boolean;
+  usesLegacyReporterToken?: boolean;
   apiKey?: string | null;
   reportMode?: UserReportMode;
 };

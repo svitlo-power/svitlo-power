@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { InjectModel } from "@nestjs/mongoose";
 import { Model, Types } from "mongoose";
+import { normalizeRoles, type IdentityRole } from "../../roles.js";
 import { OidcPayloadSchemaClass } from "../schemas/oidc-payload.schema.js";
 import {
   IdentityUserDocument,
@@ -13,8 +14,7 @@ export interface IdentityUserRecord {
   name: string;
   password: string | null;
   isActive: boolean;
-  isReporter: boolean;
-  isAdmin: boolean;
+  roles: IdentityRole[];
   apiKey: string | null;
   reportMode: "ping" | "event" | null;
   passwordResetToken: string | null;
@@ -27,7 +27,7 @@ export interface IdentityUserRecord {
 export interface UserListFilters {
   name?: string;
   isActive?: boolean;
-  isReporter?: boolean;
+  role?: IdentityRole;
 }
 
 export interface NewIdentityUser {
@@ -35,8 +35,7 @@ export interface NewIdentityUser {
   name: string;
   password: string | null;
   is_active: boolean;
-  is_reporter: boolean;
-  is_admin: boolean;
+  roles: IdentityRole[];
   api_key: string | null;
   password_reset_token: string | null;
   reset_token_expiration: Date | null;
@@ -46,8 +45,7 @@ export interface NewIdentityUser {
 export interface UpdateIdentityUser {
   name: string;
   is_active: boolean;
-  is_reporter: boolean;
-  is_admin?: boolean;
+  roles: IdentityRole[];
   report_mode: "ping" | "event" | null;
   api_key?: string | null;
   password_reset_token?: string | null;
@@ -65,6 +63,14 @@ export class UsersRepository {
 
   async findBySub(sub: string): Promise<IdentityUserRecord | null> {
     const doc = await this.model.findOne({ sub }).lean().exec();
+    return doc ? toRecord(doc) : null;
+  }
+
+  async findActiveBySub(sub: string): Promise<IdentityUserRecord | null> {
+    const doc = await this.model
+      .findOne({ sub, is_active: true })
+      .lean()
+      .exec();
     return doc ? toRecord(doc) : null;
   }
 
@@ -96,8 +102,7 @@ export class UsersRepository {
       query.name = new RegExp(escapeRegex(filters.name), "i");
     }
     if (filters.isActive !== undefined) query.is_active = filters.isActive;
-    if (filters.isReporter !== undefined)
-      query.is_reporter = filters.isReporter;
+    if (filters.role !== undefined) query.roles = filters.role;
 
     const docs = await this.model.find(query).lean().exec();
     return docs.map(toRecord);
@@ -252,8 +257,7 @@ function toRecord(doc: IdentityUserSchemaClass): IdentityUserRecord {
     name: doc.name,
     password: doc.password ?? null,
     isActive: doc.is_active,
-    isReporter: doc.is_reporter,
-    isAdmin: doc.is_admin,
+    roles: documentRoles(doc),
     apiKey: doc.api_key ?? null,
     reportMode: doc.report_mode ?? null,
     passwordResetToken: doc.password_reset_token ?? null,
@@ -262,6 +266,10 @@ function toRecord(doc: IdentityUserSchemaClass): IdentityUserRecord {
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt,
   };
+}
+
+function documentRoles(doc: IdentityUserSchemaClass): IdentityRole[] {
+  return normalizeRoles(doc.roles);
 }
 
 function escapeRegex(value: string): string {

@@ -276,6 +276,10 @@ export class UserAdminResponseDto {
   })
   hasApiKey!: boolean;
   @ApiProperty({
+    description: "Whether the stored reporter token is the legacy HS256 token.",
+  })
+  usesLegacyReporterToken!: boolean;
+  @ApiProperty({
     nullable: true,
     description:
       "Available only on the legacy route while Identity routing is off.",

@@ -18,7 +18,10 @@ import {
   type IdentityUserRecord,
   type UserListFilters,
 } from "../database/repositories/users.repository.js";
+import { IdentitySigningService } from "../oidc/identity-signing.service.js";
 import { hashPassword } from "../oidc/password.js";
+import { isLegacyReporterToken } from "../oidc/reporter-token-state.js";
+import { normalizeRoles, REPORTER_ROLE } from "../roles.js";
 import type {
   ChangePasswordRequestDto,
   RecordLoginRequestDto,
@@ -32,6 +35,7 @@ export class InternalUsersService {
     private readonly config: ConfigType<typeof identityConfig>,
     private readonly users: UsersRepository,
     private readonly loginHistory: LoginHistoryRepository,
+    private readonly signing: IdentitySigningService,
   ) {}
 
   async listUsers(filters: UserListFilters = {}) {
@@ -48,28 +52,34 @@ export class InternalUsersService {
     return user ? { id: user.id, name: user.name } : null;
   }
 
+  async getUserBySub(sub: string) {
+    const user = await this.users.findActiveBySub(sub);
+    return user ? toSafeUser(user) : null;
+  }
+
   async getLookupValues(name: string) {
     if (name !== "user" && name !== "reporter_user") return [];
     const users = await this.users.findUsers({
-      isReporter: name === "reporter_user" ? true : undefined,
+      role: name === "reporter_user" ? REPORTER_ROLE : undefined,
     });
     return users.map((user) => ({ value: user.id, text: user.name }));
   }
 
   async createUser(body: SaveUserRequestDto) {
-    const reset = body.isReporter ? null : createPasswordResetToken();
+    const roles = normalizeRoles(body.roles);
+    const isReporter = roles.includes(REPORTER_ROLE);
+    const reset = isReporter ? null : createPasswordResetToken();
     try {
       const user = await this.users.createUser({
         sub: randomUUID(),
         name: body.name,
         password: null,
         is_active: body.isActive,
-        is_reporter: body.isReporter,
-        is_admin: !body.isReporter,
+        roles,
         api_key: null,
         password_reset_token: reset?.token ?? null,
         reset_token_expiration: reset?.expiresAt ?? null,
-        report_mode: body.isReporter ? (body.reportMode ?? null) : null,
+        report_mode: isReporter ? (body.reportMode ?? null) : null,
       });
       return { id: user.id, resetToken: reset?.token ?? null };
     } catch (error) {
@@ -137,17 +147,19 @@ export class InternalUsersService {
     const existing = await this.users.findById(id);
     if (!existing) throw new NotFoundException("User not found");
 
+    const roles = normalizeRoles(body.roles);
+    const isReporter = roles.includes(REPORTER_ROLE);
+
     try {
       const updated = await this.users.updateUser(id, {
         name: body.name,
         is_active: body.isActive,
-        is_reporter: body.isReporter,
-        is_admin: !body.isReporter,
-        report_mode: body.isReporter ? (body.reportMode ?? null) : null,
-        ...(!body.isReporter
+        roles,
+        report_mode: isReporter ? (body.reportMode ?? null) : null,
+        ...(!isReporter
           ? {
               api_key: null,
-              ...(existing.isReporter
+              ...(existing.roles.includes(REPORTER_ROLE)
                 ? {
                     password_reset_token: null,
                     reset_token_expiration: null,
@@ -176,8 +188,15 @@ export class InternalUsersService {
   async createReporterToken(id: string) {
     const user = await this.users.findById(id);
     if (!user) throw new NotFoundException("User not found");
-    const token = user.isReporter
-      ? createReporterJwt(user.name, this.config.jwtSecretKey)
+    const token = user.roles.includes(REPORTER_ROLE)
+      ? this.config.adminUiOidcEnabled
+        ? await this.signing.signReporterToken({
+            userId: user.sub,
+            userName: user.name,
+            roles: user.roles,
+            reportMode: user.reportMode,
+          })
+        : createLegacyReporterJwt(user.name, this.config.jwtSecretKey)
       : generateApiToken();
     if (!(await this.users.saveApiKey(id, token))) {
       throw new NotFoundException("User not found");
@@ -225,8 +244,9 @@ function toSafeUser(user: IdentityUserRecord) {
     id: user.id,
     name: user.name,
     isActive: user.isActive,
-    isReporter: user.isReporter,
+    roles: user.roles,
     hasApiKey: user.apiKey !== null,
+    usesLegacyReporterToken: isLegacyReporterToken(user.apiKey),
     reportMode: user.reportMode,
   };
 }
@@ -245,7 +265,7 @@ function generateApiToken(length = 64): string {
   return Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join("");
 }
 
-function createReporterJwt(userName: string, secretKey: string): string {
+function createLegacyReporterJwt(userName: string, secretKey: string): string {
   if (!secretKey) {
     throw new Error(
       "JWT_SECRET_KEY is not configured; refusing to mint a reporter token",

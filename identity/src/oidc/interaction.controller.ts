@@ -48,7 +48,7 @@ export class InteractionController {
     const user = username ? await this.users.findActiveByName(username) : null;
     if (
       !user ||
-      user.isReporter ||
+      !user.roles.includes("admin") ||
       !user.password ||
       !(await verifyPassword(password, user.password))
     ) {

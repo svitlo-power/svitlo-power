@@ -36,6 +36,7 @@ import {
   Text,
   Textarea,
   TextInput,
+  Tooltip,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { modals } from "@mantine/modals";
@@ -138,6 +139,27 @@ export const UsersPage: FC = () => {
         .unwrap()
         .then((result: CreateUserResponse) => {
           close();
+          if (formData.isReporter) {
+            dispatch(generateUserToken(result.id))
+              .unwrap()
+              .then((tokenResult) => {
+                if (tokenResult.success && tokenResult.token) {
+                  setViewingToken(tokenResult.token);
+                  setViewingTokenUser({
+                    id: result.id,
+                    name: formData.name,
+                    isActive: true,
+                    isReporter: true,
+                    reportMode: formData.reportMode,
+                    hasApiKey: true,
+                    apiKey: tokenResult.token,
+                    changed: false,
+                  });
+                  openTokenModal();
+                }
+              })
+              .catch(() => {});
+          }
           if (result.resetToken && !formData.isReporter) {
             const baseUrl = getApiBaseUrl();
             const link =
@@ -208,6 +230,7 @@ export const UsersPage: FC = () => {
     formData.reportMode,
     close,
     t,
+    openTokenModal,
   ]);
 
   const handleCancel = useCallback(() => {
@@ -240,10 +263,21 @@ export const UsersPage: FC = () => {
             : t("modal.generateTokenConfirm", { name: user.name }),
         labels: { confirm: t("button.generate"), cancel: t("button.cancel") },
         confirmProps: { color: "blue" },
-        onConfirm: () => dispatch(generateUserToken(user.id)),
+        onConfirm: () => {
+          dispatch(generateUserToken(user.id))
+            .unwrap()
+            .then((result) => {
+              if (result.success && result.token) {
+                setViewingToken(result.token);
+                setViewingTokenUser(user);
+                openTokenModal();
+              }
+            })
+            .catch(() => {});
+        },
       });
     },
-    [dispatch, t],
+    [dispatch, t, openTokenModal],
   );
 
   const handleDeleteToken = useCallback(
@@ -257,15 +291,6 @@ export const UsersPage: FC = () => {
       });
     },
     [dispatch, t],
-  );
-
-  const handleViewToken = useCallback(
-    (user: UserItem) => {
-      setViewingToken(user.apiKey || null);
-      setViewingTokenUser(user);
-      openTokenModal();
-    },
-    [openTokenModal],
   );
 
   const handleDeleteFromModal = useCallback(() => {
@@ -452,6 +477,27 @@ export const UsersPage: FC = () => {
               meta: {
                 dataType: ColumnDataType.Text,
               },
+              cell: ({ row }) => {
+                const user = row.original;
+                return (
+                  <Group gap={4} wrap="nowrap">
+                    <span>{user.name}</span>
+                    {user.isReporter && user.usesLegacyReporterToken && (
+                      <Tooltip
+                        label={t("misc.legacyTokenTooltip")}
+                        withArrow
+                        multiline
+                        maw={280}
+                      >
+                        <FontAwesomeIcon
+                          icon="exclamation-triangle"
+                          color="var(--mantine-color-orange-6)"
+                        />
+                      </Tooltip>
+                    )}
+                  </Group>
+                );
+              },
             },
             {
               id: "isActive",
@@ -493,7 +539,8 @@ export const UsersPage: FC = () => {
                   );
                 }
 
-                if (!user.apiKey) {
+                const hasToken = user.hasApiKey || Boolean(user.apiKey);
+                if (!hasToken) {
                   if (changed) {
                     return (
                       <Badge
@@ -522,9 +569,9 @@ export const UsersPage: FC = () => {
                     variant="light"
                     color="blue"
                     style={{ cursor: "pointer" }}
-                    onClick={() => handleViewToken(user)}
+                    onClick={() => handleGenerateToken(user)}
                   >
-                    {t("badge.showToken")}
+                    {t("badge.regenerateToken")}
                   </Badge>
                 );
               },
@@ -670,19 +717,21 @@ export const UsersPage: FC = () => {
               </Button>
             </Group>
             <Group>
-              <CopyButton value={viewingToken || ""}>
-                {({ copied, copy }) => (
-                  <Button
-                    leftSection={
-                      <FontAwesomeIcon icon={copied ? "check" : "copy"} />
-                    }
-                    color={copied ? "teal" : "blue"}
-                    onClick={copy}
-                  >
-                    {copied ? t("button.copied") : t("button.copy")}
-                  </Button>
-                )}
-              </CopyButton>
+              {viewingToken && (
+                <CopyButton value={viewingToken}>
+                  {({ copied, copy }) => (
+                    <Button
+                      leftSection={
+                        <FontAwesomeIcon icon={copied ? "check" : "copy"} />
+                      }
+                      color={copied ? "teal" : "blue"}
+                      onClick={copy}
+                    >
+                      {copied ? t("button.copied") : t("button.copy")}
+                    </Button>
+                  )}
+                </CopyButton>
+              )}
               <Button variant="default" onClick={closeTokenModal}>
                 {t("button.close")}
               </Button>

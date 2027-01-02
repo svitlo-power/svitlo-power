@@ -143,6 +143,36 @@ class TestGetCurrentJwt:
         assert oidc_subject_token.get() is None
 
     @pytest.mark.asyncio
+    async def test_reporter_token_is_validated_without_token_exchange(
+        self, mock_settings
+    ):
+        from shared.features import FeatureFlag, feature_flags
+
+        feature_flags.set_enabled(FeatureFlag.ADMIN_UI_OIDC_ENABLED, True)
+        settings = oidc_settings(mock_settings)
+        private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        token = oidc_token(
+            private_key, roles=["reporter"], report_mode="event"
+        )
+        jwks_client = MagicMock()
+        jwks_client.get_signing_key_from_jwt.return_value = SimpleNamespace(
+            key=private_key.public_key()
+        )
+        credentials = HTTPAuthorizationCredentials(
+            scheme="Bearer", credentials=token
+        )
+
+        with patch("app.utils.jwt_dependencies._jwks_client", return_value=jwks_client):
+            dependency = get_current_jwt(_request(settings), credentials)
+            claims = await anext(dependency)
+            try:
+                assert claims["roles"] == ["reporter"]
+                assert claims["report_mode"] == "event"
+                assert oidc_subject_token.get() is None
+            finally:
+                await dependency.aclose()
+
+    @pytest.mark.asyncio
     @pytest.mark.parametrize(
         "claims",
         [
@@ -352,6 +382,54 @@ class TestJwtRequired:
         result = jwt_required(claims)
         assert result == claims
 
+    @pytest.mark.asyncio
+    async def test_oidc_admin_role_grants_admin_access(self, mock_settings):
+        from shared.features import FeatureFlag, feature_flags
+
+        feature_flags.set_enabled(FeatureFlag.ADMIN_UI_OIDC_ENABLED, True)
+        claims = {
+            "iss": "https://identity.example.test",
+            "sub": "user-sub",
+            "roles": ["admin"],
+        }
+        assert jwt_required(claims) == claims
+
+    @pytest.mark.asyncio
+    async def test_oidc_reporter_role_alone_does_not_grant_admin(self):
+        from shared.features import FeatureFlag, feature_flags
+
+        feature_flags.set_enabled(FeatureFlag.ADMIN_UI_OIDC_ENABLED, True)
+        claims = {
+            "iss": "https://identity.example.test",
+            "sub": "reporter-sub",
+            "roles": ["reporter"],
+        }
+        with pytest.raises(HTTPException) as exc_info:
+            jwt_required(claims)
+        assert exc_info.value.status_code == HTTP_403_FORBIDDEN
+
+    @pytest.mark.asyncio
+    async def test_oidc_combined_roles_grant_admin_access(self):
+        from shared.features import FeatureFlag, feature_flags
+
+        feature_flags.set_enabled(FeatureFlag.ADMIN_UI_OIDC_ENABLED, True)
+        claims = {
+            "iss": "https://identity.example.test",
+            "sub": "combined-sub",
+            "roles": ["admin", "reporter"],
+        }
+        assert jwt_required(claims) == claims
+
+    @pytest.mark.asyncio
+    async def test_oidc_missing_roles_does_not_grant_admin(self):
+        from shared.features import FeatureFlag, feature_flags
+
+        feature_flags.set_enabled(FeatureFlag.ADMIN_UI_OIDC_ENABLED, True)
+        claims = {"iss": "https://identity.example.test", "sub": "user-sub"}
+        with pytest.raises(HTTPException) as exc_info:
+            jwt_required(claims)
+        assert exc_info.value.status_code == HTTP_403_FORBIDDEN
+
 
 class TestJwtRefreshRequired:
     @pytest.mark.asyncio
@@ -373,14 +451,122 @@ class TestJwtReporterOnly:
     async def test_non_reporter_raises_403(self):
         claims = {"sub": "user", "is_reporter": False}
         with pytest.raises(HTTPException) as exc_info:
-            jwt_reporter_only(claims)
+            await jwt_reporter_only(claims)
         assert exc_info.value.status_code == HTTP_403_FORBIDDEN
 
     @pytest.mark.asyncio
     async def test_reporter_returns_claims(self):
         claims = {"sub": "reporter", "is_reporter": True}
-        result = jwt_reporter_only(claims)
+        result = await jwt_reporter_only(claims)
         assert result == claims
+
+    @pytest.mark.asyncio
+    async def test_legacy_reporter_token_rejected_when_legacy_auth_disabled(self):
+        from shared.features import FeatureFlag, feature_flags
+
+        feature_flags.set_enabled(FeatureFlag.LEGACY_REPORTER_AUTH_ENABLED, False)
+        try:
+            claims = {"sub": "reporter", "is_reporter": True}
+            with pytest.raises(HTTPException) as exc_info:
+                await jwt_reporter_only(claims)
+            assert exc_info.value.status_code == HTTP_403_FORBIDDEN
+        finally:
+            feature_flags.set_enabled(
+                FeatureFlag.LEGACY_REPORTER_AUTH_ENABLED, True
+            )
+
+    @pytest.mark.asyncio
+    async def test_oidc_reporter_returns_claims(self):
+        claims = {
+            "iss": "https://identity.example.test",
+            "sub": "reporter-sub",
+            "roles": ["reporter"],
+            "report_mode": "ping",
+        }
+        result = await jwt_reporter_only(claims)
+        assert result == claims
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "roles,report_mode",
+        [
+            (["admin"], "ping"),
+            (["reporter"], None),
+            (["reporter"], "invalid"),
+            ([], "event"),
+        ],
+    )
+    async def test_oidc_reporter_token_requires_role_and_valid_mode(
+        self, roles, report_mode
+    ):
+        claims = {
+            "iss": "https://identity.example.test",
+            "sub": "reporter-sub",
+            "roles": roles,
+        }
+        if report_mode is not None:
+            claims["report_mode"] = report_mode
+        with pytest.raises(HTTPException) as exc_info:
+            await jwt_reporter_only(claims)
+        assert exc_info.value.status_code == HTTP_403_FORBIDDEN
+
+    @pytest.mark.asyncio
+    async def test_oidc_combined_roles_can_report(self):
+        claims = {
+            "iss": "https://identity.example.test",
+            "sub": "combined-sub",
+            "roles": ["admin", "reporter"],
+            "report_mode": "event",
+        }
+        result = await jwt_reporter_only(claims)
+        assert result == claims
+
+    @pytest.mark.asyncio
+    async def test_oidc_reporter_account_validation_rejects_inactive_or_changed(
+        self, mock_settings
+    ):
+        settings = oidc_settings(mock_settings)
+        claims = {
+            "iss": "https://identity.example.test",
+            "sub": "reporter-sub",
+            "roles": ["reporter"],
+            "report_mode": "ping",
+        }
+        with patch(
+            "app.routes.identity_api.call_identity",
+            new=AsyncMock(return_value=None),
+        ):
+            with pytest.raises(HTTPException) as exc_info:
+                await jwt_reporter_only(claims, _request(settings))
+        assert exc_info.value.status_code == HTTP_403_FORBIDDEN
+
+        with patch(
+            "app.routes.identity_api.call_identity",
+            new=AsyncMock(
+                return_value={
+                    "isActive": True,
+                    "isReporter": True,
+                    "roles": ["reporter"],
+                    "reportMode": "event",
+                }
+            ),
+        ):
+            with pytest.raises(HTTPException) as exc_info:
+                await jwt_reporter_only(claims, _request(settings))
+        assert exc_info.value.status_code == HTTP_403_FORBIDDEN
+
+        with patch(
+            "app.routes.identity_api.call_identity",
+            new=AsyncMock(
+                return_value={
+                    "isActive": True,
+                    "isReporter": True,
+                    "roles": ["reporter"],
+                    "reportMode": "ping",
+                }
+            ),
+        ):
+            assert await jwt_reporter_only(claims, _request(settings)) == claims
 
 
 class TestGetJwtFromQuery:

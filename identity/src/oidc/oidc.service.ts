@@ -12,7 +12,7 @@ import { identityConfig } from "../config/identity.config.js";
 import { UsersRepository } from "../database/repositories/users.repository.js";
 import { MetricsService } from "../metrics/metrics.service.js";
 import { buildClients, PROCESSING_RESOURCE_URI } from "./clients.js";
-import { loadJwks } from "./jwks.js";
+import { IdentitySigningService } from "./identity-signing.service.js";
 import {
   createMongoOidcAdapter,
   type OidcPayloadStore,
@@ -36,6 +36,7 @@ export class OidcService implements OnModuleInit {
     private readonly payloadStore: OidcPayloadStore,
     private readonly users: UsersRepository,
     private readonly metrics: MetricsService,
+    private readonly signing: IdentitySigningService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -45,7 +46,7 @@ export class OidcService implements OnModuleInit {
   async initialize(): Promise<Provider> {
     if (this.providerInstance) return this.providerInstance;
 
-    const jwks = await loadJwks(this.config.jwksJson, this.config.isProduction);
+    const jwks = await this.signing.getJwks();
     // Cache public-only subset for local JWT subject_token verification.
     this.publicJwks = {
       keys: jwks.keys.map((key) => {
@@ -83,7 +84,14 @@ export class OidcService implements OnModuleInit {
       },
       claims: {
         openid: ["sub"],
-        profile: ["name", "preferred_username", "is_admin", "is_reporter"],
+        profile: [
+          "name",
+          "preferred_username",
+          "is_admin",
+          "is_reporter",
+          "roles",
+          "report_mode",
+        ],
         email: ["email", "email_verified"],
       },
       scopes: [
@@ -103,6 +111,8 @@ export class OidcService implements OnModuleInit {
         return {
           preferred_username: user.name,
           name: user.name,
+          roles: user.roles,
+          ...(user.reportMode ? { report_mode: user.reportMode } : {}),
         };
       },
       ttl: {
@@ -181,8 +191,10 @@ export class OidcService implements OnModuleInit {
               sub: user.sub,
               name: user.name,
               preferred_username: user.name,
-              is_admin: !user.isReporter,
-              is_reporter: user.isReporter,
+              is_admin: user.roles.includes("admin"),
+              is_reporter: user.roles.includes("reporter"),
+              roles: user.roles,
+              ...(user.reportMode ? { report_mode: user.reportMode } : {}),
             };
           },
         };
