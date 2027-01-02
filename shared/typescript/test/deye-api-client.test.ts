@@ -223,6 +223,36 @@ test("getStationList calls request with the right args", async () => {
   assert.deepEqual(captured, ["POST", "/station/list", { page: 2, size: 10 }]);
 });
 
+test("timeoutMs supplies an abort signal to fetch", async () => {
+  let captured: RequestInit | undefined;
+  installFetch(async (_input: RequestInfo | URL, init?: RequestInit) => {
+    captured = init;
+    return mockResponse(200, { accessToken: "token123" });
+  });
+  try {
+    const client = new BaseDeyeClient(creds, { timeoutMs: 5_000 });
+    await client.init();
+    assert.ok(captured?.signal instanceof AbortSignal);
+  } finally {
+    uninstallFetch();
+  }
+});
+
+test("no timeout option leaves fetch without an abort signal", async () => {
+  let captured: RequestInit | undefined;
+  installFetch(async (_input: RequestInfo | URL, init?: RequestInit) => {
+    captured = init;
+    return mockResponse(200, { accessToken: "token123" });
+  });
+  try {
+    const client = new BaseDeyeClient(creds);
+    await client.init();
+    assert.equal(captured?.signal, undefined);
+  } finally {
+    uninstallFetch();
+  }
+});
+
 test("getStationData calls request with the right args", async () => {
   const client = new BaseDeyeClient(creds) as unknown as BaseDeyeClient;
   let captured: [string, string, Record<string, unknown>] | null = null;

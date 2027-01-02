@@ -118,3 +118,59 @@ groups:
           description: The app-back-end service emitted more than 20 warning-level logs in the last five minutes. Check Grafana Explore (Loki) filtered by service="app-back-end", level="warn".
         labels:
           severity: warning
+      - uid: grid-reporter-log-errors
+        title: Grid reporter log errors
+        condition: A
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: loki
+            model:
+              datasource:
+                type: loki
+                uid: loki
+              editorMode: code
+              expr: sum(count_over_time({service="grid-reporter", level="error"}[5m])) > 0
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+              range: false
+              refId: A
+        noDataState: OK
+        execErrState: Alerting
+        for: 0s
+        annotations:
+          summary: Grid reporter logged errors in the last five minutes
+          description: The grid-reporter service emitted error-level logs in the last five minutes. Check Grafana Explore (Loki) filtered by service="grid-reporter", level="error".
+        labels:
+          severity: warning
+      - uid: grid-reporter-log-warnings
+        title: Grid reporter log warnings
+        condition: A
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: loki
+            model:
+              datasource:
+                type: loki
+                uid: loki
+              editorMode: code
+              expr: sum(count_over_time({service="grid-reporter", level="warn"}[5m])) > 20
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+              range: false
+              refId: A
+        noDataState: OK
+        execErrState: Alerting
+        for: 2m
+        annotations:
+          summary: Grid reporter logged many warnings in the last five minutes
+          description: The grid-reporter service emitted more than 20 warning-level logs in the last five minutes. Check Grafana Explore (Loki) filtered by service="grid-reporter", level="warn".
+        labels:
+          severity: warning

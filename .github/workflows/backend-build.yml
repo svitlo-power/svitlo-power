@@ -8,6 +8,7 @@ on:
       - "back-end/**"
       - "sse-back-end/**"
       - "grid-reporter/**"
+      - "grid-reporter-legacy/**"
       - "app-back-end/**"
       - "processing/**"
       - "app-back-end-legacy/**"
@@ -16,6 +17,7 @@ on:
       - "package-lock.json"
       - "docker-compose.yml"
       - "docker-compose.app-back-end-legacy.yml"
+      - "docker-compose.grid-reporter-legacy.yml"
       - ".github/workflows/backend-build.yml"
       - ".github/scripts/detect-backend-images.sh"
       - ".github/actions/compute-image-version/**"
@@ -27,6 +29,7 @@ on:
       - "back-end/**"
       - "sse-back-end/**"
       - "grid-reporter/**"
+      - "grid-reporter-legacy/**"
       - "app-back-end/**"
       - "processing/**"
       - "app-back-end-legacy/**"
@@ -35,6 +38,7 @@ on:
       - "package-lock.json"
       - "docker-compose.yml"
       - "docker-compose.app-back-end-legacy.yml"
+      - "docker-compose.grid-reporter-legacy.yml"
       - ".github/workflows/backend-build.yml"
       - ".github/scripts/detect-backend-images.sh"
       - ".github/actions/compute-image-version/**"
@@ -117,6 +121,17 @@ jobs:
       - name: Build identity image
         run: docker compose build svitlo-power-identity
 
+      - name: Build grid-reporter image
+        run: docker compose build svitlo-power-grid-reporter svitlo-power-grid-reporter-tests
+
+      - name: Run grid-reporter tests in docker
+        id: tests-grid-reporter
+        run: |-
+          set -euo pipefail
+          rm -f test_output_grid_reporter.txt
+          docker compose --profile tests run --rm --no-TTY svitlo-power-grid-reporter-tests \
+            | tee test_output_grid_reporter.txt
+
       - name: Run identity tests in docker
         id: tests-identity
         run: |-
@@ -130,6 +145,12 @@ jobs:
 
       - name: Test legacy app-back-end rollback image
         run: docker run --rm svitlo-power-app-back-end-legacy:test python -m pytest -q
+
+      - name: Build legacy grid-reporter rollback image
+        run: docker build -f grid-reporter-legacy/Dockerfile -t svitlo-power-grid-reporter-legacy:test .
+
+      - name: Test legacy grid-reporter rollback image
+        run: docker run --rm svitlo-power-grid-reporter-legacy:test python -m pytest -q
 
       - name: Run back-end tests in docker
         id: tests-backend
@@ -278,6 +299,26 @@ jobs:
               echo ""
             fi
 
+            # Process grid-reporter tests
+            if [ -s test_output_grid_reporter.txt ]; then
+              echo "### Grid Reporter Tests"
+              echo ""
+              sed -r "s/\x1B\[[0-9;]*[a-zA-Z]//g" test_output_grid_reporter.txt > test_output_grid_reporter.clean.txt
+
+              PASSED=$(grep -oE "pass [0-9]+" test_output_grid_reporter.clean.txt | tail -1 | grep -oE "[0-9]+$")
+              FAILED=$(grep -oE "fail [0-9]+" test_output_grid_reporter.clean.txt | tail -1 | grep -oE "[0-9]+$")
+              SKIPPED=$(grep -oE "skipped [0-9]+" test_output_grid_reporter.clean.txt | tail -1 | grep -oE "[0-9]+$")
+              DURATION=$(grep -oE "duration_ms [0-9.]+" test_output_grid_reporter.clean.txt | tail -1 | awk '{printf "%.2fs", $2 / 1000}')
+
+              echo "| Result | Count |"
+              echo "|--------|-------|"
+              echo "| Passed | ${PASSED:-0} |"
+              echo "| Failed | ${FAILED:-0} |"
+              echo "| Skipped | ${SKIPPED:-0} |"
+              echo "| Duration | ${DURATION:-n/a} |"
+              echo ""
+            fi
+
             # Process processing tests
             if [ -s test_output_processing.txt ]; then
               echo "### Processing Tests"
@@ -298,7 +339,7 @@ jobs:
               echo ""
             fi
 
-            if [ ! -s test_output.txt ] && [ ! -s test_output_app_backend.txt ] && [ ! -s test_output_processing.txt ] && [ ! -s test_output_identity.txt ]; then
+            if [ ! -s test_output.txt ] && [ ! -s test_output_app_backend.txt ] && [ ! -s test_output_grid_reporter.txt ] && [ ! -s test_output_processing.txt ] && [ ! -s test_output_identity.txt ]; then
               echo "⚠️ No test output found."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
@@ -313,6 +354,7 @@ jobs:
           path: |
             test_output.txt
             test_output_app_backend.txt
+            test_output_grid_reporter.txt
             test_output_processing.txt
             test_output_identity.txt
           if-no-files-found: warn

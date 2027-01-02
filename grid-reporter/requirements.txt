@@ -1,4 +1,0 @@
-aiohttp>=3.9
-python-dotenv>=1.0
--e /shared/python
-apscheduler>=3.10

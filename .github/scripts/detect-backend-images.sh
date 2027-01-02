@@ -5,7 +5,7 @@ set -euo pipefail
 base_sha=$1
 head_sha=$2
 
-all_images='[{"image":"svitlo-power-back-end","dockerfile":"back-end/Dockerfile"},{"image":"svitlo-power-sse-back-end","dockerfile":"sse-back-end/Dockerfile"},{"image":"svitlo-power-grid-reporter","dockerfile":"grid-reporter/Dockerfile"},{"image":"svitlo-power-app-back-end","dockerfile":"app-back-end/Dockerfile"},{"image":"svitlo-power-app-back-end-legacy","dockerfile":"app-back-end-legacy/Dockerfile"},{"image":"svitlo-power-processing","dockerfile":"processing/Dockerfile"},{"image":"svitlo-power-identity","dockerfile":"identity/Dockerfile"}]'
+all_images='[{"image":"svitlo-power-back-end","dockerfile":"back-end/Dockerfile"},{"image":"svitlo-power-sse-back-end","dockerfile":"sse-back-end/Dockerfile"},{"image":"svitlo-power-grid-reporter","dockerfile":"grid-reporter/Dockerfile"},{"image":"svitlo-power-grid-reporter-legacy","dockerfile":"grid-reporter-legacy/Dockerfile"},{"image":"svitlo-power-app-back-end","dockerfile":"app-back-end/Dockerfile"},{"image":"svitlo-power-app-back-end-legacy","dockerfile":"app-back-end-legacy/Dockerfile"},{"image":"svitlo-power-processing","dockerfile":"processing/Dockerfile"},{"image":"svitlo-power-identity","dockerfile":"identity/Dockerfile"}]'
 
 if [[ "$base_sha" =~ ^0+$ ]] || ! git cat-file -e "${base_sha}^{commit}" 2>/dev/null; then
   echo "matrix={\"include\":${all_images}}"
@@ -28,7 +28,10 @@ fi
 images=()
 grep -q '^back-end/' <<<"$changed_paths" && images+=('{"image":"svitlo-power-back-end","dockerfile":"back-end/Dockerfile"}')
 grep -q '^sse-back-end/' <<<"$changed_paths" && images+=('{"image":"svitlo-power-sse-back-end","dockerfile":"sse-back-end/Dockerfile"}')
-grep -q '^grid-reporter/' <<<"$changed_paths" && images+=('{"image":"svitlo-power-grid-reporter","dockerfile":"grid-reporter/Dockerfile"}')
+if grep -Eq '^(grid-reporter/|shared/typescript/|package\.json$|package-lock\.json$)' <<<"$changed_paths"; then
+  images+=('{"image":"svitlo-power-grid-reporter","dockerfile":"grid-reporter/Dockerfile"}')
+fi
+grep -q '^grid-reporter-legacy/' <<<"$changed_paths" && images+=('{"image":"svitlo-power-grid-reporter-legacy","dockerfile":"grid-reporter-legacy/Dockerfile"}')
 if grep -Eq '^(app-back-end/|shared/typescript/|package\.json$|package-lock\.json$)' <<<"$changed_paths"; then
   images+=('{"image":"svitlo-power-app-back-end","dockerfile":"app-back-end/Dockerfile"}')
 fi
