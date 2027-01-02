@@ -80,7 +80,7 @@ jobs:
 
   build-and-push:
     name: Build admin front-end image
-    runs-on: [self-hosted, Linux]
+    runs-on: [self-hosted, Linux, ARM64]
     timeout-minutes: 45
     needs: [compute-version, run-tests]
     steps:
