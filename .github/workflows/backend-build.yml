@@ -92,7 +92,7 @@ jobs:
 
   test-docker:
     name: Tests (docker)
-    runs-on: [self-hosted, Linux, ARM64]
+    runs-on: [self-hosted, Linux]
     timeout-minutes: 30
     env:
       REGISTRY_URL: ${{ vars.REGISTRY_URL || secrets.REGISTRY_URL }}
@@ -324,7 +324,7 @@ jobs:
 
   build-and-push:
     name: Build ${{ matrix.image }}
-    runs-on: [self-hosted, Linux, ARM64]
+    runs-on: [self-hosted, Linux]
     timeout-minutes: 45
     needs: [detect-images, test-docker]
     strategy:
