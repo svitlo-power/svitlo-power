@@ -118,10 +118,19 @@ services:
       dockerfile: grid-reporter/Dockerfile
     image: ${REGISTRY_URL}/svitlo-power-grid-reporter:${TAG:-latest}
     restart: always
+    # Docker's json-file driver rotates by size, not days; 10mb x 30 files
+    # (~300MB) covers roughly 30d of local logs per service. Loki (30d
+    # retention) is the durable copy.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "30"
     env_file: .env
     environment:
       - CLIENTS_PATH=/app/clients.json
       - STATE_PATH=/app/state.json
+      # Health and /metrics share this port, as in the legacy Python service.
       - HEALTH_PORT=9099
     volumes:
       - ./grid-reporter/clients.json:/app/clients.json
@@ -130,6 +139,12 @@ services:
       - "9099"
     ports:
       - "127.0.0.1:9099:9099"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:9099/health/live').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     stop_grace_period: 10s
     depends_on:
       svitlo-power-front-end:
@@ -292,17 +307,12 @@ services:
     restart: "no"
 
   svitlo-power-grid-reporter-tests:
-    image: ${REGISTRY_URL}/svitlo-power-grid-reporter:${TAG:-latest}
+    build:
+      context: .
+      dockerfile: grid-reporter/Dockerfile
+      target: test
+    image: ${REGISTRY_URL}/svitlo-power-grid-reporter-tests:${TAG:-latest}
     profiles: ["tests"]
-    environment:
-      - PYTHONDONTWRITEBYTECODE=1
-    command:
-      [
-        "sh",
-        "-c",
-        "pip install --no-cache-dir pytest==8.3.4 pytest-asyncio==0.25.2 pytest-aiohttp==0.3.0 --root-user-action=ignore && python -m pytest tests -v"
-      ]
-    working_dir: /grid-reporter
     networks:
       - web_network
     restart: "no"

@@ -37,6 +37,11 @@ export interface DeyeClient {
 export interface DeyeClientOptions {
   /** Custom HTTP(S) agent (for example to disable TLS verification). */
   agent?: unknown;
+  /**
+   * Optional hard timeout for every HTTP call (token and data requests),
+   * in milliseconds. When unset, fetches are not aborted by the client.
+   */
+  timeoutMs?: number;
 }
 
 export class BaseDeyeClient implements DeyeClient {
@@ -68,6 +73,18 @@ export class BaseDeyeClient implements DeyeClient {
     headers["Authorization"] = `Bearer ${token ?? ""}`;
   }
 
+  /**
+   * Builds the per-request abort signal. A fresh signal is needed per call:
+   * an `AbortSignal.timeout` is single-use and would already be aborted on the
+   * retry/replaced-token attempt.
+   */
+  private _timeoutSignal(): AbortSignal | undefined {
+    const timeoutMs = this.options.timeoutMs;
+    return typeof timeoutMs === "number" && timeoutMs > 0
+      ? AbortSignal.timeout(timeoutMs)
+      : undefined;
+  }
+
   private async _getToken(): Promise<string | null> {
     const url = `${this.creds.baseUrl}/account/token?appId=${this.creds.appId}`;
     const passwordHash = createHash("sha256")
@@ -85,6 +102,7 @@ export class BaseDeyeClient implements DeyeClient {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
+        signal: this._timeoutSignal(),
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = (await response.json()) as Record<string, unknown>;
@@ -116,6 +134,7 @@ export class BaseDeyeClient implements DeyeClient {
           method,
           headers,
           body: JSON.stringify(payload),
+          signal: this._timeoutSignal(),
         });
 
         if (response.status === 401 && attempt === 0) {

@@ -1,0 +1,9 @@
+aiohttp>=3.9
+python-dotenv>=1.0
+-e /shared/python
+apscheduler>=3.10
+
+# Testing
+pytest==8.3.4
+pytest-asyncio==0.25.2
+pytest-aiohttp==0.3.0

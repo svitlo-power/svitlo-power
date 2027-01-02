@@ -6,7 +6,8 @@
     "shared/typescript",
     "app-back-end",
     "processing",
-    "identity"
+    "identity",
+    "grid-reporter"
   ],
   "scripts": {
     "dev": "concurrently -n \"BACKEND,FRONTEND\" -c \"bgBlue.bold,bgMagenta.bold\" \"npm run dev:backend\" \"npm run dev:frontend\"",
@@ -22,7 +23,8 @@
     "build:shared": "npm run build -w @svitlo-power/shared-typescript",
     "build:app-back-end": "npm run build -w svitlo-power-app-back-end",
     "build:processing": "npm run build -w svitlo-power-processing",
-    "build:identity": "npm run build -w svitlo-power-identity"
+    "build:identity": "npm run build -w svitlo-power-identity",
+    "build:grid-reporter": "npm run build -w svitlo-power-grid-reporter"
   },
   "devDependencies": {
     "concurrently": "^9.2.1",
@@ -49,6 +51,10 @@
     "identity/**/*.{ts,js,json}": [
       "npm --prefix identity exec -- prettier --write",
       "npm --prefix identity exec -- eslint --config identity/eslint.config.js --fix"
+    ],
+    "grid-reporter/**/*.{ts,js,json}": [
+      "npm --prefix grid-reporter exec -- prettier --write",
+      "npm --prefix grid-reporter exec -- eslint --config grid-reporter/eslint.config.js --fix"
     ],
     "shared/typescript/**/*.{ts,json}": [
       "npm --prefix shared/typescript exec -- prettier --write",

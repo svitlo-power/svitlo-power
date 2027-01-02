@@ -55,25 +55,26 @@ volumes.
 
 ## Logs (Loki + Alloy)
 
-Grafana Alloy discovers the `processing` and `app-back-end` containers via the
-Docker socket, parses their pino JSON stdout, and pushes it to Loki. The
-`service` and `level` fields become Loki labels; `/health/ready` healthcheck
-noise is dropped in the Alloy pipeline. Query logs in Grafana Explore with the
-Loki datasource, for example:
+Grafana Alloy discovers the `processing`, `app-back-end`, `identity` and
+`grid-reporter` containers via the Docker socket, parses their pino JSON
+stdout, and pushes it to Loki. The `service` and `level` fields become Loki
+labels; `/health/ready` healthcheck noise is dropped in the Alloy pipeline.
+Query logs in Grafana Explore with the Loki datasource, for example:
 
 ```logql
 {service="processing"}
 {service="app-back-end", level="warn"}
+{service="grid-reporter", level=~"warn|error"}
 {service="processing"} | json | reqId="..."
 ```
 
 Retention is 30 days for both Prometheus (`--storage.tsdb.retention.time=30d`)
 and Loki (`retention_period: 720h` in `loki/loki-config.yaml`, enforced by the
 compactor). Local container logs are bounded separately by Docker's json-file
-rotation (`max-size: 10m`, `max-file: 30`) on the two services in the main
+rotation (`max-size: 10m`, `max-file: 30`) on the pino services in the main
 `docker-compose.yml`; Loki is the durable copy.
 
 Provisioned alerts in `grafana/provisioning/alerting/loki-logs.yml` fire on
-error logs (any in 5m) and warning bursts (>20 in 5m) for both services. The
-Service Overview dashboard shows matching error/warning count badges at the
-top.
+error logs (any in 5m) and warning bursts (>20 in 5m) for the processing,
+app-back-end and grid-reporter services. The Service Overview dashboard shows
+matching error/warning count badges at the top.
