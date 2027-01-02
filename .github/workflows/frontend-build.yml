@@ -80,7 +80,7 @@ jobs:
 
   build-and-push:
     name: Build admin front-end image
-    runs-on: [self-hosted, Linux, X64, proxmox]
+    runs-on: [self-hosted, Linux]
     timeout-minutes: 45
     needs: [compute-version, run-tests]
     steps:
@@ -88,6 +88,10 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+
+      # The runner is ARM64 while the image targets linux/amd64.
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4.2.0

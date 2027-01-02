@@ -92,7 +92,7 @@ jobs:
 
   test-docker:
     name: Tests (docker)
-    runs-on: [self-hosted, Linux, X64, proxmox]
+    runs-on: [self-hosted, Linux]
     timeout-minutes: 30
     env:
       REGISTRY_URL: ${{ vars.REGISTRY_URL || secrets.REGISTRY_URL }}
@@ -324,7 +324,7 @@ jobs:
 
   build-and-push:
     name: Build ${{ matrix.image }}
-    runs-on: [self-hosted, Linux, X64, proxmox]
+    runs-on: [self-hosted, Linux]
     timeout-minutes: 45
     needs: [detect-images, test-docker]
     strategy:
@@ -336,6 +336,10 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+
+      # The runner is ARM64 while the images target linux/amd64.
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4.2.0
