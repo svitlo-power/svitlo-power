@@ -34,7 +34,7 @@ def register_health_checks():
             return HealthCheckResult(
                 status=HealthStatus.HEALTHY,
                 component="state_store",
-                details={"path": settings.state_path},
+                details={"path": str(settings.state_path)},
             )
         except Exception as e:
             return HealthCheckResult(
